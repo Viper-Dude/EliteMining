@@ -1,6 +1,6 @@
 [Setup]
 AppName=EliteMining
-AppVersion=v5.7.6
+AppVersion=v5.7.7
 AppPublisher=CMDR ViperDude
 DefaultDirName={code:GetDefaultInstallDir}\EliteMining
 DisableDirPage=no
@@ -32,6 +32,7 @@ Type: files; Name: "{app}\Configurator\Configurator.exe"
 Type: files; Name: "{app}\LICENSE.txt"
 Type: files; Name: "{app}\bookmarks_debug.log"
 Type: files; Name: "{app}\app\bookmarks_debug.log"
+Type: files; Name: "{app}\app\Reports\.v430_wipe_done"
 ; NOTE: Never delete profile files - user's choice what to keep
 ; The app handles profile version detection and keybind preservation
 ; v4.7.6+: Clean EliteAPI folder completely to ensure fresh install of all files (only if user confirmed)

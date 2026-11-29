@@ -31,7 +31,7 @@ class ColumnVisibilityMixin:
     """
     
     def setup_column_visibility(self, tree, columns, default_widths, config_key, use_displaycolumns=False,
-                                on_change=None, allow_reorder=False, *, persist_widths=False):
+                                on_change=None, allow_reorder=False, *, persist_widths=False, default_order=None):
         """
         Setup column visibility for a treeview
 
@@ -48,6 +48,8 @@ class ColumnVisibilityMixin:
             on_change: Optional zero-arg callable run after the user toggles a column
                 or resets visibility (e.g. to resize the containing window).
             persist_widths: Save and restore user widths for a displaycolumns table.
+            default_order: Display order when nothing is saved and on Reset, if it differs
+                from the data order. Columns missing from a saved order go to their place here.
         """
         # Store per-tree data using config_key as namespace
         if not hasattr(self, '_cv_trees'):
@@ -73,6 +75,7 @@ class ColumnVisibilityMixin:
             'use_displaycolumns': use_displaycolumns,
             'on_change': on_change,
             'allow_reorder': allow_reorder,
+            'default_order': list(default_order) if default_order else None,
         }
         
         # Bind right-click with config_key context
@@ -82,7 +85,16 @@ class ColumnVisibilityMixin:
         self._cv_load_visibility(config_key)
         if allow_reorder:
             from config import load_column_order
-            self._cv_set_order(config_key, load_column_order(config_key), save=False)
+            order = load_column_order(config_key)
+            if default_order:
+                order = list(order or [])
+                if order:
+                    for index, col in enumerate(default_order):
+                        if col not in order:
+                            order.insert(min(index, len(order)), col)
+                else:
+                    order = list(default_order)
+            self._cv_set_order(config_key, order, save=False)
         if persist_widths:
             from config import _load_cfg, update_config_value
             width_key = f"{config_key}_column_widths"
@@ -308,7 +320,7 @@ class ColumnVisibilityMixin:
             return "break"
 
         def reset_defaults():
-            order[:] = tree['columns']
+            order[:] = tree_data['default_order'] or tree['columns']
             visible.update({col: True for col in editable})
             populate()
 

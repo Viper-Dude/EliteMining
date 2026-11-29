@@ -21,7 +21,7 @@ def session_date(value):
         return None
 
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=2048)
 def _read_session_report(path, mtime_ns, size):
     return Path(path).read_text(encoding='utf-8')
 

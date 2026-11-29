@@ -1,29 +1,34 @@
-"""Mining report analysis (ring rating, tons per asteroid, session comparison).
+"""Mining report analysis (ring quality, session performance, ranks, tons per asteroid, comparison).
 
 Moved out of the old HTML report generator so the Report Details view and Best Prices share it.
 Pure functions with no Tk use.
 """
 
+import bisect
 import glob
 import json
 import os
 import re
+import statistics
+from collections import defaultdict
 
 # Each mineral yields at a different natural rate, so "Excellent" means a different T/hr.
+# 'hit' is the hit rate (% of prospected asteroids holding the mineral) for the ring rating.
 MATERIAL_TPH_THRESHOLDS = {
     # Metallic ring (laser mining)
-    'Platinum': {'excellent': 800, 'good': 600, 'fair': 400},
-    'Painite': {'excellent': 600, 'good': 450, 'fair': 300},
-    'Osmium': {'excellent': 400, 'good': 300, 'fair': 200},
+    'Platinum': {'excellent': 800, 'good': 600, 'fair': 400, 'hit': (55, 45, 35)},
+    'Painite': {'excellent': 600, 'good': 450, 'fair': 300, 'hit': (40, 30, 22)},
+    'Osmium': {'excellent': 400, 'good': 300, 'fair': 200, 'hit': (28, 22, 15)},
     'Palladium': {'excellent': 400, 'good': 300, 'fair': 200},
     'Gold': {'excellent': 350, 'good': 250, 'fair': 150},
     'Silver': {'excellent': 350, 'good': 250, 'fair': 150},
     # Icy ring (laser mining)
-    'Bromellite': {'excellent': 500, 'good': 350, 'fair': 200},
-    'Tritium': {'excellent': 400, 'good': 300, 'fair': 200},
+    'Bromellite': {'excellent': 575, 'good': 450, 'fair': 250, 'hit': (55, 45, 35)},
+    'Tritium': {'excellent': 400, 'good': 300, 'fair': 200, 'hit': (45, 35, 25)},
+    # Laser mined in icy rings, or core mined; core limits apply when the report found core asteroids
+    'Low Temperature Diamonds': {'excellent': 400, 'good': 300, 'fair': 200, 'core_possible': True},
     # Core mining (any ring): much lower T/hr is normal
     'Void Opals': {'excellent': 120, 'good': 90, 'fair': 60, 'is_core': True},
-    'Low Temperature Diamonds': {'excellent': 120, 'good': 90, 'fair': 60, 'is_core': True},
     'Alexandrite': {'excellent': 120, 'good': 90, 'fair': 60, 'is_core': True},
     'Musgravite': {'excellent': 120, 'good': 90, 'fair': 60, 'is_core': True},
     'Monazite': {'excellent': 120, 'good': 90, 'fair': 60, 'is_core': True},
@@ -32,11 +37,26 @@ MATERIAL_TPH_THRESHOLDS = {
     'Grandidierite': {'excellent': 120, 'good': 90, 'fair': 60, 'is_core': True},
     'Rhodplumsite': {'excellent': 120, 'good': 90, 'fair': 60, 'is_core': True},
 }
-DEFAULT_THRESHOLDS = {'excellent': 800, 'good': 600, 'fair': 400}
+# Minerals not in the table above (Bertrandite, Gallite, ...)
+DEFAULT_THRESHOLDS = {'excellent': 500, 'good': 350, 'fair': 200}
+DEFAULT_HIT_THRESHOLDS = (40, 30, 20)
 CORE_THRESHOLDS = {'excellent': 120, 'good': 90, 'fair': 60}
 TYPE_11_MULTIPLIER = 1.25
+# Ships whose T/hr limits get TYPE_11_MULTIPLIER (matched in the report's ship line)
+MINING_SHIPS = ('type-11 prospector', 'anaconda mk ii')
 ICY_MATERIALS = ('Bromellite', 'Tritium', 'Low Temperature Diamonds')
 _SUMMARY_NAMES = ('total cargo collected', 'total', 'cargo collected', 'total refined')
+_LEVELS = ('excellent', 'good', 'fair')
+
+# Shorter sessions are too noisy to rank or to count as a "best" T/hr
+MIN_RANK_SECONDS = 600
+# Comparable sessions (same main mineral and ship) needed before T/hr is judged against your own history
+HISTORY_MIN_SESSIONS = 10
+# Minerals worth less than this share of the cargo without a price leave credits per hour unknown
+VALUE_MIN_PRICED_SHARE = 0.9
+RANK_METRICS = ('tph', 'tpa', 'tons', 'hit_rate', 'value')
+# These depend on the mineral, so they are ranked against sessions with the same main mineral
+PER_MINERAL_METRICS = ('tph', 'tpa', 'hit_rate')
 
 _ABBREVIATIONS = {
     'plat': 'Platinum', 'pt': 'Platinum', 'platinum': 'Platinum',
@@ -48,7 +68,7 @@ _ABBREVIATIONS = {
     'trit': 'Tritium', 'tritium': 'Tritium',
     'ltd': 'Low Temperature Diamonds', 'low temperature diamonds': 'Low Temperature Diamonds',
     'lowtemperaturediamonds': 'Low Temperature Diamonds',
-    'vo': 'Void Opals', 'void opals': 'Void Opals', 'voidopals': 'Void Opals',
+    'vo': 'Void Opals', 'void opals': 'Void Opals', 'voidopals': 'Void Opals', 'void opal': 'Void Opals',
     'alex': 'Alexandrite', 'alexandrite': 'Alexandrite',
     'musg': 'Musgravite', 'musgravite': 'Musgravite',
     'mono': 'Monazite', 'monazite': 'Monazite',
@@ -59,25 +79,15 @@ _ABBREVIATIONS = {
 }
 
 
+_COMPACT_NAMES = {re.sub(r'[\s.]', '', key): value for key, value in _ABBREVIATIONS.items()}
+_COMPACT_NAMES['lowtempdiamonds'] = 'Low Temperature Diamonds'
+
+
 def expand_material_name(name):
     if not name:
         return name
-    return _ABBREVIATIONS.get(str(name).strip().lower(), name)
-
-
-def primary_material(minerals, seconds):
-    """(mineral with the highest T/hr, its thresholds, is core mineral)."""
-    hours = seconds / 3600.0 if seconds else 0.0
-    rates = {}
-    for name, tons in (minerals or {}).items():
-        if name.lower() in _SUMMARY_NAMES or not tons or tons <= 0 or hours <= 0:
-            continue
-        rates[expand_material_name(name)] = tons / hours
-    if not rates:
-        return None, DEFAULT_THRESHOLDS, False
-    best = max(rates, key=rates.get)
-    thresholds = MATERIAL_TPH_THRESHOLDS.get(best, DEFAULT_THRESHOLDS)
-    return best, thresholds, bool(thresholds.get('is_core'))
+    key = str(name).strip().lower()
+    return _ABBREVIATIONS.get(key) or _COMPACT_NAMES.get(re.sub(r'[\s.]', '', key), name)
 
 
 def _find_perf(name, perf):
@@ -175,41 +185,140 @@ def tons_per_asteroid(total_tons, hits=None, asteroids=None, entries=None):
     return None
 
 
-def ring_quality(tph, tpa, minerals, seconds, ship_name='', core_asteroids=0, asteroids=0):
-    """Ring rating from T/hr (70 points) and tons per asteroid (30 points), adjusted for the main mineral.
+def _score(value, limits):
+    """0-100: meeting Fair, Good and Excellent gives 40, 60 and 80; 1.5x Excellent gives 100."""
+    anchors = [(0.0, 0.0), (limits['fair'], 40.0), (limits['good'], 60.0),
+               (limits['excellent'], 80.0), (limits['excellent'] * 1.5, 100.0)]
+    value = max(0.0, float(value))
+    for (x0, y0), (x1, y1) in zip(anchors, anchors[1:]):
+        if value <= x1:
+            return y1 if x1 <= x0 else y0 + (y1 - y0) * (value - x0) / (x1 - x0)
+    return 100.0
 
-    Returns dict: rating (excellent/good/fair/poor), score, primary, tph_thresholds, tpa_thresholds,
-    type_11, core. None when there's no duration or no tons.
+
+def _rating(score):
+    return 'excellent' if score >= 80 else 'good' if score >= 60 else 'fair' if score >= 40 else 'poor'
+
+
+def _shares(minerals):
+    """{full mineral name: share of the session's tons}, summary lines left out."""
+    tons = defaultdict(float)
+    for name, qty in (minerals or {}).items():
+        if name and name.lower() not in _SUMMARY_NAMES and qty and qty > 0:
+            tons[expand_material_name(name)] += qty
+    total = sum(tons.values())
+    return {name: qty / total for name, qty in tons.items()} if total > 0 else {}
+
+
+def main_mineral(minerals):
+    """Full name of the mineral with the most tons, or None."""
+    shares = _shares(minerals)
+    return max(shares, key=shares.get) if shares else None
+
+
+def _is_core(name, core_found):
+    info = MATERIAL_TPH_THRESHOLDS.get(name, {})
+    return bool(info.get('is_core') or (info.get('core_possible') and core_found))
+
+
+def _blend(shares, limits_for):
+    """Limits weighted by each mineral's share of the cargo; limits_for(name) returns a dict or None."""
+    blended, weight = dict.fromkeys(_LEVELS, 0.0), 0.0
+    for name, share in shares.items():
+        limits = limits_for(name)
+        if limits:
+            weight += share
+            for level in _LEVELS:
+                blended[level] += share * limits[level]
+    return {level: value / weight for level, value in blended.items()} if weight > 0 else None
+
+
+def _tph_limits(name, type_11, core_found):
+    if _is_core(name, core_found):
+        return dict(CORE_THRESHOLDS)
+    base = MATERIAL_TPH_THRESHOLDS.get(name, DEFAULT_THRESHOLDS)
+    factor = TYPE_11_MULTIPLIER if type_11 else 1.0
+    return {level: base[level] * factor for level in _LEVELS}
+
+
+def _tpa_limits(name, core_found):
+    # Ring richness, so the same for every ship
+    if _is_core(name, core_found):
+        return {'excellent': 20, 'good': 15, 'fair': 10}
+    if name in ICY_MATERIALS:
+        # Icy ring minerals give about three quarters of the tons per asteroid of metallic ones
+        return {'excellent': 18, 'good': 14, 'fair': 10}
+    return {'excellent': 25, 'good': 19, 'fair': 12}
+
+
+def _hit_limits(name, core_found):
+    if _is_core(name, core_found):
+        return None
+    return dict(zip(_LEVELS, MATERIAL_TPH_THRESHOLDS.get(name, {}).get('hit', DEFAULT_HIT_THRESHOLDS)))
+
+
+def _session_kind(minerals, ship_name, core_asteroids):
+    shares = _shares(minerals)
+    core_found = (_num(core_asteroids, int) or 0) > 0
+    core = sum(share for name, share in shares.items() if _is_core(name, core_found)) >= 0.5
+    ship = (ship_name or '').lower()
+    type_11 = any(name in ship for name in MINING_SHIPS)
+    return shares, core_found, core, type_11
+
+
+def history_limits(tph_values):
+    """T/hr limits from your own comparable sessions: Fair, Good and Excellent at your 10th, 40th and
+    75th percentile, so only your weakest tenth rate Poor. None with fewer than HISTORY_MIN_SESSIONS."""
+    values = sorted(v for v in tph_values if v and v > 0)
+    if len(values) < HISTORY_MIN_SESSIONS:
+        return None
+    cuts = statistics.quantiles(values, n=20, method='inclusive')
+    return {'excellent': cuts[14], 'good': cuts[7], 'fair': cuts[1]}
+
+
+def session_performance(tph, minerals, seconds, ship_name='', core_asteroids=0, history=None):
+    """How well the session went, from T/hr.
+
+    Judged against your own comparable sessions (history: their T/hr values) once there are enough,
+    otherwise against the mineral table blended by each mineral's share of the cargo.
+    Returns dict: rating, score, primary, thresholds, basis ('history'/'table'), count, type_11, core, short.
+    None when there's no duration or no tons.
     """
     if not seconds or not tph or tph <= 0:
         return None
-    primary, base, is_core_material = primary_material(minerals, seconds)
-    type_11 = 'type-11 prospector' in (ship_name or '').lower()
-    asteroids = _num(asteroids, int) or 0
-    core_asteroids = _num(core_asteroids, int) or 0
-    core = is_core_material or (asteroids > 0 and core_asteroids / asteroids > 0.3)
-    if core:
-        tph_t = dict(CORE_THRESHOLDS)
-    elif type_11:
-        tph_t = {k: base[k] * TYPE_11_MULTIPLIER for k in ('excellent', 'good', 'fair')}
-    else:
-        tph_t = {k: base[k] for k in ('excellent', 'good', 'fair')}
-    if type_11 and not core:
-        tpa_t = ({'excellent': 18, 'good': 14, 'fair': 10} if primary in ICY_MATERIALS
-                 else {'excellent': 25, 'good': 19, 'fair': 12})
-    elif primary in ICY_MATERIALS and not core:
-        # Icy ring minerals give about half the tons per asteroid of metallic ones
-        tpa_t = {'excellent': 15, 'good': 11, 'fair': 8}
-    else:
-        tpa_t = {'excellent': 20, 'good': 15, 'fair': 10}
-    score = (70 if tph >= tph_t['excellent'] else 50 if tph >= tph_t['good']
-             else 30 if tph >= tph_t['fair'] else 10)
-    tpa = tpa or 0.0
-    score += (30 if tpa >= tpa_t['excellent'] else 20 if tpa >= tpa_t['good']
-              else 10 if tpa >= tpa_t['fair'] else 5)
-    rating = 'excellent' if score >= 85 else 'good' if score >= 65 else 'fair' if score >= 45 else 'poor'
-    return {'rating': rating, 'score': score, 'primary': primary, 'tph_thresholds': tph_t,
-            'tpa_thresholds': tpa_t, 'type_11': type_11 and not core, 'core': core}
+    shares, core_found, core, type_11 = _session_kind(minerals, ship_name, core_asteroids)
+    own = history_limits(history or ())
+    limits = own or _blend(shares, lambda name: _tph_limits(name, type_11, core_found)) or dict(DEFAULT_THRESHOLDS)
+    score = round(_score(tph, limits))
+    return {'rating': _rating(score), 'score': score, 'primary': main_mineral(minerals), 'thresholds': limits,
+            'basis': 'history' if own else 'table', 'count': len([v for v in history or () if v and v > 0]),
+            'type_11': type_11 and not core and not own, 'core': core and not own,
+            'short': seconds < MIN_RANK_SECONDS}
+
+
+def ring_quality(tpa, hit_rate, minerals, ship_name='', core_asteroids=0):
+    """How rich the ring was: tons per asteroid (70%) and hit rate (30%), limits blended by cargo share.
+
+    Uses whichever of the two is known. Returns dict: rating, score, primary, tpa_thresholds,
+    hit_thresholds, core. None when neither is known.
+    """
+    shares, core_found, core, _mining_ship = _session_kind(minerals, ship_name, core_asteroids)
+    if not shares:
+        return None
+    tpa_t = _blend(shares, lambda name: _tpa_limits(name, core_found))
+    # Hit rate says little about core mining, so it only counts when most of the cargo was laser mined
+    hit_t = None if core else _blend(shares, lambda name: _hit_limits(name, core_found))
+    parts = []
+    if tpa and tpa > 0 and tpa_t:
+        parts.append((0.7, _score(tpa, tpa_t)))
+    hit_rate = _num(hit_rate)
+    if hit_rate and hit_rate > 0 and hit_t:
+        parts.append((0.3, _score(hit_rate, hit_t)))
+    if not parts:
+        return None
+    score = round(sum(w * s for w, s in parts) / sum(w for w, _s in parts))
+    return {'rating': _rating(score), 'score': score, 'primary': main_mineral(minerals),
+            'tpa_thresholds': tpa_t, 'hit_thresholds': hit_t if hit_rate else None, 'core': core}
 
 
 def prospector_efficiency(asteroids, limpets):
@@ -219,28 +328,126 @@ def prospector_efficiency(asteroids, limpets):
     return None
 
 
-def session_comparison(timestamp, rows):
-    """This session against all saved sessions: tonnage vs average, T/hr vs best, rank by tonnage.
+def duration_seconds(text):
+    """Seconds from 'h:mm:ss' or 'mm:ss'; 0 when it can't be read."""
+    try:
+        parts = [int(float(p)) for p in str(text or '').strip().split(':')]
+    except ValueError:
+        return 0
+    if not parts or len(parts) > 3:
+        return 0
+    while len(parts) < 3:
+        parts.insert(0, 0)
+    return parts[0] * 3600 + parts[1] * 60 + parts[2]
 
-    None when there are fewer than two sessions.
-    """
-    sessions = []
-    for row in rows:
-        tons, tph = _num(row.get('total_tons')), _num(row.get('overall_tph'))
-        if tons is not None:
-            sessions.append((row.get('timestamp_utc'), tons, tph or 0.0))
-    current = next((s for s in sessions if s[0] == timestamp), None)
-    if current is None or len(sessions) < 2:
+
+_PAIR_RE = re.compile(r'([^:;,]+?):\s*([\d.]+)\s*t')
+
+
+def minerals_from_breakdown(text):
+    """{mineral: tons} from the index's 'Platinum: 205.0t, Osmium: 72.0t' column."""
+    minerals = {}
+    for name, tons in _PAIR_RE.findall(text or ''):
+        try:
+            minerals[name.strip()] = minerals.get(name.strip(), 0.0) + float(tons)
+        except ValueError:
+            pass
+    return minerals
+
+
+def effective_prices(stored):
+    """{mineral: price per ton}: your own price when set, otherwise the market price."""
+    prices = {}
+    for name, entry in (stored or {}).items():
+        if isinstance(entry, dict):
+            price = entry.get('user') or entry.get('market')
+            if price and price > 0:
+                prices[expand_material_name(name)] = price
+    return prices
+
+
+def value_per_hour(minerals, seconds, prices):
+    """Estimated credits per hour at the given prices; None when too much of the cargo has no price."""
+    hours = seconds / 3600.0 if seconds else 0.0
+    shares = _shares(minerals)
+    total = sum(q for n, q in (minerals or {}).items() if n and n.lower() not in _SUMMARY_NAMES and q and q > 0)
+    if hours <= 0 or not shares or not prices:
         return None
-    average = sum(s[1] for s in sessions) / len(sessions)
-    best_tph = max(s[2] for s in sessions)
+    priced = sum(share for name, share in shares.items() if prices.get(name))
+    if priced < VALUE_MIN_PRICED_SHARE:
+        return None
+    return sum(share * total * prices.get(name, 0) for name, share in shares.items()) / hours
+
+
+def row_metrics(row, prices=None, ship=''):
+    """Figures used for ranking and comparison, from one sessions index row."""
+    seconds = duration_seconds(row.get('elapsed'))
+    minerals = minerals_from_breakdown(row.get('materials_breakdown'))
+    tons = _num(row.get('total_tons'))
+    if tons is None:
+        tons = sum(minerals.values())
+    tph = _num(row.get('overall_tph'))
+    if not tph and seconds and tons:
+        tph = tons / (seconds / 3600.0)
+    hit_rate = _num(row.get('hit_rate_percent'))
+    hits = total_hits(None, hit_rate, row.get('asteroids_prospected'))
     return {
-        'vs_average': ((current[1] - average) / average * 100.0) if average > 0 else None,
+        'timestamp': row.get('timestamp_utc'), 'seconds': seconds, 'short': seconds < MIN_RANK_SECONDS,
+        'tons': tons, 'tph': tph, 'hit_rate': hit_rate,
+        'hits': hits, 'tpa': tons_per_asteroid(tons, hits),
+        'primary': main_mineral(minerals), 'ship': ship or '',
+        'value': value_per_hour(minerals, seconds, prices) if prices else None,
+    }
+
+
+def comparable_tph(metrics, primary, ship, exclude=None):
+    """T/hr of your other full-length sessions with the same main mineral and ship."""
+    if not primary or not ship:
+        return []
+    return [m['tph'] for m in metrics if m['timestamp'] != exclude and not m['short'] and m['tph']
+            and m['primary'] == primary and m['ship'] == ship]
+
+
+def session_ranks(metrics, metric, per_mineral=True):
+    """{timestamp: (rank, count)} for one of RANK_METRICS. Sessions under MIN_RANK_SECONDS and those
+    without the figure get no rank; with per_mineral, PER_MINERAL_METRICS rank against the same main
+    mineral only."""
+    groups = defaultdict(list)
+    for m in metrics:
+        value = m.get(metric)
+        if m['short'] or value is None or value <= 0 or not m['timestamp']:
+            continue
+        groups[m['primary'] if per_mineral and metric in PER_MINERAL_METRICS else None].append((m['timestamp'], value))
+    ranks = {}
+    for items in groups.values():
+        ascending = sorted(v for _ts, v in items)
+        for ts, value in items:
+            ranks[ts] = (1 + len(ascending) - bisect.bisect_right(ascending, value), len(ascending))
+    return ranks
+
+
+def session_comparison(timestamp, metrics):
+    """This session against your other full-length sessions: tons vs average and T/hr vs best.
+
+    None when there is nothing to compare with.
+    """
+    current = next((m for m in metrics if m['timestamp'] == timestamp), None)
+    if current is None or current['tons'] is None:
+        return None
+    others = [m for m in metrics if m is not current and not m['short'] and m['tons'] is not None]
+    if not others:
+        return None
+    average = sum(m['tons'] for m in others) / len(others)
+    tph = current['tph'] or 0.0
+    best_tph = max((m['tph'] or 0.0 for m in others), default=0.0)
+    if not current['short']:
+        best_tph = max(best_tph, tph)
+    return {
+        'vs_average': ((current['tons'] - average) / average * 100.0) if average > 0 else None,
         'average_tons': average,
-        'of_best_tph': (current[2] / best_tph * 100.0) if best_tph > 0 and current[2] > 0 else None,
+        'of_best_tph': (tph / best_tph * 100.0) if best_tph > 0 and tph > 0 else None,
         'best_tph': best_tph,
-        'rank': 1 + sum(1 for s in sessions if s[1] > current[1]),
-        'count': len(sessions),
+        'count': len(others),
     }
 
 

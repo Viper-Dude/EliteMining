@@ -8,14 +8,18 @@ import os
 import re
 import sys
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import filedialog, ttk
 
-from app_utils import centered_askyesno, centered_message, get_reports_dir
+from app_utils import get_reports_dir
 from column_visibility_helper import displayed_column
-from config import _load_cfg, _save_cfg, scaled_font, scaled_px
+from config import _atomic_write_text, _load_cfg, _save_cfg, scaled_font, scaled_px
 from mining_statistics import read_session_report, session_date
-from report_details_view import remove_report_backup
+from report_details_view import (
+    CSV_FIELDS, _remove_section, _replace_section, read_csv_rows, remove_report_backup, write_csv_rows,
+)
+from ui.dialogs import centered_info_dialog
 from ui.striped_treeview import StripedTreeview
+from ui.tooltip import build_tooltip_label
 from ui.theme import modern_color
 
 try:
@@ -201,7 +205,29 @@ class ReportsTabMixin:
                                  cursor="hand2", font=scaled_font(10))
         reports_info.pack(side="left")
         self.ToolTip(reports_info, t('reports.right_click_options'))
+
+        # What the Rank column ranks by
+        from report_analysis import RANK_METRICS
+        self._rank_by_options = [(key, t(f'reports.rank_by_{key}')) for key in RANK_METRICS]
+        self._rank_by_display_to_key = {display: key for key, display in self._rank_by_options}
+        saved_rank_key = _load_cfg().get('reports_rank_by', 'tph')
+        if saved_rank_key not in RANK_METRICS:
+            saved_rank_key = 'tph'
+        ttk.Label(hint_frame, text=t('reports.rank_by_label')).pack(side="left", padx=(12, 3))
+        self._rank_by_var = tk.StringVar(value=dict(self._rank_by_options)[saved_rank_key])
+        rank_combo = ttk.Combobox(hint_frame, textvariable=self._rank_by_var, state="readonly",
+                                  values=[display for _key, display in self._rank_by_options],
+                                  width=max(len(display) for _key, display in self._rank_by_options) + 2)
+        rank_combo.pack(side="left")
+        rank_combo.bind("<<ComboboxSelected>>", self._on_rank_by_changed)
+        self.ToolTip(rank_combo, t('reports.tooltip_rank_by'))
+        prices_btn = ttk.Button(hint_frame, text=t('reports.mineral_prices'), command=self._open_mineral_prices)
+        prices_btn.pack(side="left", padx=(8, 0))
+        self.ToolTip(prices_btn, t('reports.tooltip_mineral_prices'))
+
         self._cv_add_columns_button(hint_frame, 'reports_tab')
+        self._reports_summary_label = ttk.Label(hint_frame, text="", foreground="#888888")
+        self._reports_summary_label.pack(side="right", padx=(10, 0))
         self._reports_showing_label = ttk.Label(hint_frame, text="", foreground="#888888")
         self._reports_load_more_btn = ttk.Button(hint_frame, text=t('reports.load_more'), width=0, command=self._load_more_reports)
 
@@ -266,7 +292,7 @@ class ReportsTabMixin:
         tree_frame_reports.grid_rowconfigure(0, weight=1)
 
         # Create sortable treeview with Material Analysis columns (Ship column added - parsed from journal files)
-        self.reports_tree_tab = StripedTreeview(tree_frame_reports, columns=("date", "duration", "session_type", "ship", "system", "body", "ring_type", "tons", "tph", "tons_per", "asteroids", "materials", "total_hits", "core_hits", "hit_rate", "quality", "cargo", "prospects", "eng_materials", "comment", "_spacer"), show="headings", height=16, selectmode="extended", style="ReportsTab.Treeview")
+        self.reports_tree_tab = StripedTreeview(tree_frame_reports, columns=("date", "duration", "session_type", "ship", "system", "body", "ring_type", "tons", "tph", "tons_per", "asteroids", "materials", "total_hits", "core_hits", "hit_rate", "quality", "cargo", "prospects", "eng_materials", "comment", "rank", "_spacer"), show="headings", height=16, selectmode="extended", style="ReportsTab.Treeview")
         self.reports_tree_tab.grid(row=0, column=0, sticky="nsew")
         
         # Configure row tags for alternating colors (theme-aware)
@@ -295,7 +321,8 @@ class ReportsTabMixin:
         self.reports_tree_tab.heading("prospects", text=t('reports.limpets'), anchor="w")
         self.reports_tree_tab.heading("eng_materials", text=t('reports.engineering_materials'), anchor="w")
         self.reports_tree_tab.heading("comment", text=t('reports.comment'), anchor="w")
-        
+        self.reports_tree_tab.heading("rank", text=t('reports.rank'), anchor="w")
+
         # Add sorting to tab treeview
         tab_sort_dirs = {}
         def sort_tab_col(col):
@@ -304,7 +331,7 @@ class ReportsTabMixin:
                 items = [(self.reports_tree_tab.set(item, col), item) for item in self.reports_tree_tab.get_children('')]
                 
                 # Smart sorting based on column type  
-                numeric_cols = {"tons", "tph", "tons_per", "hit_rate", "quality", "materials", "asteroids", "prospects", "total_hits"}
+                numeric_cols = {"tons", "tph", "tons_per", "hit_rate", "quality", "materials", "asteroids", "prospects", "total_hits", "rank"}
                 if col == 'cargo':
                     # Sort by T/hr of the first (primary) material listed in the cargo column
                     import re as _re
@@ -324,7 +351,14 @@ class ReportsTabMixin:
                             return float(val) if val else 0.0
                         except:
                             return 0.0
-                    items.sort(key=lambda x: safe_float(x[0]), reverse=reverse)
+                    if col == 'rank':
+                        # Unranked sessions stay below the ranked ones in both directions
+                        unranked = [x for x in items if str(x[0]).strip() in ('—', '')]
+                        items = [x for x in items if str(x[0]).strip() not in ('—', '')]
+                        items.sort(key=lambda x: safe_float(x[0]), reverse=reverse)
+                        items += unranked
+                    else:
+                        items.sort(key=lambda x: safe_float(x[0]), reverse=reverse)
                 elif col == 'date':
                     # Sort by raw ISO timestamp — display format mm/dd/yy sorts incorrectly as string
                     def date_sort_key(item_id):
@@ -364,26 +398,6 @@ class ReportsTabMixin:
                 except Exception as e2:
                     log.error(f"Tab fallback sorting failed: {e2}")
             
-            # CRITICAL: Rebuild tab session_lookup after sorting
-            if hasattr(self, 'reports_tab_session_lookup') and hasattr(self, 'reports_tab_original_sessions'):
-                # Create backup of original lookup data
-                original_sessions_backup = list(self.reports_tab_session_lookup.values())
-                new_tab_lookup = {}
-                
-                for item_id in self.reports_tree_tab.get_children(''):
-                    values = self.reports_tree_tab.item(item_id, 'values')
-                    # Find the original session data that matches these values using backup
-                    for orig_session in original_sessions_backup:
-                        if (orig_session.get('date') == values[0] and 
-                                    orig_session.get('duration') == values[1] and 
-                                    orig_session.get('system') == values[4] and
-                                    orig_session.get('body') == values[5]):
-                            new_tab_lookup[item_id] = orig_session
-                            break
-                
-                self.reports_tab_session_lookup.clear()
-                self.reports_tab_session_lookup.update(new_tab_lookup)
-        
         from ui.sort_indicator import apply_sort_arrow
         _sort_tab_col_rows = sort_tab_col
         def sort_tab_col(col):
@@ -392,7 +406,24 @@ class ReportsTabMixin:
                 self._reports_limit = None
                 self._refresh_reports_tab()
             _sort_tab_col_rows(col)
-            apply_sort_arrow(self.reports_tree_tab, col, not tab_sort_dirs.get(col, False))
+            descending = not tab_sort_dirs.get(col, False)
+            apply_sort_arrow(self.reports_tree_tab, col, descending)
+            self._reports_sort = (col, descending)
+            from config import update_config_value
+            update_config_value('reports_sort', [col, descending])
+
+        def reapply_sort():
+            """A refresh lists newest first; put the rows back in the player's last header sort."""
+            col, descending = self._reports_sort
+            tab_sort_dirs[col] = descending
+            _sort_tab_col_rows(col)
+            apply_sort_arrow(self.reports_tree_tab, col, descending)
+        self._reports_reapply_sort = reapply_sort
+        saved_sort = _load_cfg().get('reports_sort')
+        self._reports_sort = None
+        if (isinstance(saved_sort, list) and len(saved_sort) == 2
+                and saved_sort[0] in self.reports_tree_tab['columns'] and saved_sort[0] != '_spacer'):
+            self._reports_sort = (saved_sort[0], bool(saved_sort[1]))
 
         # Set commands for all tab treeview columns
         self.reports_tree_tab.heading("date", command=lambda: sort_tab_col("date"))
@@ -411,6 +442,7 @@ class ReportsTabMixin:
         self.reports_tree_tab.heading("prospects", command=lambda: sort_tab_col("prospects"))
         self.reports_tree_tab.heading("eng_materials", command=lambda: sort_tab_col("eng_materials"))
         self.reports_tree_tab.heading("comment", command=lambda: sort_tab_col("comment"))
+        self.reports_tree_tab.heading("rank", command=lambda: sort_tab_col("rank"))
 
         
         # Configure column widths - locked at startup size, no resizing allowed
@@ -424,7 +456,7 @@ class ReportsTabMixin:
                         "system": 230, "body": 125, "ring_type": 100, "tons": 95, "tph": 60, "tons_per": 110,
                         "materials": 90, "total_hits": 90, "core_hits": 85, "asteroids": 95,
                         "hit_rate": 100, "quality": 140, "cargo": 350, "prospects": 80,
-                        "eng_materials": 250, "comment": 90}
+                        "eng_materials": 250, "comment": 90, "rank": 60}
         _reports_header_pad = scaled_px(24)  # header cell padding + sort-arrow space
 
         def _reports_min_for(col_name):
@@ -439,7 +471,7 @@ class ReportsTabMixin:
                         "tons_per": "w", "materials": "w", "total_hits": "w",
                         "core_hits": "w", "asteroids": "w", "hit_rate": "w",
                         "quality": "w", "cargo": "w", "prospects": "w",
-                        "eng_materials": "w", "comment": "w"}
+                        "eng_materials": "w", "comment": "w", "rank": "w"}
 
         for col_name, base_width in _reports_base_widths.items():
             self.reports_tree_tab.column(col_name, width=max(scaled_px(base_width), _reports_minwidths[col_name]),
@@ -452,11 +484,13 @@ class ReportsTabMixin:
         # Setup column visibility for reports tab
         self.setup_column_visibility(
             tree=self.reports_tree_tab,
-            columns=("date", "duration", "session_type", "ship", "system", "body", "ring_type", "tons", "tph", "tons_per", "asteroids", "materials", "total_hits", "core_hits", "hit_rate", "quality", "cargo", "prospects", "eng_materials", "comment"),
+            columns=("date", "duration", "session_type", "ship", "system", "body", "ring_type", "tons", "tph", "tons_per", "asteroids", "materials", "total_hits", "core_hits", "hit_rate", "quality", "cargo", "prospects", "eng_materials", "comment", "rank"),
             default_widths={col: max(scaled_px(w), _reports_minwidths[col]) for col, w in _reports_base_widths.items()},
             config_key='reports_tab',
             use_displaycolumns=True,
-            allow_reorder=True
+            allow_reorder=True,
+            # Rank is stored last because rows are read by position elsewhere, but shown first
+            default_order=("rank", "date", "duration", "session_type", "ship", "system", "body", "ring_type", "tons", "tph", "tons_per", "asteroids", "materials", "total_hits", "core_hits", "hit_rate", "quality", "cargo", "prospects", "eng_materials", "comment"),
         )
 
         # Load saved column widths from config — but never let an old (pre-scale)
@@ -476,26 +510,18 @@ class ReportsTabMixin:
         except Exception as e:
             pass
 
-        # Bind column resize event to save widths
+        from config import save_mining_analysis_column_widths
+        width_columns = tuple(col for col in self.reports_tree_tab['columns'] if col != '_spacer')
+        last_widths = {col: self.reports_tree_tab.column(col, "width") for col in width_columns}
+
         def save_column_widths_tab(event=None):
-            try:
-                print("[DEBUG] ButtonRelease-1 triggered on Reports Tab, attempting to save column widths...")
-                from config import save_mining_analysis_column_widths
-                widths = {}
-                for col in ["date", "duration", "session_type", "ship", "system", "body", "ring_type", "tons", "tph", "tons_per", "asteroids", "materials", "total_hits", "hit_rate", "quality", "cargo", "prospects", "eng_materials", "comment"]:
-                    try:
-                        widths[col] = self.reports_tree_tab.column(col, "width")
-                    except:
-                        pass
-                print(f"[DEBUG] Saving Reports Tab column widths: {widths}")
+            nonlocal last_widths
+            widths = {col: self.reports_tree_tab.column(col, "width") for col in width_columns}
+            if widths != last_widths:
                 save_mining_analysis_column_widths(widths)
-                print("[DEBUG] Reports Tab column widths saved successfully")
-            except Exception as e:
-                print(f"[DEBUG] Could not save Reports Tab column widths: {e}")
-        
+                last_widths = widths
+
         self.reports_tree_tab.bind("<ButtonRelease-1>", save_column_widths_tab)
-        # Deselect when clicking empty space
-        self.reports_tree_tab.bind("<Button-1>", lambda e: self._deselect_on_empty_click(e, self.reports_tree_tab))
 
         # Add vertical scrollbar
         v_scrollbar = ttk.Scrollbar(tree_frame_reports, orient="vertical", command=self.reports_tree_tab.yview)
@@ -513,8 +539,6 @@ class ReportsTabMixin:
         # Add buttons at the bottom
         button_frame = ttk.Frame(main_frame)
         button_frame.grid(row=5, column=0, columnspan=2, pady=(8, 0), sticky="ew")
-        self._reports_summary_label = ttk.Label(button_frame, text="", foreground="#888888")
-        self._reports_summary_label.pack(side="right", padx=(10, 5))
 
         # CSV file path for button commands
         csv_path = os.path.join(self.reports_dir, "sessions_index.csv")
@@ -581,7 +605,22 @@ class ReportsTabMixin:
         card_btn.pack(side="left", padx=(0, 5))
         self.ToolTip(card_btn, t('tooltips.mining_card'))
         self._card_btn = card_btn
-        for _b in (rebuild_btn, folder_btn, export_btn, discord_btn, card_btn):
+
+        def open_details_from_button():
+            selected = self.reports_tree_tab.selection()
+            if len(selected) == 1:
+                self._show_report_details(selected[0])
+            else:
+                self._set_status(t('reports.details_select'))
+
+        details_btn = tk.Button(button_frame, text=t('reports.details'),
+                                command=open_details_from_button,
+                                bg=_btn_bg, fg=_btn_fg,
+                                activebackground=_btn_active_bg, activeforeground=_btn_active_fg,
+                                relief="solid", bd=1,
+                                highlightbackground="#666666", highlightcolor="#666666")
+        details_btn.pack(side="left", padx=(0, 5))
+        for _b in (rebuild_btn, folder_btn, export_btn, discord_btn, card_btn, details_btn):
             _b.configure(font=scaled_font(8), padx=scaled_px(6))
         self._reports_summary_label.configure(font=scaled_font(8))
         self._reports_notice_label = ttk.Label(button_frame, text="", foreground="#888888", font=scaled_font(8))
@@ -795,6 +834,7 @@ class ReportsTabMixin:
         self.reports_tree_tab.bind("<Return>", open_details_from_key)
         
         def handle_single_click(event):
+            self._deselect_on_empty_click(event, self.reports_tree_tab)
             item = self.reports_tree_tab.identify_row(event.y)
             column = self.reports_tree_tab.identify_column(event.x)
             if item and column and displayed_column(self.reports_tree_tab, column) == "comment":
@@ -815,6 +855,7 @@ class ReportsTabMixin:
 
         from ui.cell_tooltip import attach_cell_tooltip
         attach_cell_tooltip(self.reports_tree_tab, "comment", lambda item: self.reports_tab_session_lookup.get(item, {}).get('comment', ''))
+        attach_cell_tooltip(self.reports_tree_tab, "rank", lambda item: self.reports_tab_session_lookup.get(item, {}).get('rank_tip', ''))
         
         # Hide tooltip when mouse leaves the tree
         def hide_tooltip(event):
@@ -928,6 +969,19 @@ class ReportsTabMixin:
                     title,
                     msg
                 ):
+                    timestamps = {self.reports_tab_session_lookup[item]['timestamp_raw']
+                                  for item in selected_items if item in self.reports_tab_session_lookup}
+                    csv_path = self._get_csv_path()
+                    if timestamps and os.path.exists(csv_path):
+                        try:
+                            _, rows = read_csv_rows(csv_path)
+                            write_csv_rows(csv_path, CSV_FIELDS,
+                                           [row for row in rows if row.get('timestamp_utc') not in timestamps])
+                        except Exception as e:
+                            log.exception("Could not remove selected sessions from the CSV")
+                            self._set_status(f"Error deleting session: {e}")
+                            return
+
                     deleted_files = []
                     
                     for item_id in selected_items:
@@ -943,24 +997,6 @@ class ReportsTabMixin:
                         self._set_status(f"Deleting {system}-{body}")
                         
                         try:
-                            # Find and delete CSV entry by exact timestamp match
-                            csv_path = os.path.join(self.reports_dir, "sessions_index.csv")
-                            if os.path.exists(csv_path):
-                                import csv
-                                rows_to_keep = []
-                                
-                                with open(csv_path, 'r', encoding='utf-8') as f:
-                                    reader = csv.reader(f)
-                                    for row in reader:
-                                        if len(row) > 0 and row[0] != timestamp_raw:
-                                            rows_to_keep.append(row)
-                                        # Skip the row with matching timestamp (delete it)
-                                
-                                # Write updated CSV
-                                with open(csv_path, 'w', newline='', encoding='utf-8') as f:
-                                    writer = csv.writer(f)
-                                    writer.writerows(rows_to_keep)
-                            
                             # Find and delete the report file by timestamp
                             try:
                                 from datetime import datetime
@@ -1162,6 +1198,158 @@ class ReportsTabMixin:
         # Load and display initial data
         self._refresh_reports_tab()
 
+    def _rank_by_key(self) -> str:
+        var = getattr(self, '_rank_by_var', None)
+        return getattr(self, '_rank_by_display_to_key', {}).get(var.get() if var else '', 'tph')
+
+    def _show_header_tooltip(self, event, tree):
+        """Show tooltip for reports tab column headers"""
+        try:
+            # Don't show if tooltips are disabled (check the class variable)
+            if not hasattr(self, 'ToolTip') or not self.ToolTip or not self.ToolTip.tooltips_enabled:
+                # Hide any existing tooltip
+                if hasattr(self, '_reports_tooltip_window') and self._reports_tooltip_window:
+                    self._reports_tooltip_window.destroy()
+                    self._reports_tooltip_window = None
+                    self._current_tooltip_column = None
+                return
+            
+            # Check if hovering over column header
+            region = tree.identify_region(event.x, event.y)
+            column = tree.identify_column(event.x)
+            
+            # If not over a heading, hide tooltip and return
+            if region != "heading" or not column:
+                if hasattr(self, '_reports_tooltip_window') and self._reports_tooltip_window:
+                    self._reports_tooltip_window.destroy()
+                    self._reports_tooltip_window = None
+                    self._current_tooltip_column = None
+                return
+            
+            # Only recreate tooltip if we're over a different column
+            if hasattr(self, '_current_tooltip_column') and self._current_tooltip_column == column:
+                return
+            
+            # Hide existing tooltip before creating new one
+            if hasattr(self, '_reports_tooltip_window') and self._reports_tooltip_window:
+                self._reports_tooltip_window.destroy()
+                self._reports_tooltip_window = None
+            
+            if region == "heading" and column:
+                column_tooltips = {
+                    "date": t('tooltips.reports_datetime'),
+                    "duration": t('tooltips.reports_duration'),
+                    "session_type": t('tooltips.reports_type'),
+                    "ship": t('tooltips.reports_ship'),
+                    "system": t('tooltips.reports_system'),
+                    "body": t('tooltips.reports_body'),
+                    "tons": t('tooltips.reports_tons'),
+                    "tph": t('tooltips.reports_tph'),
+                    "tons_per": t('tooltips.reports_tpa'),
+                    "asteroids": t('tooltips.reports_asteroids'),
+                    "materials": t('tooltips.reports_minerals'),
+                    "total_hits": t('tooltips.reports_hits'),
+                    "hit_rate": t('tooltips.reports_hitrate'),
+                    "quality": t('tooltips.reports_yield'),
+                    "cargo": t('tooltips.reports_minerals_detail'),
+                    "prospects": t('tooltips.reports_limpets'),
+                    "eng_materials": t('tooltips.reports_engineering'),
+                    "comment": t('tooltips.reports_notes'),
+                    "rank": self._rank_header_tip()
+                }
+
+                tooltip_text = column_tooltips.get(displayed_column(tree, column))
+                if tooltip_text:
+                    x = event.x_root + 10
+                    y = event.y_root + 10
+
+                    self._reports_tooltip_window = tk.Toplevel(tree)
+                    self._reports_tooltip_window.wm_overrideredirect(True)
+                    self._reports_tooltip_window.wm_geometry(f"+{x}+{y}")
+                    # Make sure tooltip stays on top
+                    self._reports_tooltip_window.wm_attributes("-topmost", True)
+
+                    label = build_tooltip_label(self._reports_tooltip_window, tooltip_text, scaled_font(9), 300, padx=5, pady=3)
+                    
+                    # Track which column we're showing tooltip for
+                    self._current_tooltip_column = column
+        except Exception as e:
+            log.error(f"Tooltip error: {e}")
+
+    def _rank_header_tip(self) -> str:
+        """Rank heading tooltip, naming what Rank by is set to and the mineral when By Commodity is picked."""
+        measure = dict(getattr(self, '_rank_by_options', ())).get(self._rank_by_key(), '')
+        commodity = self._selected_commodity()
+        if commodity:
+            name = get_abbr(commodity) if commodity == 'Low Temperature Diamonds' else get_material(commodity)
+            return t('tooltips.reports_rank_mineral', mineral=name, measure=measure)
+        return t('tooltips.reports_rank', measure=measure)
+
+    def _selected_commodity(self) -> str:
+        """English name of the mineral picked under Source: By Commodity, or ''."""
+        source_display = self._source_filter_var.get() if hasattr(self, '_source_filter_var') else ''
+        if getattr(self, '_source_display_to_key', {}).get(source_display) != 'by_commodity':
+            return ''
+        selected_display = self._sub_filter_var.get() if hasattr(self, '_sub_filter_var') else ''
+        return getattr(self, '_commodity_display_to_english', {}).get(selected_display, selected_display)
+
+    def _matches_commodity(self, session, selected) -> bool:
+        """The By Commodity rule: core minerals match when present, others only as the main mineral."""
+        import report_analysis as ra
+
+        cargo_raw = session.get('cargo_raw', '')
+        core_minerals = {'alexandrite', 'benitoite', 'grandidierite', 'monazite', 'musgravite',
+                         'rhodplumsite', 'serendibite', 'taaffeite', 'void opals', 'low temperature diamonds'}
+        selected_lower = selected.lower()
+        if selected_lower in core_minerals:
+            # Core minerals are rarely the primary by tonnage, so presence is enough; names are
+            # normalised so spellings like "Void Opal" or "Low Temp. Diamonds" still match
+            return any(ra.expand_material_name(name).lower() == selected_lower
+                       for name in ra.minerals_from_breakdown(cargo_raw))
+        primary = ra.main_mineral(ra.minerals_from_breakdown(cargo_raw))
+        return bool(primary and ra.expand_material_name(primary).lower() == selected_lower)
+
+    def _rank_tip(self, rank_key, rank, mineral_rank, metrics, commodity='') -> str:
+        """Hover text for a Rank cell: place among all sessions, plus among the same main mineral."""
+        if not metrics:
+            return ''
+        if not rank:
+            return t('reports.rank_tip_short') if metrics['short'] else ''
+        measure = dict(getattr(self, '_rank_by_options', ())).get(rank_key, '')
+        if commodity:
+            name = get_abbr(commodity) if commodity == 'Low Temperature Diamonds' else get_material(commodity)
+            return t('reports.rank_tip_filtered', rank=rank[0], count=rank[1], mineral=name, measure=measure)
+        text = t('reports.rank_tip_all', rank=rank[0], count=rank[1], measure=measure)
+        name = metrics['primary']
+        if mineral_rank and name:
+            name = get_abbr(name) if name == 'Low Temperature Diamonds' else get_material(name)
+            text += "\n" + t('reports.rank_tip_mineral', rank=mineral_rank[0], count=mineral_rank[1], mineral=name)
+        return text
+
+    def _on_rank_by_changed(self, event=None) -> None:
+        if event and hasattr(event, 'widget'):
+            event.widget.selection_clear()
+        from config import update_config_value
+        update_config_value('reports_rank_by', self._rank_by_key())
+        self._refresh_reports_tab()
+
+    def _open_mineral_prices(self, on_saved=None) -> None:
+        from mineral_prices_dialog import open_mineral_prices_dialog
+        csv_rows = []
+        try:
+            csv_rows = read_csv_rows(self._get_csv_path())[1]
+        except (OSError, csv.Error):
+            pass
+        from report_analysis import minerals_from_breakdown, expand_material_name
+        mined = sorted({expand_material_name(name) for row in csv_rows
+                        for name in minerals_from_breakdown(row.get('materials_breakdown'))})
+        system = ''
+        try:
+            system = self.main_app.get_current_system() or ''
+        except Exception:
+            pass
+        open_mineral_prices_dialog(self.winfo_toplevel(), mined, system, on_saved=on_saved or self._refresh_reports_tab)
+
     def _on_filter_changed(self, event=None) -> None:
         """Handle any of the 3 filter dropdowns changing"""
         if event and hasattr(event, 'widget'):
@@ -1218,10 +1406,6 @@ class ReportsTabMixin:
 
         self._reports_limit = self._reports_page_size
         self._refresh_reports_tab()
-
-    def _on_date_filter_changed(self, event=None) -> None:
-        """Legacy compatibility — redirects to new combined filter handler"""
-        self._on_filter_changed(event)
 
     def _on_sub_filter_changed(self, event=None) -> None:
         """Handle sub-filter dropdown change (By System / By Ship value selection)"""
@@ -1365,116 +1549,23 @@ class ReportsTabMixin:
         return sorted(systems)
 
     def _get_unique_ships_from_csv(self) -> list:
-        """Get sorted list of unique ships from session text files"""
-        ships = set()
-        try:
-            import csv
-            csv_path = self._get_csv_path()
-            if os.path.exists(csv_path):
-                with open(csv_path, 'r', encoding='utf-8') as f:
-                    reader = csv.DictReader(f)
-                    for row in reader:
+        """Get sorted list of unique ships from session text files."""
+        ship_by_ts = getattr(self, '_reports_ship_by_ts', None)
+        if ship_by_ts is not None:
+            names = ship_by_ts.values()
+        else:
+            names = []
+            try:
+                csv_path = self._get_csv_path()
+                if os.path.exists(csv_path):
+                    _, rows = read_csv_rows(csv_path)
+                    for row in rows:
                         ship_name, _ = self._get_ship_name_from_session(
                             row.get('system', ''), row.get('body', ''), row.get('timestamp_utc', ''))
-                        if ship_name and ship_name != 'Unknown Ship':
-                            # Extract just the ship type (after " - ") for cleaner filtering
-                            if ' - ' in ship_name:
-                                ship_type = ship_name.split(' - ', 1)[1].strip()
-                                ships.add(ship_type)
-                            else:
-                                ships.add(ship_name)
-        except Exception:
-            pass
-        return sorted(ships)
-
-    def _edit_comment_inline(self, item, event) -> None:
-        """Edit comment inline for a report item"""
-        try:
-            # Get the current comment using dynamic column lookup
-            values = list(self.reports_tree_tab.item(item, 'values'))
-            try:
-                cols = list(self.reports_tree_tab['columns'])
-                comment_idx = cols.index('comment')
+                        names.append(ship_name)
             except Exception:
-                comment_idx = None
-
-            current_comment = ''
-            if comment_idx is not None and len(values) > comment_idx:
-                current_comment = values[comment_idx]
-
-            # Get the bounding box of the comment cell using dynamic index
-            bbox = None
-            if comment_idx is not None:
-                bbox = self.reports_tree_tab.bbox(item, f'#{comment_idx+1}')
-            if not bbox:
-                return
-            
-            # Create an entry widget over the cell
-            entry = tk.Entry(self.reports_tree_tab, font=scaled_font(9))
-            entry.insert(0, current_comment)
-            entry.select_range(0, tk.END)
-            entry.place(x=bbox[0], y=bbox[1], width=bbox[2], height=bbox[3])
-            entry.focus()
-            
-            def save_comment(event=None):
-                new_comment = entry.get()
-                entry.destroy()
-                
-                # Update the treeview at comment column
-                if comment_idx is not None and len(values) > comment_idx:
-                    values[comment_idx] = new_comment
-                    self.reports_tree_tab.item(item, values=values)
-                
-                # Determine raw timestamp for CSV/text updates
-                raw_timestamp = None
-                try:
-                    if hasattr(self, 'reports_tab_session_lookup') and item in self.reports_tab_session_lookup:
-                        raw_timestamp = self.reports_tab_session_lookup[item].get('timestamp_raw')
-                except Exception:
-                    raw_timestamp = None
-
-                # Fallback to display timestamp if raw timestamp not found
-                if not raw_timestamp:
-                    raw_timestamp = values[0]
-
-                # Update the CSV file and the corresponding text file
-                csv_ok = self._update_comment_in_csv(raw_timestamp, new_comment)
-                text_ok = self._update_comment_in_text_file(raw_timestamp, new_comment)
-
-                # If either update failed, offer to revert UI change (consistent with body editor behavior)
-                if not csv_ok or not text_ok:
-                    from tkinter import messagebox
-                    if not csv_ok and not text_ok:
-                        error_msg = "Failed to update comment in both CSV and text files."
-                    elif not csv_ok:
-                        error_msg = "Failed to update comment in CSV file.\nText file was updated successfully."
-                    else:
-                        error_msg = "Failed to update comment in text file.\nCSV file was updated successfully."
-
-                    result = centered_askyesno(
-                        self.winfo_toplevel(),
-                        "Update Failed",
-                        f"{error_msg}\n\n"
-                        f"The comment change is only visible in the UI but may not persist.\n"
-                        f"This may cause data inconsistency.\n\n"
-                        f"Would you like to revert the UI change?"
-                    )
-                    if result:
-                        # Revert UI
-                        if comment_idx is not None and len(values) > comment_idx:
-                            values[comment_idx] = current_comment
-                            self.reports_tree_tab.item(item, values=values)
-                
-            def cancel_edit(event=None):
-                entry.destroy()
-            
-            # Bind events
-            entry.bind('<Return>', save_comment)
-            entry.bind('<Escape>', cancel_edit)
-            entry.bind('<FocusOut>', save_comment)
-            
-        except Exception as e:
-            self._set_status(f"Error editing comment: {e}")
+                pass
+        return sorted({name.split(' - ', 1)[-1].strip() for name in names if name and name != 'Unknown Ship'})
 
     def _edit_comment_popup_reports(self, event) -> None:
         """Edit comment popup for reports tab"""
@@ -1577,12 +1668,14 @@ class ReportsTabMixin:
             # Load data from CSV
             csv_path = self._get_csv_path()
             sessions_data = []
-            
+            csv_rows = []
+
             try:
                 import csv
                 with open(csv_path, 'r', encoding='utf-8') as f:
                     reader = csv.DictReader(f)
                     for row in reader:
+                        csv_rows.append(row)
                         # Format the timestamp for display (compact format with year)
                         try:
                             timestamp = session_date(row['timestamp_utc']).astimezone()
@@ -1603,38 +1696,7 @@ class ReportsTabMixin:
                             tons_str = f"{tons_val:.1f}" if tons_val > 0 else "0.0"
                         except:
                             tons_str = "0.0"
-                        # Compute total finds (hits) and Tons/Hit for this CSV row
-                        try:
-                            total_finds = int(str(row.get('total_finds', '')).strip() or 0)
-                        except Exception:
-                            total_finds = 0
 
-                        try:
-                            asteroids_count = int(str(row.get('asteroids_prospected', '')).strip() or 0)
-                        except Exception:
-                            asteroids_count = 0
-
-                        try:
-                            total_tons_val = float(row.get('total_tons', 0.0) or 0.0)
-                        except Exception:
-                            try:
-                                total_tons_val = float(tons_str)
-                            except Exception:
-                                total_tons_val = 0.0
-
-                        if total_finds > 0:
-                            try:
-                                tons_per_str = f"{total_tons_val / total_finds:.1f}"
-                            except Exception:
-                                tons_per_str = "—"
-                        elif asteroids_count > 0:
-                            try:
-                                tons_per_str = f"{total_tons_val / asteroids_count:.1f}"
-                            except Exception:
-                                tons_per_str = "—"
-                        else:
-                            tons_per_str = "—"
-                        
                         # Format Material Analysis fields (with fallback for old data)
                         asteroids = row.get('asteroids_prospected', '').strip() or '—'
                         materials = row.get('materials_tracked', '').strip() or '—'
@@ -1722,7 +1784,6 @@ class ReportsTabMixin:
                             'duration': row['elapsed'],
                             'tons': tons_str,
                             'tph': tph_str,
-                            'tons_per': tons_per_str,
                             'asteroids': asteroids_str,
                             'materials': materials_str,
                             'hit_rate': hit_rate_str,
@@ -1736,7 +1797,6 @@ class ReportsTabMixin:
                             'engineering_materials': engineering_materials,  # Add engineering materials field
                             'comment': comment_from_csv,
                             'total_finds': total_finds_val,
-                            'total_hits': total_finds_val,
                             'timestamp_raw': row['timestamp_utc']
                         })
                             
@@ -1770,6 +1830,32 @@ class ReportsTabMixin:
             sessions_data.sort(key=lambda x: session_date(x['timestamp_raw']) or
                                dt.datetime.min.replace(tzinfo=dt.timezone.utc), reverse=True)
             
+            # All-time rank, set before filtering so it matches Report Details
+            import report_analysis as ra
+            rank_key = self._rank_by_key()
+            prices = None
+            if rank_key == 'value':
+                from config import load_mineral_prices
+                prices = ra.effective_prices(load_mineral_prices())
+            metrics = [ra.row_metrics(row, prices) for row in csv_rows]
+            # The table ranks all sessions together (the hover adds the place among the same main mineral),
+            # or only that mineral's sessions while By Commodity is picked
+            commodity = self._selected_commodity()
+            mineral_ranks = {}
+            if commodity:
+                keep = {s['timestamp_raw'] for s in sessions_data if self._matches_commodity(s, commodity)}
+                ranks = ra.session_ranks([m for m in metrics if m['timestamp'] in keep], rank_key, per_mineral=False)
+            else:
+                ranks = ra.session_ranks(metrics, rank_key, per_mineral=False)
+                if rank_key in ra.PER_MINERAL_METRICS:
+                    mineral_ranks = ra.session_ranks(metrics, rank_key)
+            metrics_by_ts = {m['timestamp']: m for m in metrics}
+            for session in sessions_data:
+                ts = session['timestamp_raw']
+                session['rank'] = ranks.get(ts)
+                session['rank_tip'] = self._rank_tip(rank_key, session['rank'], mineral_ranks.get(ts),
+                                                     metrics_by_ts.get(ts), commodity)
+
             # Pre-resolve ship names for By Ship filtering
             for session in sessions_data:
                 if '_ship_display' not in session:
@@ -1777,7 +1863,9 @@ class ReportsTabMixin:
                         session.get('system', ''), session.get('body', ''), session.get('timestamp_raw', ''))
                     session['_ship_display'] = ship_name or ''
                     session['_ship_file_path'] = file_path or ''
-            
+            # Report Details compares T/hr with your other sessions in the same ship
+            self._reports_ship_by_ts = {s['timestamp_raw']: s.get('_ship_display', '') for s in sessions_data}
+
             # Apply 3 independent filters (Time, Performance, Source) — they stack
             from datetime import datetime, timedelta
             
@@ -1859,42 +1947,9 @@ class ReportsTabMixin:
                         cargo_data = session.get('cargo_raw', session.get('cargo', '')).lower()
                         
                         if source_key == 'by_commodity':
-                            selected_display = self._sub_filter_var.get() if hasattr(self, '_sub_filter_var') else ''
-                            # Convert localized name back to English for cargo matching
-                            selected = getattr(self, '_commodity_display_to_english', {}).get(selected_display, selected_display)
-                            if selected:
-                                cargo_raw = session.get('cargo_raw', '')
-                                _core_minerals = {'alexandrite', 'benitoite', 'grandidierite', 'monazite',
-                                                  'musgravite', 'rhodplumsite', 'serendibite', 'taaffeite',
-                                                  'void opals', 'low temperature diamonds'}
-                                _is_core = selected.lower() in _core_minerals
-                                if _is_core:
-                                    # Core minerals are rarely the primary by tonnage — use presence check
-                                    # Also handle "LTD" abbreviation for Low Temperature Diamonds
-                                    _sel_lower = selected.lower()
-                                    _cargo_lower = cargo_raw.lower()
-                                    _match = _sel_lower in _cargo_lower
-                                    if not _match and _sel_lower == 'low temperature diamonds':
-                                        _match = 'ltd' in _cargo_lower or 'low temp' in _cargo_lower
-                                    if _match:
-                                        filtered.append(session)
-                                else:
-                                    # For regular minerals, match only sessions where it is the PRIMARY (highest tonnage) material
-                                    primary_material = ''
-                                    primary_tons = -1.0
-                                    if cargo_raw and cargo_raw != '—':
-                                        import re as _re
-                                        for part in cargo_raw.split(';'):
-                                            part = part.strip()
-                                            m = _re.match(r'^([A-Za-z.\s]+):\s*([\d.]+)t', part)
-                                            if m:
-                                                mat_name = m.group(1).strip()
-                                                mat_tons = float(m.group(2))
-                                                if mat_tons > primary_tons:
-                                                    primary_tons = mat_tons
-                                                    primary_material = mat_name
-                                    if primary_material.lower() == selected.lower():
-                                        filtered.append(session)
+                            selected = self._selected_commodity()
+                            if selected and self._matches_commodity(session, selected):
+                                filtered.append(session)
                         elif source_key == 'with_engineering_mats':
                             eng_data = session.get('engineering_materials', '').strip()
                             if eng_data and eng_data != '—':
@@ -1935,12 +1990,13 @@ class ReportsTabMixin:
             # Totals cover every filtered row; only the newest N are shown in the tree
             self._reports_filtered_sessions = sessions_data
             total_filtered = len(sessions_data)
-            if self._reports_limit is not None:
+            # A remembered sort other than newest first must cover every report, not just the first page
+            custom_sort = getattr(self, '_reports_sort', None) not in (None, ('date', True))
+            if self._reports_limit is not None and not custom_sort:
                 sessions_data = sessions_data[:self._reports_limit]
 
             # Populate treeview and store session data for tooltips
             self.reports_tab_session_lookup = {}  # Store for tooltip access
-            self.reports_tab_original_sessions = sessions_data.copy()  # Store backup for sorting
             for i, session in enumerate(sessions_data):
                 # Apply alternating row tags
                 tag = "evenrow" if i % 2 == 0 else "oddrow"
@@ -1985,24 +2041,13 @@ class ReportsTabMixin:
                 # Shorten for display: "Multi-Session" → "Multi", "Single Session" → "Single"
                 session_type_display = "Multi" if "Multi" in session_type else "Single"
 
-                # Compute Tons/Asteroid for this session using TXT 'Total Material Finds' if available
-                # Per request: Tons/Asteroid = Total Tons / Total Material Finds
-                try:
-                    # total_tons may be under multiple keys depending on parsing: try a few fallbacks
-                    total_raw = session.get('total_tons') if session.get('total_tons') is not None else session.get('tons') if session.get('tons') is not None else session.get('total') if session.get('total') is not None else session.get('cargo_total') if session.get('cargo_total') is not None else '0'
-                    total_tons_val = float(str(total_raw).replace('—', '0').replace(',', ''))
-                except Exception:
-                    total_tons_val = 0.0
-
-                try:
-                    total_finds_val = int(str(session.get('total_finds', '')).strip() or 0)
-                except Exception:
-                    total_finds_val = 0
+                figures = metrics_by_ts.get(session['timestamp_raw'], {})
+                hits = figures.get('hits')
+                tpa = figures.get('tpa')
+                hits_display = str(hits) if hits is not None else '—'
+                tons_per_session_display = f"{tpa:.1f}" if tpa is not None else '—'
 
                 txt_content = read_session_report(file_path) if file_path else ''
-                if not total_finds_val:
-                    hit_match = re.search(r'Total Material (?:Hits|Finds):\s*(\d+)', txt_content)
-                    total_finds_val = int(hit_match.group(1)) if hit_match else 0
                 core_hits_val = sum(int(value) for value in re.findall(r'•\s*Core Hits:\s*(\d+)', txt_content))
                 if not core_hits_val:
                     for block in re.finditer(r'^(.+?) \(Core\):\n((?:[ \t]+.+\n?)*)', txt_content, re.MULTILINE):
@@ -2010,50 +2055,6 @@ class ReportsTabMixin:
                         if hit_match:
                             core_hits_val += int(hit_match.group(1))
                 core_hits_display = str(core_hits_val) if core_hits_val > 0 else "—"
-
-                if total_finds_val > 0 and total_tons_val > 0:
-                    try:
-                        tons_per_session_val = total_tons_val / total_finds_val
-                        tons_per_session_display = f"{tons_per_session_val:.1f}"
-                    except Exception:
-                        tons_per_session_display = '—'
-                else:
-                    # If we couldn't get explicit total_finds, try to derive from hit_rate and asteroids_prospected
-                    try:
-                        if total_finds_val == 0:
-                            # Possible hit rate fields in session: 'hit_rate', 'hit_rate_percent'
-                            hr_raw = session.get('hit_rate') or session.get('hit_rate_percent') or ''
-                            if isinstance(hr_raw, str):
-                                hr_str = hr_raw.replace('%', '').strip()
-                            else:
-                                hr_str = str(hr_raw)
-
-                            ap_raw = session.get('asteroids_prospected') or session.get('asteroids') or ''
-                            try:
-                                ap_int = int(str(ap_raw).strip() or 0)
-                            except Exception:
-                                ap_int = 0
-
-                            try:
-                                hr_val = float(hr_str) if hr_str not in ('', '—') else 0.0
-                            except Exception:
-                                hr_val = 0.0
-
-                            if ap_int > 0 and hr_val > 0:
-                                derived_hits = int(round(ap_int * (hr_val / 100.0)))
-                                if derived_hits > 0:
-                                    total_finds_val = derived_hits
-                    except Exception:
-                        pass
-
-                    if total_finds_val > 0:
-                        try:
-                            tons_per_session_val = total_tons_val / total_finds_val
-                            tons_per_session_display = f"{tons_per_session_val:.1f}"
-                        except Exception:
-                            tons_per_session_display = '—'
-                    else:
-                        tons_per_session_display = session.get('tons_per', '—')
 
                 # Build values list dynamically from the tab tree's columns to avoid ordering mismatches
                 # If filtering by commodity or core mining, reorder cargo display so selected mineral appears first
@@ -2104,18 +2105,12 @@ class ReportsTabMixin:
                     elif col == 'tph':
                         vals.append(session.get('tph', ''))
                     elif col == 'tons_per':
-                        # Use session-level Tons/Asteroid computed from TXT Total Material Finds when available
                         vals.append(tons_per_session_display)
                     elif col == 'asteroids':
                         vals.append(session.get('asteroids', ''))
                     elif col == 'materials':
                         vals.append(session.get('materials', ''))
                     elif col == 'total_hits':
-                        # Prefer parsed/derived total_finds_val, fall back to session field
-                        try:
-                            hits_display = str(total_finds_val) if total_finds_val and int(total_finds_val) > 0 else (str(session.get('total_finds', '')) or '—')
-                        except Exception:
-                            hits_display = str(session.get('total_finds', '')) or '—'
                         vals.append(hits_display)
                     elif col == 'core_hits':
                         vals.append(core_hits_display)
@@ -2131,6 +2126,8 @@ class ReportsTabMixin:
                         vals.append(eng_materials_display)
                     elif col == 'comment':
                         vals.append('💬' if session.get('comment', '').strip() else '')
+                    elif col == 'rank':
+                        vals.append(str(session['rank'][0]) if session.get('rank') else '—')
                     else:
                         vals.append(session.get(col, ''))
 
@@ -2144,16 +2141,12 @@ class ReportsTabMixin:
                     # Comment emoji should always be placed in the comment column
                     self.reports_tree_tab.set(item_id, 'comment', '💬' if session.get('comment', '').strip() else '')
 
-                    # Ensure Tons/Asteroid displays the TXT-derived/session computed value (UI-only override)
                     try:
                         self.reports_tree_tab.set(item_id, 'tons_per', tons_per_session_display)
                     except Exception:
                         pass
-                    # Ensure Total Hits column displays parsed/derived total_finds
                     try:
-                        hits_display = str(total_finds_val) if total_finds_val and int(total_finds_val) > 0 else (str(session.get('total_finds', '')) or '')
-                        if hits_display:
-                            self.reports_tree_tab.set(item_id, 'total_hits', hits_display)
+                        self.reports_tree_tab.set(item_id, 'total_hits', hits_display)
                     except Exception:
                         pass
                     # Ensure Core Hits column displays parsed/derived core_hits
@@ -2169,7 +2162,10 @@ class ReportsTabMixin:
                 session['ship_name'] = ship_name  # Add ship name to session data for HTML report generation
                 session['file_path'] = file_path  # Add file path for session type extraction
                 self.reports_tab_session_lookup[item_id] = session
-            
+
+            if getattr(self, '_reports_sort', None) and hasattr(self, '_reports_reapply_sort'):
+                self._reports_reapply_sort()
+
             # Apply initial word wrap state for reports tab
             if self.reports_tab_word_wrap_enabled.get():
                 max_lines = 1
@@ -2207,6 +2203,8 @@ class ReportsTabMixin:
 
     def _update_reports_summary(self) -> None:
         """Totals for all rows matching the current filters (not just the loaded page)"""
+        from report_analysis import MIN_RANK_SECONDS, duration_seconds
+
         count = 0
         total_tons = 0.0
         total_hours = 0.0
@@ -2222,6 +2220,8 @@ class ReportsTabMixin:
                 total_hours += (h * 3600 + m * 60 + s) / 3600
             except ValueError:
                 pass
+            if duration_seconds(session.get('duration')) < MIN_RANK_SECONDS:
+                continue
             try:
                 best_tph = max(best_tph, float(str(session.get('tph', '')).replace(',', '')))
             except ValueError:
@@ -2233,49 +2233,25 @@ class ReportsTabMixin:
         self._reports_summary_label.configure(text=t('reports.summary_line').format(
             count=count, tons=f"{total_tons:,.0f}", avg=f"{avg_tph:.0f}", best=f"{best_tph:.0f}"))
 
-    def _edit_cell_tab(self, event):
-        """Edit Body or Comment column in reports tab"""
-        item = self.reports_tree_tab.selection()[0] if self.reports_tree_tab.selection() else None
-        if not item:
-            return
-            
-        column = displayed_column(self.reports_tree_tab, self.reports_tree_tab.identify_column(event.x))
-        if column == 'body':
-            self._edit_body(self.reports_tree_tab, item)
-        elif column == 'comment':
-            self._edit_comment(self.reports_tree_tab, item)
-
-    def _edit_comment_tab(self, event):
-        """Edit comment in reports tab"""
-        item = self.reports_tree_tab.selection()[0] if self.reports_tree_tab.selection() else None
-        if not item:
-            return
-            
-        # Get clicked column
-        column = self.reports_tree_tab.identify_column(event.x)
-        if displayed_column(self.reports_tree_tab, column) != 'comment':
-            return
-            
-        self._edit_comment(self.reports_tree_tab, item)
-    
     def _edit_comment(self, tree, item):
         """Edit comment for selected session"""
-        
+
         # Get actual comment from session data, not from tree display (which shows emoji)
         current_comment = ""
-        
+        session_data = None
+
         # Get the actual comment from session lookup data
         if tree == self.reports_tree_tab and hasattr(self, 'reports_tab_session_lookup'):
             session_data = self.reports_tab_session_lookup.get(item)
             if session_data:
                 current_comment = session_data.get('comment', '')
-        
+
         # Fallback: if no session data found, try to find comment by timestamp
         if not current_comment:
             values = tree.item(item, 'values')
             timestamp = values[0] if len(values) > 0 else ""
             current_comment = self._get_comment_by_timestamp(timestamp)
-        
+
         # Show custom edit dialog with app logo
         new_comment = self._show_custom_comment_dialog(
             t('dialogs.session_comment_title'),
@@ -2283,95 +2259,55 @@ class ReportsTabMixin:
             current_comment,
             use_textbox=True
         )
-        
-        if new_comment is not None:  # User didn't cancel
-            # Update tree display: set the comment cell by column name (robust to column order)
-            comment_display = '💬' if new_comment.strip() else ''  # Show emoji if comment exists
+
+        if new_comment is None:
+            return
+
+        raw_timestamp = (session_data or {}).get('timestamp_raw')
+        if not raw_timestamp:
+            values = tree.item(item, 'values')
+            raw_timestamp = values[0] if values else ''
+
+        try:
+            report_path, original = self._update_comment_in_text_file(raw_timestamp, new_comment)
             try:
-                # Prefer named column set to avoid positional mismatches
-                tree.set(item, 'comment', comment_display)
+                if not self._update_comment_in_csv(raw_timestamp, new_comment):
+                    raise OSError('No matching CSV row')
             except Exception:
-                # Fallback: if set by name fails (older tree), update entire values list safely
-                values = tree.item(item, 'values')
-                new_values = list(values)
-                # Try to find comment index dynamically from tree columns if possible
-                try:
-                    cols = list(tree['columns'])
-                    if 'comment' in cols:
-                        idx = cols.index('comment')
-                    else:
-                        idx = 15
-                except Exception:
-                    idx = 15
-                # Ensure list long enough
-                while len(new_values) <= idx:
-                    new_values.append('')
-                new_values[idx] = comment_display
-                tree.item(item, values=new_values)
-            
-            # Get the raw timestamp for CSV update from session lookup
-            raw_timestamp = None
-            if tree == self.reports_tree_tab and hasattr(self, 'reports_tab_session_lookup'):
-                session_data = self.reports_tab_session_lookup.get(item)
-                if session_data:
-                    raw_timestamp = session_data.get('timestamp_raw')
-            
-            # Fallback to display timestamp if raw timestamp not found
-            if not raw_timestamp:
-                raw_timestamp = values[0]
-            
-            # Update both CSV file and text file for data consistency
-            csv_updated = self._update_comment_in_csv(raw_timestamp, new_comment)
-            text_updated = self._update_comment_in_text_file(raw_timestamp, new_comment)
-            
-            # Update the session lookup cache with the new comment
-            if csv_updated and text_updated:
-                if tree == self.reports_tree_tab and hasattr(self, 'reports_tab_session_lookup'):
-                    session_data = self.reports_tab_session_lookup.get(item)
-                    if session_data:
-                        session_data['comment'] = new_comment
-            
-            # Check if updates were successful
-            if not csv_updated or not text_updated:
-                from app_utils import centered_askyesno
-                # Determine error message based on what failed
-                if not csv_updated and not text_updated:
-                    error_msg = "Failed to update comment in both CSV and text files."
-                elif not csv_updated:
-                    error_msg = "Failed to update comment in CSV file.\nText file was updated successfully."
+                _atomic_write_text(report_path, original, allow_fallback=False, newline='')
+                raise
+        except Exception:
+            log.exception("Could not save session comment for %s", raw_timestamp)
+            centered_info_dialog(self.winfo_toplevel(), t('reports.comment_save_failed_title'),
+                                 t('reports.comment_save_failed'))
+            return
+
+        if session_data:
+            session_data['comment'] = new_comment
+
+        # Update tree display: set the comment cell by column name (robust to column order)
+        comment_display = '💬' if new_comment.strip() else ''  # Show emoji if comment exists
+        try:
+            # Prefer named column set to avoid positional mismatches
+            tree.set(item, 'comment', comment_display)
+        except Exception:
+            # Fallback: if set by name fails (older tree), update entire values list safely
+            values = tree.item(item, 'values')
+            new_values = list(values)
+            # Try to find comment index dynamically from tree columns if possible
+            try:
+                cols = list(tree['columns'])
+                if 'comment' in cols:
+                    idx = cols.index('comment')
                 else:
-                    error_msg = "Failed to update comment in text file.\nCSV file was updated successfully."
-                
-                result = centered_askyesno(
-                    self.winfo_toplevel(),
-                    "Update Failed",
-                    f"{error_msg}\n\n"
-                    f"The comment change is only visible in the UI but may not persist.\n"
-                    f"This may cause data inconsistency.\n\n"
-                    f"Would you like to revert the UI change?"
-                )
-                if result:  # User chose to revert
-                    # Revert the UI change to show original comment emoji state
-                    original_comment_display = '💬' if current_comment.strip() else ''
-                    try:
-                        tree.set(item, 'comment', original_comment_display)
-                    except Exception:
-                        # Fallback to positional revert if named set fails
-                        try:
-                            values = tree.item(item, 'values')
-                            vals = list(values)
-                            # find comment index
-                            cols = list(tree['columns']) if 'columns' in tree.keys() else []
-                            if 'comment' in cols:
-                                idx = cols.index('comment')
-                            else:
-                                idx = 15
-                            while len(vals) <= idx:
-                                vals.append('')
-                            vals[idx] = original_comment_display
-                            tree.item(item, values=vals)
-                        except Exception:
-                            pass
+                    idx = 15
+            except Exception:
+                idx = 15
+            # Ensure list long enough
+            while len(new_values) <= idx:
+                new_values.append('')
+            new_values[idx] = comment_display
+            tree.item(item, values=new_values)
     
     def _get_comment_by_timestamp(self, timestamp):
         """Get comment by timestamp from CSV file as fallback"""
@@ -2405,123 +2341,47 @@ class ReportsTabMixin:
             log.warning(f"Error getting comment by timestamp: {e}")
         return ""
     
-    def _edit_body(self, tree, item):
-        """Edit body name for selected session"""
-        
-        # Get current body name
-        values = tree.item(item, 'values')
-        current_body = values[3] if len(values) > 3 else ""
-        
-        # Show custom edit dialog with app logo
-        new_body = self._show_custom_comment_dialog(
-            "Edit Body Name", 
-            "Edit body/ring name:",
-            current_body
-        )
-        
-        if new_body is not None:  # User didn't cancel
-            # Update tree display
-            new_values = list(values)
-            new_values[3] = new_body
-            tree.item(item, values=new_values)
-            
-            # Get the raw timestamp for CSV update from session lookup
-            raw_timestamp = None
-            if tree == self.reports_tree_tab and hasattr(self, 'reports_tab_session_lookup'):
-                session_data = self.reports_tab_session_lookup.get(item)
-                if session_data:
-                    raw_timestamp = session_data.get('timestamp_raw')
-            
-            # Fallback to display timestamp if raw timestamp not found
-            if not raw_timestamp:
-                raw_timestamp = values[0]
-            
-            # Update both CSV file and text file for data consistency
-            csv_updated = self._update_body_in_csv(raw_timestamp, new_body)
-            text_updated = self._update_body_in_text_file(raw_timestamp, new_body)
-            
-            # Check if updates were successful
-            if not csv_updated or not text_updated:
-                from tkinter import messagebox
-                
-                # Determine error message based on what failed
-                if not csv_updated and not text_updated:
-                    error_msg = "Failed to update body name in both CSV and text files."
-                elif not csv_updated:
-                    error_msg = "Failed to update body name in CSV file.\nText file was updated successfully."
-                else:
-                    error_msg = "Failed to update body name in text file.\nCSV file was updated successfully."
-                
-                result = centered_askyesno(
-                    self.winfo_toplevel(),
-                    "Update Failed",
-                    f"{error_msg}\n\n"
-                    f"The body name change is only visible in the UI but may not persist.\n"
-                    f"This may cause data inconsistency.\n\n"
-                    f"Would you like to revert the UI change?"
-                )
-                if result:  # User chose to revert
-                    # Revert the UI change
-                    new_values[3] = current_body
-                    tree.item(item, values=new_values)
-    
     def _update_comment_in_csv(self, timestamp, new_comment):
         """Update comment in CSV file. Returns True if successful, False otherwise."""
-        import csv
         csv_path = self._get_csv_path()
-        
+
         if not os.path.exists(csv_path):
             return False
-            
-        # Read all sessions
-        sessions = []
+
+        _, sessions = read_csv_rows(csv_path)
         updated = False
-        with open(csv_path, 'r', encoding='utf-8') as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                # Find matching session by comparing timestamps
-                raw_timestamp = row['timestamp_utc']
-                
-                # Try direct match first (for raw ISO format timestamps)
-                if raw_timestamp == timestamp:
+        for row in sessions:
+            # Find matching session by comparing timestamps
+            raw_timestamp = row['timestamp_utc']
+
+            # Try direct match first (for raw ISO format timestamps)
+            if raw_timestamp == timestamp:
+                row['comment'] = new_comment
+                updated = True
+                continue
+
+            # If direct match fails, try parsing display format comparison
+            try:
+                # Parse the CSV timestamp
+                if raw_timestamp.endswith('Z'):
+                    csv_dt = dt.datetime.fromisoformat(raw_timestamp.replace('Z', '+00:00'))
+                    csv_dt = csv_dt.replace(tzinfo=dt.timezone.utc).astimezone()
+                else:
+                    csv_dt = dt.datetime.fromisoformat(raw_timestamp)
+
+                # Convert CSV timestamp to display format (YYYY-MM-DD HH:MM)
+                display_time = csv_dt.strftime("%Y-%m-%d %H:%M")
+
+                # Compare with the display timestamp (e.g., "2025-10-10 18:20")
+                if display_time == timestamp:
                     row['comment'] = new_comment
                     updated = True
-                    sessions.append(row)
-                    continue
-                
-                # If direct match fails, try parsing display format comparison
-                try:
-                    # Parse the CSV timestamp
-                    if raw_timestamp.endswith('Z'):
-                        csv_dt = dt.datetime.fromisoformat(raw_timestamp.replace('Z', '+00:00'))
-                        csv_dt = csv_dt.replace(tzinfo=dt.timezone.utc).astimezone()
-                    else:
-                        csv_dt = dt.datetime.fromisoformat(raw_timestamp)
-                    
-                    # Convert CSV timestamp to display format (YYYY-MM-DD HH:MM)
-                    display_time = csv_dt.strftime("%Y-%m-%d %H:%M")
-                    
-                    # Compare with the display timestamp (e.g., "2025-10-10 18:20")
-                    if display_time == timestamp:
-                        row['comment'] = new_comment
-                        updated = True
-                except Exception as e:
-                    pass  # Continue with next row if timestamp parsing fails
-                    
-                sessions.append(row)
-        
+            except Exception as e:
+                pass  # Continue with next row if timestamp parsing fails
+
         # Write back only if we found and updated a session
         if updated:
-            with open(csv_path, 'w', newline='', encoding='utf-8') as f:
-                fieldnames = ['timestamp_utc', 'system', 'body', 'elapsed', 'total_tons', 'overall_tph',
-                            'asteroids_prospected', 'materials_tracked', 'hit_rate_percent', 
-                            'avg_quality_percent', 'total_average_yield', 'best_material', 'materials_breakdown', 'material_tph_breakdown', 'prospectors_used', 'engineering_materials', 'comment']
-                writer = csv.DictWriter(f, fieldnames=fieldnames)
-                writer.writeheader()
-                for _r in sessions:
-                    if 'total_finds' in _r:
-                        _r.pop('total_finds', None)
-                writer.writerows(sessions)
+            write_csv_rows(csv_path, CSV_FIELDS, sessions)
             log.debug(f"Successfully updated comment in CSV for timestamp: {timestamp}")
             return True
         else:
@@ -2531,8 +2391,7 @@ class ReportsTabMixin:
     
 
     def _update_comment_in_text_file(self, timestamp, new_comment):
-        """Update comment in the corresponding session text file. Returns True if successful, False otherwise."""
-        import re
+        """Write the report comment and return its path and previous contents."""
         import csv
         
         # Strategy 1: If timestamp is ISO format, convert directly to filename
@@ -2574,7 +2433,7 @@ class ReportsTabMixin:
                     pass
         
         if not filename_prefix:
-            return False
+            raise FileNotFoundError(timestamp)
         
         # Find matching text file
         reports_dir = self.reports_dir
@@ -2586,171 +2445,349 @@ class ReportsTabMixin:
                 break
         
         if not matching_file:
-            return False
-        
-        try:
-            # Read the text file
-            with open(matching_file, 'r', encoding='utf-8') as f:
-                content = f.read()
-            
-            # Update or add the SESSION COMMENT section
-            if '=== SESSION COMMENT ===' in content:
-                # Replace existing comment
-                pattern = r'=== SESSION COMMENT ===\s*\n.*?(?=\n===|\n\n|\Z)'
-                replacement = f'=== SESSION COMMENT ===\n{new_comment}'
-                updated_content = re.sub(pattern, replacement, content, flags=re.DOTALL)
-            else:
-                # Add new comment section at the end
-                if content.endswith('\n'):
-                    updated_content = content + f'=== SESSION COMMENT ===\n{new_comment}\n'
-                else:
-                    updated_content = content + f'\n\n=== SESSION COMMENT ===\n{new_comment}\n'
-            
-            # Write back the updated content
-            with open(matching_file, 'w', encoding='utf-8') as f:
-                f.write(updated_content)
-            
-            return True
-            
-        except Exception as e:
-            return False
+            raise FileNotFoundError(filename_prefix)
 
-    def _update_body_in_csv(self, timestamp, new_body):
-        """Update body name in CSV file. Returns True if successful, False otherwise."""
-        import csv
-        csv_path = self._get_csv_path()
-        
-        if not os.path.exists(csv_path):
-            return False
-            
-        # Read all sessions
-        sessions = []
-        updated = False
-        with open(csv_path, 'r', encoding='utf-8') as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                # Find matching session by comparing timestamps
-                raw_timestamp = row['timestamp_utc']
-                
-                # Try direct match first (for raw ISO format timestamps)
-                if raw_timestamp == timestamp:
-                    row['body'] = new_body
-                    updated = True
-                else:
-                    # Try comparing display format timestamps
-                    try:
-                        if raw_timestamp.endswith('Z'):
-                            csv_dt = dt.datetime.fromisoformat(raw_timestamp.replace('Z', '+00:00'))
-                            csv_dt = csv_dt.replace(tzinfo=dt.timezone.utc).astimezone()
-                        else:
-                            csv_dt = dt.datetime.fromisoformat(raw_timestamp)
-                        
-                        display_time = csv_dt.strftime("%Y-%m-%d %H:%M")
-                        if display_time == timestamp:
-                            row['body'] = new_body
-                            updated = True
-                    except Exception:
+        with open(matching_file, 'r', encoding='utf-8', newline='') as f:
+            original = f.read()
+        content = original.replace('\r\n', '\n')
+        if new_comment.strip():
+            updated_content = _replace_section(content, 'SESSION COMMENT', new_comment.split('\n'))
+        else:
+            updated_content = _remove_section(content, 'SESSION COMMENT')
+        if '\r\n' in original:
+            updated_content = updated_content.replace('\n', '\r\n')
+        _atomic_write_text(matching_file, updated_content, allow_fallback=False, newline='')
+        return matching_file, original
+
+    def _force_rebuild_and_refresh(self):
+        """Rebuild the session index and refresh Reports and Statistics."""
+        try:
+            self._rebuild_csv_from_files_tab(self._get_csv_path(), silent=False)
+        except Exception as e:
+            log.error(f"[ERROR] Force rebuild failed: {e}")
+            centered_info_dialog(self.winfo_toplevel(), t('reports.rebuild_failed_title'),
+                                 t('reports.rebuild_failed', error=e))
+
+    def _rebuild_csv_from_files_tab(self, csv_path: str, silent: bool = False) -> None:
+        """Rebuild the CSV index from existing text files for Reports tab - PARSES TPH FROM TEXT"""
+        try:
+            import re
+
+            # First, try to read existing Material Analysis data from current CSV (excluding comments)
+            existing_analysis_data = {}
+            if os.path.exists(csv_path):
+                try:
+                    _, rows = read_csv_rows(csv_path)
+                    for row in rows:
+                        # Use timestamp as key to preserve Material Analysis data (but not comments)
+                        timestamp = row.get('timestamp_utc', '')
+                        if timestamp:
+                            existing_analysis_data[timestamp] = {
+                                'asteroids_prospected': row.get('asteroids_prospected', ''),
+                                'materials_tracked': row.get('materials_tracked', ''),
+                                'hit_rate_percent': row.get('hit_rate_percent', ''),
+                                'avg_quality_percent': row.get('avg_quality_percent', ''),
+                                'total_average_yield': row.get('total_average_yield', ''),
+                                'best_material': row.get('best_material', ''),
+                                'materials_breakdown': row.get('materials_breakdown', ''),  # Preserve tonnage
+                                'material_tph_breakdown': row.get('material_tph_breakdown', ''),  # Preserve TPH
+                                'prospectors_used': row.get('prospectors_used', ''),
+                                'engineering_materials': row.get('engineering_materials', ''),  # Preserve engineering materials
+                                'comment': row.get('comment', '')  # Preserve comments
+                            }
+                except Exception as e:
+                    log.warning(f"Warning: Could not read existing analysis data: {e}")
+
+            # Parse all text files
+            sessions = []
+
+            for fn in os.listdir(self.reports_dir):
+                if not (fn.lower().endswith(".txt") and fn.startswith("Session")):
+                    continue
+
+                try:
+                    file_path = os.path.join(self.reports_dir, fn)
+
+                    # Extract timestamp from filename: Session_YYYY-MM-DD_HH-MM-SS_...
+                    timestamp_match = re.search(r'Session_(\d{4}-\d{2}-\d{2})_(\d{2}-\d{2}-\d{2})', fn)
+                    if not timestamp_match:
                         continue
-                        
-                sessions.append(row)
-        
-        if not updated:
-            return False
-            
-                # Write back updated sessions
-        try:
-            with open(csv_path, 'w', newline='', encoding='utf-8') as f:
-                if sessions:
-                    keys = list(sessions[0].keys())
-                    writer = csv.DictWriter(f, fieldnames=keys)
-                    writer.writeheader()
-                    writer.writerows(sessions)
-            return True
-        except Exception:
-            return False
 
-    def _update_body_in_text_file(self, timestamp, new_body):
-        """Update body name in the corresponding session text file. Returns True if successful, False otherwise."""
-        import re
-        import csv
-        
-        # Strategy 1: If timestamp is ISO format, convert directly to filename
-        if 'T' in timestamp:
-            try:
-                dt_obj = dt.datetime.fromisoformat(timestamp.replace('Z', ''))
-                filename_prefix = dt_obj.strftime("Session_%Y-%m-%d_%H-%M-%S")
-            except Exception as e:
-                filename_prefix = None
-        else:
-            filename_prefix = None
-        
-        # Strategy 2: If display format or ISO parsing failed, search through CSV to find matching raw timestamp
-        if not filename_prefix:
-            csv_path = self._get_csv_path()
-            if os.path.exists(csv_path):
-                try:
-                    with open(csv_path, 'r', encoding='utf-8') as f:
-                        reader = csv.DictReader(f)
-                        for row in reader:
-                            # Convert raw timestamp to display format for comparison
-                            raw_timestamp = row['timestamp_utc']
-                            try:
-                                if raw_timestamp.endswith('Z'):
-                                    csv_dt = dt.datetime.fromisoformat(raw_timestamp.replace('Z', '+00:00'))
-                                    csv_dt = csv_dt.replace(tzinfo=dt.timezone.utc).astimezone()
-                                else:
-                                    csv_dt = dt.datetime.fromisoformat(raw_timestamp)
-                                
-                                display_time = csv_dt.strftime("%Y-%m-%d %H:%M")
-                                if display_time == timestamp:
-                                    # Found matching CSV entry, use its raw timestamp
-                                    dt_obj = dt.datetime.fromisoformat(raw_timestamp.replace('Z', ''))
-                                    filename_prefix = dt_obj.strftime("Session_%Y-%m-%d_%H-%M-%S")
-                                    break
-                            except Exception as e:
-                                continue
+                    date_part = timestamp_match.group(1)
+                    time_part_raw = timestamp_match.group(2)
+                    time_part = time_part_raw.replace('-', ':')  # Convert HH-MM-SS to HH:MM:SS
+                    timestamp_local = f"{date_part}T{time_part}"
+
+                    # Read file content
+                    with open(file_path, 'r', encoding='utf-8') as f:
+                        content = f.read().strip()
+
+                    # Parse header line: "Session: System — Body — Duration — Total XYt"
+                    first_line = content.split('\n')[0]
+                    if not first_line.startswith("Session:"):
+                        continue
+
+                    parts = first_line.split("—")
+                    if len(parts) < 4:
+                        continue
+
+                    system = parts[0].replace("Session:", "").strip()
+                    body = parts[1].strip()
+                    duration = parts[2].strip()
+                    total_part = parts[3].strip()
+
+                    # Extract total tons from "Total XXt"
+                    total_match = re.search(r'Total (\d+(?:\.\d+)?)t', total_part)
+                    total_tons = float(total_match.group(1)) if total_match else 0.0
+
+                    # Calculate TPH from duration and total
+                    duration_seconds = 0
+                    try:
+                        # Parse duration HH:MM:SS
+                        time_parts = duration.split(':')
+                        if len(time_parts) == 3:
+                            duration_seconds = int(time_parts[0]) * 3600 + int(time_parts[1]) * 60 + int(time_parts[2])
+                    except:
+                        duration_seconds = 0
+
+                    # For manual entries with zero duration, set TPH to 0 instead of calculating
+                    if duration_seconds == 0:
+                        overall_tph = 0.0
+                    else:
+                        duration_hours = duration_seconds / 3600.0
+                        overall_tph = total_tons / duration_hours
+
+                    # Parse additional data from session content
+                    asteroids_prospected = ''
+                    materials_tracked = ''
+                    hit_rate_percent = ''
+                    avg_quality_percent = ''
+                    best_material = ''
+                    materials_breakdown = ''
+                    prospectors_used = ''
+
+                    # Extract asteroids prospected
+                    asteroids_match = re.search(r'Asteroids Prospected:\s*(\d+)', content)
+                    if asteroids_match:
+                        asteroids_prospected = asteroids_match.group(1)
+
+                    # Extract Minerals tracked
+                    materials_match = re.search(r'Minerals Tracked:\s*(\d+)', content)
+                    if materials_match:
+                        materials_tracked = materials_match.group(1)
+
+                    # Extract hit rate
+                    hit_rate_match = re.search(r'Hit Rate:\s*([\d.]+)%', content)
+                    if hit_rate_match:
+                        hit_rate_percent = hit_rate_match.group(1)
+
+                    # Extract overall quality
+                    quality_match = re.search(r'Overall Quality:\s*([\d.]+)%', content)
+                    if quality_match:
+                        avg_quality_percent = quality_match.group(1)
+
+                    # Extract best performer
+                    best_match = re.search(r'Best Performer:\s*([^\(]+)', content)
+                    if best_match:
+                        best_material = best_match.group(1).strip()
+
+                    # Extract prospector limpets used
+                    prospector_match = re.search(r'Prospector Limpets Used:\s*(\d+)', content)
+                    if prospector_match:
+                        prospectors_used = prospector_match.group(1)
+
+                    # Extract materials breakdown AND TPH - merge from multiple sources for complete data
+                    materials_dict = {}
+                    material_tph_breakdown = ""  # Will be parsed from CARGO section
+
+                    if not materials_breakdown:
+                        # First, get data from CARGO MATERIAL BREAKDOWN (WITH TPH if available)
+                        cargo_section = re.search(r'=== CARGO MATERIAL BREAKDOWN ===(.*?)(?:===|\Z)', content, re.DOTALL)
+                        if cargo_section:
+                            cargo_text = cargo_section.group(1)
+                            # Try to parse WITH TPH: "Platinum: 1.0t (80.3 t/hr)"
+                            material_lines_with_tph = re.findall(r'^([A-Za-z.\s]+):\s*([\d.]+)t\s*\(([\d.]+)\s*t/hr\)', cargo_text, re.MULTILINE)
+                            if material_lines_with_tph:
+                                # Successfully parsed TPH from text file
+                                tph_pairs = []
+                                for mat, tons, tph in material_lines_with_tph:
+                                    mat_clean = self._normalize_material_key(mat.strip())
+                                    if not self._is_summary_entry(mat_clean):
+                                        is_new = mat_clean not in materials_dict
+                                        materials_dict[mat_clean] = materials_dict.get(mat_clean, 0.0) + float(tons)
+                                        if is_new:
+                                            tph_pairs.append(f"{mat_clean}: {tph}")
+                                if tph_pairs:
+                                    material_tph_breakdown = ", ".join(tph_pairs)
+                            else:
+                                # No TPH in text, parse basic format
+                                material_lines = re.findall(r'^([A-Za-z.\s]+):\s*([\d.]+)t\s*$', cargo_text, re.MULTILINE)
+                                for mat, tons in material_lines:
+                                    mat_clean = self._normalize_material_key(mat.strip())
+                                    if not self._is_summary_entry(mat_clean):
+                                        materials_dict[mat_clean] = materials_dict.get(mat_clean, 0.0) + float(tons)
+
+                        # Then, merge with REFINED CARGO TRACKING (manually added materials during session)
+                        refined_cargo_section = re.search(r'=== REFINED CARGO TRACKING ===(.*?)(?:===|\Z)', content, re.DOTALL)
+                        if refined_cargo_section:
+                            refined_cargo_text = refined_cargo_section.group(1)
+                            refined_material_lines = re.findall(r'^([A-Za-z.\s]+):\s*([\d.]+)t\s*$', refined_cargo_text, re.MULTILINE)
+                            for mat, tons in refined_material_lines:
+                                mat_clean = self._normalize_material_key(mat.strip())
+                                if not self._is_summary_entry(mat_clean):
+                                    if mat_clean in materials_dict:
+                                        # Add to existing quantity
+                                        materials_dict[mat_clean] += float(tons)
+                                    else:
+                                        # New material from refinery
+                                        materials_dict[mat_clean] = float(tons)
+
+                        # Fallback to REFINED MINERALS section if no cargo data found
+                        if not materials_dict:
+                            refined_section = re.search(r'=== REFINED MINERALS ===(.*?)(?:===|\Z)', content, re.DOTALL)
+                            if refined_section:
+                                refined_text = refined_section.group(1)
+                                material_lines = re.findall(r'- ([A-Za-z.\s]+) ([\d.]+)t', refined_text)
+                                for mat, tons in material_lines:
+                                    mat_clean = self._normalize_material_key(mat.strip())
+                                    if not self._is_summary_entry(mat_clean):
+                                        materials_dict[mat_clean] = materials_dict.get(mat_clean, 0.0) + float(tons)
+
+                        # Convert dictionary to string format
+                        if materials_dict:
+                            materials_breakdown = ', '.join([f"{mat}: {tons:.1f}t" for mat, tons in materials_dict.items()])
+
+                    # If materials_tracked is empty but we have materials_breakdown, count the materials
+                    if not materials_tracked and materials_breakdown:
+                        # Count comma-separated materials in breakdown
+                        material_count = len([m.strip() for m in materials_breakdown.split(',') if m.strip()])
+                        materials_tracked = str(material_count) if material_count > 0 else ''
+
+                    # Extract session comment from text file content
+                    session_comment = ""
+                    comment_match = re.search(r'=== SESSION COMMENT ===\s*\n(.+?)(?:\n===|$)', content, re.DOTALL)
+                    if comment_match:
+                        session_comment = comment_match.group(1).strip()
+
+                    # Extract engineering materials from text file
+                    engineering_materials_str = ""
+                    eng_section = re.search(r'=== ENGINEERING MATERIALS COLLECTED ===(.*?)(?:===|\Z)', content, re.DOTALL)
+                    if eng_section:
+                        eng_text = eng_section.group(1)
+                        # Parse materials like "Iron: 45" and convert to "Iron:45" format
+                        material_lines = re.findall(r'^\s+([A-Za-z]+):\s*(\d+)\s*$', eng_text, re.MULTILINE)
+                        if material_lines:
+                            engineering_materials_str = ",".join([f"{mat}:{qty}" for mat, qty in material_lines])
+
+                    # Get preserved data for this timestamp (prioritize CSV data for analysis fields)
+                    existing_data = existing_analysis_data.get(timestamp_local, {})
+
+                    # Compute total finds/hits from the TXT (support both 'Total Material Hits' and legacy 'Total Material Finds')
+                    try:
+                        tf_match = re.search(r'Total Material Hits:\s*(\d+)', content)
+                        if not tf_match:
+                            tf_match = re.search(r'Total Material Finds:\s*(\d+)', content)
+                        if tf_match:
+                            total_finds_val = int(tf_match.group(1))
+                        else:
+                            per_hits = re.findall(r'•\s*(?:Hits|Finds):\s*(\d+)', content)
+                            total_finds_val = sum(int(x) for x in per_hits) if per_hits else 0
+                    except Exception:
+                        total_finds_val = 0
+
+                    sessions.append({
+                        'timestamp_utc': timestamp_local,
+                        'system': system,
+                        'body': body,
+                        'elapsed': duration,
+                        'total_tons': total_tons,
+                        'overall_tph': overall_tph,
+                        # Prioritize existing CSV data for analysis fields, fall back to parsed text
+                        'asteroids_prospected': existing_data.get('asteroids_prospected', '') or asteroids_prospected,
+                        'materials_tracked': existing_data.get('materials_tracked', '') or materials_tracked,
+                        'hit_rate_percent': existing_data.get('hit_rate_percent', '') or hit_rate_percent,
+                        'avg_quality_percent': existing_data.get('avg_quality_percent', '') or avg_quality_percent,
+                        'total_average_yield': existing_data.get('total_average_yield', ''),
+                        'best_material': existing_data.get('best_material', '') or best_material,
+                        'total_finds': existing_data.get('total_finds', '') or total_finds_val,
+                        'materials_breakdown': existing_data.get('materials_breakdown', '') or materials_breakdown,
+                        'material_tph_breakdown': existing_data.get('material_tph_breakdown', '') or material_tph_breakdown,  # Add TPH data
+                        'prospectors_used': existing_data.get('prospectors_used', '') or prospectors_used,
+                        'engineering_materials': engineering_materials_str,  # Add engineering materials
+                        'comment': session_comment  # Extract comment from text file content
+                    })
+
                 except Exception as e:
-                    pass
-        
-        if not filename_prefix:
-            return False
-        
-        # Find matching text file
-        reports_dir = self.reports_dir
-        matching_file = None
-        
-        for filename in os.listdir(reports_dir):
-            if filename.startswith(filename_prefix) and filename.endswith('.txt'):
-                matching_file = os.path.join(reports_dir, filename)
-                break
-        
-        if not matching_file:
-            return False
-        
-        try:
-            # Read the text file
-            with open(matching_file, 'r', encoding='utf-8') as f:
-                content = f.read()
-            
-            # Update the first line which contains the session header
-            # Format: "Session: System — Body — Duration — Total XXt"
-            lines = content.split('\n')
-            if lines and lines[0].startswith("Session:"):
-                # Parse the current header
-                parts = lines[0].split("—")
-                if len(parts) >= 2:
-                    # Update the body part (index 1)
-                    parts[1] = f" {new_body} "
-                    lines[0] = "—".join(parts)
-                    
-                    # Write back the updated content
-                    updated_content = '\n'.join(lines)
-                    with open(matching_file, 'w', encoding='utf-8') as f:
-                        f.write(updated_content)
-                    
-                    return True
-            
-            return False
-            
+                    log.error(f"Error parsing {fn}: {e}")
+                    continue
+
+            # Sort by timestamp
+            sessions.sort(key=lambda x: x['timestamp_utc'])
+
+            # Write new CSV
+            write_csv_rows(csv_path, CSV_FIELDS, sessions)
+            if not sessions and silent:
+                return
+
+            # Refresh the Reports tab instead of opening new window
+            self._refresh_reports_tab()
+
+            # Refresh the Statistics tab to show updated Top 3 Systems
+            self._refresh_session_statistics()
+
+            if not silent:
+                if sessions:
+                    self._set_status(f"CSV rebuilt with {len(sessions)} sessions.")
+                else:
+                    self._set_status("Created new CSV file - ready for first session")
+
         except Exception as e:
-            return False
+            if not silent:
+                centered_info_dialog(self.winfo_toplevel(), t('reports.rebuild_failed_title'),
+                                     t('reports.rebuild_failed', error=e))
+                self._set_status(f"CSV rebuild failed: {e}")
+
+    def _export_csv(self, csv_path: str) -> None:
+        """Copy the CSV file to a user-selected location"""
+        try:
+            # Prevent re-entrant exports which may cause duplicate files if called twice
+            if getattr(self, '_export_in_progress', False):
+                print("Export already in progress - aborting duplicate call")
+                self._set_status("Export already in progress")
+                return
+            self._export_in_progress = True
+            # Check if CSV file exists
+            if not os.path.exists(csv_path):
+                self._set_status("Export failed: CSV file not found. Try rebuilding the CSV first.")
+                return
+
+            dest_path = filedialog.asksaveasfilename(
+                parent=self.winfo_toplevel(),
+                title=t('reports.export_title'),
+                defaultextension=".csv",
+                filetypes=[(t('reports.export_csv_files'), '*.csv'),
+                           (t('reports.export_all_files'), '*.*')],
+                initialfile="mining_sessions.csv"
+            )
+
+            if dest_path:
+                import shutil
+                print(f"Exporting CSV from {csv_path} to {dest_path}")
+                shutil.copy2(csv_path, dest_path)
+                self._set_status(f"Session data exported to {dest_path}")
+                centered_info_dialog(self.winfo_toplevel(), t('reports.export_complete_title'),
+                                     t('reports.export_complete', path=dest_path))
+            else:
+                self._set_status("Export cancelled by user.")
+
+        except Exception as e:
+            error_msg = f"Export failed: {e}"
+            self._set_status(error_msg)
+            centered_info_dialog(self.winfo_toplevel(), t('reports.export_failed_title'),
+                                 t('reports.export_failed', error=e))
+        finally:
+            # Clear export-in-progress flag
+            try:
+                self._export_in_progress = False
+            except Exception:
+                pass

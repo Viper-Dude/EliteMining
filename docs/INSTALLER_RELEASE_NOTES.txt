@@ -1,8 +1,13 @@
-﻿What's new in EliteMining v5.7.5
+﻿What's new in EliteMining v5.7.6
 
 New Features & Improvements
-- Mining Controls tab: - Power settings Now support "Choose Balanced, Max Engines, or Max Shields" for your ship's power after laser mining.
-- Find spoken commands in the new Voice Commands tab in VoiceAttack.
+- Reworked Reports tab: reports now open inside the app, with analysis, graphs and screenshots.
+- Reports can now be corrected and commented.
+- The separate HTML detailed report has been replaced.
+- Fleet Carrier jump and cooldown timers now show in the bottom bar.
+- Tidier layout: a cleaner bottom bar, a shorter sidebar title, and click the version number to open About.
+- The Hotspots right-click menu is shorter, with related actions grouped together.
 
 Bug Fixes
-- Buttons in the Modern themes no longer switch between two colours after hovering.
+- Rebuild CSV no longer erases a report's total average yield.
+- Icy ring ratings for Bromellite and Tritium are no longer held to metallic ring targets.

@@ -269,6 +269,15 @@ def save_also_check_minerals(materials: List[str]) -> None:
     cfg["also_check_minerals"] = materials
     _save_cfg(cfg)
 
+def load_mineral_prices() -> Dict[str, Dict[str, Any]]:
+    """Prices for estimated credits per hour in Reports:
+    {mineral: {'market': price, 'market_updated': ISO date, 'user': price or None}}."""
+    prices = _load_cfg().get("mineral_prices", {})
+    return copy.deepcopy(prices) if isinstance(prices, dict) else {}
+
+def save_mineral_prices(prices: Dict[str, Dict[str, Any]]) -> None:
+    update_config_value("mineral_prices", prices)
+
 def load_pp_mode() -> bool:
     """Load the persisted PowerPlay-mode checkbox state, shared by Rank Minerals and
     Find Best Mining System - so it stays ticked across sessions instead of resetting
@@ -442,16 +451,16 @@ def save_mineral_analysis_column_widths(widths: Dict[str, int]) -> None:
 
 
 # --- Safe text write (atomic) ---
-def _atomic_write_text(path: str, text: str, *, allow_fallback: bool = True) -> None:
+def _atomic_write_text(path: str, text: str, *, allow_fallback: bool = True, newline: Optional[str] = None) -> None:
     tmp_path = None
     try:
         folder = os.path.dirname(path) or "."
         os.makedirs(folder, exist_ok=True)
         if allow_fallback:
             tmp_path = path + ".tmp"
-            stream = open(tmp_path, "w", encoding="utf-8")
+            stream = open(tmp_path, "w", encoding="utf-8", newline=newline)
         else:
-            stream = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=folder,
+            stream = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline=newline, dir=folder,
                                                  prefix=os.path.basename(path) + ".", suffix=".tmp",
                                                  delete=False)
             tmp_path = stream.name
@@ -465,7 +474,7 @@ def _atomic_write_text(path: str, text: str, *, allow_fallback: bool = True) -> 
         if not allow_fallback:
             raise
         try:
-            with open(path, "w", encoding="utf-8") as f:
+            with open(path, "w", encoding="utf-8", newline=newline) as f:
                 f.write(text)
         except Exception:
             pass

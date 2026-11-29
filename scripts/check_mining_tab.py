@@ -58,15 +58,15 @@ class ReportChecks(unittest.TestCase):
                    'core_hits', 'hit_rate', 'quality', 'cargo', 'prospects', 'eng_materials',
                    'comment', 'enhanced')
         self.tree = ttk.Treeview(self.root, columns=columns, show='headings')
-        self.owner = bind_methods(SimpleNamespace(
-            reports_dir=self.folder.name, main_app=None, reports_tree_tab=self.tree,
-            _enhanced_migration_done=True, _reports_limit=None,
-            reports_tab_word_wrap_enabled=SimpleNamespace(get=lambda: False),
-            _update_reports_summary=Mock(), _update_reports_paging=Mock()),
-            '_get_csv_path', '_clear_reports_cache', '_get_ship_name_from_session',
-            '_extract_session_type_from_data', '_enhance_materials_with_yields_and_tph',
-            '_abbreviate_material_for_stats', '_ensure_comment_and_eng_cells',
-            '_refresh_reports_tab')
+        self.owner = ProspectorPanel.__new__(ProspectorPanel)
+        ttk.Frame.__init__(self.owner, self.root)
+        self.owner.reports_dir = self.folder.name
+        self.owner.main_app = None
+        self.owner.reports_tree_tab = self.tree
+        self.owner._reports_limit = None
+        self.owner.reports_tab_word_wrap_enabled = SimpleNamespace(get=lambda: False)
+        self.owner._update_reports_summary = Mock()
+        self.owner._update_reports_paging = Mock()
 
     def refresh(self):
         output = io.StringIO()
@@ -149,11 +149,13 @@ class ReportChecks(unittest.TestCase):
         self.assertEqual(_read_session_report.cache_info().misses, 1)
         self.refresh()
         self.assertEqual(_read_session_report.cache_info().misses, 1)
-        path.write_text(text.replace('Hits: 10', 'Hits: 20'), encoding='utf-8')
+        path.write_text(text.replace('Core Hits: 2', 'Core Hits: 4'), encoding='utf-8')
         stamp = path.stat().st_mtime_ns + 1_000_000_000
         os.utime(path, ns=(stamp, stamp))
         self.refresh()
-        self.assertEqual(self.tree.set(self.tree.get_children()[0], 'total_hits'), '20')
+        item = self.tree.get_children()[0]
+        self.assertEqual(self.tree.set(item, 'total_hits'), '10')
+        self.assertEqual(self.tree.set(item, 'core_hits'), '4')
         self.assertEqual(_read_session_report.cache_info().misses, 2)
         path.unlink()
         self.assertEqual(read_session_report(path), '')
@@ -165,7 +167,7 @@ class ReportChecks(unittest.TestCase):
                         'Total Material Finds: 5\nMonazite (Core):\n  • Hits: 3\n', encoding='utf-8')
         self.refresh()
         item = self.tree.get_children()[0]
-        self.assertEqual(self.tree.set(item, 'total_hits'), '5')
+        self.assertEqual(self.tree.set(item, 'total_hits'), '10')
         self.assertEqual(self.tree.set(item, 'core_hits'), '3')
 
     def test_stop_saves_without_rebuilding_and_refreshes_once(self):

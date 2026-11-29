@@ -3,6 +3,7 @@ import csv
 from datetime import datetime
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -15,6 +16,7 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app'))
 
+from localization import t
 from mining_statistics import SessionAnalytics, _read_session_report
 from prospector_panel import ProspectorPanel
 import report_details_view as rd
@@ -77,6 +79,19 @@ Old comment
 """
 
 
+def setUpModule():
+    folder = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(folder.cleanup)
+    config_path = Path(folder.name) / 'config.json'
+    config_path.write_text('{}', encoding='utf-8')
+    config_patch = patch('config.CONFIG_FILE', str(config_path))
+    config_patch.start()
+    unittest.addModuleCleanup(config_patch.stop)
+    language_patch = patch('localization._load_saved_language', return_value='en')
+    language_patch.start()
+    unittest.addModuleCleanup(language_patch.stop)
+
+
 def csv_row(stamp=STAMP, body='A Ring', breakdown='Platinum: 110.0t (30.0%)'):
     return dict(timestamp_utc=stamp, system='Sol', body=body, elapsed='01:00:00', total_tons='110',
                 overall_tph='110', asteroids_prospected='20', materials_tracked='2', hit_rate_percent='50',
@@ -90,6 +105,14 @@ def write_csv(folder, rows):
         writer = csv.DictWriter(f, fieldnames=FIELDS)
         writer.writeheader()
         writer.writerows(rows)
+
+
+def write_csv_with_extra_columns(folder, rows):
+    with (Path(folder) / 'sessions_index.csv').open('w', encoding='utf-8', newline='') as f:
+        writer = csv.writer(f)
+        writer.writerow([*FIELDS, 'total_finds', 'custom_field'])
+        for row in rows:
+            writer.writerow([*(row[field] for field in FIELDS), '12', 'custom value', 'surplus value'])
 
 
 def read_csv(folder):
@@ -286,40 +309,120 @@ import report_analysis as ra
 
 
 class AnalysisChecks(unittest.TestCase):
-    # Expected values were captured from the old HTML report generator before it was removed,
-    # except icy_ring: the old code wrongly used the metallic tons-per-asteroid limits there (Fair 60).
-    CASES = [
-        ('icy_ring', {'Bromellite': 360.0}, 3600, 'Cutter', 30, 60, 50, 0, 'good', 70, 12.0),
-        ('plat', {'Platinum': 700.0}, 3600, 'Cutter', 35, 50, 70, 0, 'good', 80, 20.0),
-        ('t11', {'Platinum': 900.0, 'Painite': 50.0}, 3600, 'Mega - Type-11 Prospector', 40, 40, 100, 0, 'good', 70, 23.75),
-        ('core', {'Void Opals': 100.0}, 3600, 'Python', 8, 20, 40, 8, 'fair', 60, 12.5),
-        ('icy', {'Bromellite': 300.0}, 1800, 'Cutter', 30, 60, 50, 0, 'good', 80, 10.0),
-        ('noperf', {'Platinum': 200.0, 'Osmium': 20.0}, 7200, 'Cutter', None, 25, 40, 0, 'poor', 40, 22.0),
+    # Tons per asteroid captured from the old HTML report generator before it was removed
+    TPA_CASES = [
+        ('icy_ring', {'Bromellite': 360.0}, 30, 60, 50, 12.0),
+        ('plat', {'Platinum': 700.0}, 35, 50, 70, 20.0),
+        ('t11', {'Platinum': 900.0, 'Painite': 50.0}, 40, 40, 100, 23.75),
+        ('core', {'Void Opals': 100.0}, 8, 20, 40, 12.5),
+        ('noperf', {'Platinum': 200.0, 'Osmium': 20.0}, None, 25, 40, 22.0),
     ]
 
-    def test_rating_matches_old_report(self):
-        for name, minerals, secs, ship, hits, hr, ast, core, rating, score, tpa_expected in self.CASES:
+    def test_tons_per_asteroid_matches_old_report(self):
+        for name, minerals, hits, hr, ast, tpa_expected in self.TPA_CASES:
             with self.subTest(name):
                 total = sum(minerals.values())
                 perf = ({n: {'hits': max(1, int(hits * q / total))} for n, q in minerals.items()} if hits else {})
                 entries = ra.material_tons_per_asteroid(minerals, perf, hits, hr, ast)
                 total_hits = ra.total_hits(hits, hr, ast, perf, entries)
-                tpa = ra.tons_per_asteroid(total, total_hits, ast, entries)
-                q = ra.ring_quality(total / (secs / 3600), tpa, minerals, secs, ship, core, ast)
-                self.assertAlmostEqual(tpa, tpa_expected, places=3)
-                self.assertEqual((q['rating'], q['score']), (rating, score))
-        self.assertIsNone(ra.ring_quality(0, 5, {'Platinum': 1.0}, 0))
+                self.assertAlmostEqual(ra.tons_per_asteroid(total, total_hits, ast, entries), tpa_expected, places=3)
+
+    def test_session_performance_scores_smoothly_and_blends_limits(self):
+        perf = lambda tph, minerals, ship='Cutter', core=0: ra.session_performance(tph, minerals, 3600, ship, core)
+        self.assertEqual(perf(800, {'Platinum': 800})['score'], 80)
+        self.assertEqual(perf(600, {'Platinum': 600})['score'], 60)
+        self.assertEqual(perf(1200, {'Platinum': 1200})['score'], 100)
+        self.assertEqual(perf(700, {'Platinum': 700})['score'], 70)
+        self.assertEqual(perf(900, {'Platinum': 900})['rating'], 'excellent')
+        # Half Osmium (Excellent 400) and half Platinum (800) blends to Excellent 600
+        mixed = perf(600, {'Platinum': 300, 'Osmium': 300})
+        self.assertEqual((round(mixed['thresholds']['excellent']), mixed['score']), (600, 80))
+        self.assertEqual(perf(1000, {'Platinum': 1000}, 'Mega - Type-11 Prospector')['score'], 80)
+        self.assertEqual(perf(1000, {'Platinum': 1000}, 'Conda - Anaconda Mk II')['score'], 80)
+        self.assertEqual(perf(575, {'Bromellite': 575})['score'], 80)
+        self.assertEqual(round(perf(500, {'Bertrandite': 500})['thresholds']['excellent']), 500)
+        self.assertIsNone(ra.session_performance(0, {'Platinum': 1.0}, 0))
+
+    def test_session_performance_uses_your_history(self):
+        history = [400 + 50 * i for i in range(10)]
+        p = ra.session_performance(900, {'Platinum': 900}, 3600, 'Cutter', 0, history)
+        self.assertEqual((p['basis'], p['count']), ('history', 10))
+        self.assertAlmostEqual(p['thresholds']['excellent'], ra.statistics.quantiles(history, n=20, method='inclusive')[14])
+        self.assertEqual(ra.session_performance(900, {'Platinum': 900}, 3600, 'Cutter', 0, history[:9])['basis'], 'table')
+        self.assertTrue(ra.session_performance(900, {'Platinum': 150}, 500)['short'])
+
+    def test_low_temperature_diamonds_name_and_core_limits(self):
+        self.assertEqual(ra.expand_material_name('Low Temp. Diamonds'), 'Low Temperature Diamonds')
+        laser = ra.session_performance(400, {'Low Temp. Diamonds': 400}, 3600, 'Cutter', 0)
+        core = ra.session_performance(120, {'Low Temp. Diamonds': 120}, 3600, 'Cutter', 3)
+        self.assertEqual((laser['score'], laser['core']), (80, False))
+        self.assertEqual((core['score'], core['core']), (80, True))
         self.assertIn('Void Opals', {m for m, info in ra.MATERIAL_TPH_THRESHOLDS.items() if info.get('is_core')})
 
-    def test_session_comparison(self):
-        rows = [dict(timestamp_utc='a', total_tons='100', overall_tph='100'),
-                dict(timestamp_utc='b', total_tons='300', overall_tph='200'),
-                dict(timestamp_utc='c', total_tons='200', overall_tph='50')]
-        cmp_ = ra.session_comparison('c', rows)
-        self.assertEqual((cmp_['rank'], cmp_['count']), (2, 3))
-        self.assertAlmostEqual(cmp_['vs_average'], 0.0)
-        self.assertAlmostEqual(cmp_['of_best_tph'], 25.0)
-        self.assertIsNone(ra.session_comparison('a', rows[:1]))
+    def test_ring_quality(self):
+        q = ra.ring_quality(25, 55, {'Platinum': 500}, 'Cutter')
+        self.assertEqual((q['rating'], q['score']), ('excellent', 80))
+        self.assertEqual(ra.ring_quality(25, None, {'Platinum': 500}, 'Cutter')['score'], 80)
+        # Tons per asteroid limits don't depend on the ship
+        self.assertEqual(ra.ring_quality(25, None, {'Platinum': 500}, 'Mega - Type-11 Prospector')['score'], 80)
+        self.assertEqual(ra.ring_quality(None, 45, {'Platinum': 500}, 'Cutter')['score'], 60)
+        self.assertIsNone(ra.ring_quality(None, None, {'Platinum': 500}))
+        core = ra.ring_quality(20, 5, {'Void Opals': 100}, 'Cutter')
+        self.assertEqual((core['score'], core['hit_thresholds']), (80, None))
+
+    @staticmethod
+    def _row(ts, minerals, elapsed='00:30:00', hit_rate='40', asteroids='20'):
+        tons = sum(minerals.values())
+        hours = ra.duration_seconds(elapsed) / 3600
+        return dict(timestamp_utc=ts, elapsed=elapsed, total_tons=str(tons), overall_tph=str(tons / hours),
+                    hit_rate_percent=hit_rate, asteroids_prospected=asteroids,
+                    materials_breakdown=", ".join(f"{n}: {q}t" for n, q in minerals.items()))
+
+    def test_ranks_skip_short_sessions_and_group_by_mineral(self):
+        rows = [self._row('a', {'Platinum': 300.0}), self._row('b', {'Platinum': 400.0}),
+                self._row('c', {'Painite': 100.0}), self._row('d', {'Platinum': 500.0}, elapsed='00:05:00')]
+        metrics = [ra.row_metrics(r) for r in rows]
+        self.assertEqual(ra.session_ranks(metrics, 'tph'), {'a': (2, 2), 'b': (1, 2), 'c': (1, 1)})
+        self.assertEqual(ra.session_ranks(metrics, 'tons'), {'a': (2, 3), 'b': (1, 3), 'c': (3, 3)})
+        self.assertAlmostEqual(metrics[0]['tpa'], 300 / 8)
+
+    def test_session_comparison_excludes_current_and_short_sessions_from_average(self):
+        rows = [self._row('current', {'Platinum': 400.0}),
+                self._row('other', {'Platinum': 300.0}),
+                self._row('short', {'Platinum': 500.0}, elapsed='00:05:00')]
+        metrics = [ra.row_metrics(row) for row in rows]
+        comparison = ra.session_comparison('current', metrics)
+        self.assertEqual(comparison['count'], 1)
+        self.assertEqual(comparison['average_tons'], 300)
+        self.assertAlmostEqual(comparison['vs_average'], 100 / 3)
+        self.assertEqual((comparison['best_tph'], comparison['of_best_tph']), (800, 100))
+        self.assertIsNone(ra.session_comparison('current', [metrics[0], metrics[2]]))
+
+    def test_history_limits_use_the_10th_40th_and_75th_percentiles(self):
+        history = list(range(100, 1100, 100))
+        self.assertIsNone(ra.history_limits([0, -1, None, *history[:-1]]))
+        self.assertEqual(ra.history_limits(reversed(history)), {'fair': 190, 'good': 460, 'excellent': 775})
+
+    def test_value_per_hour(self):
+        prices = ra.effective_prices({'Platinum': {'market': 200000, 'user': 250000}, 'Osmium': {'market': 50000},
+                                      'Painite': {'market': 0}})
+        self.assertEqual(prices, {'Platinum': 250000, 'Osmium': 50000})
+        self.assertEqual(ra.value_per_hour({'Platinum': 100, 'Osmium': 100}, 3600, prices), 30000000)
+        self.assertEqual(ra.value_per_hour({'Platinum': 95, 'Painite': 5}, 3600, prices), 23750000)
+        self.assertIsNone(ra.value_per_hour({'Platinum': 50, 'Painite': 50}, 3600, prices))
+        metrics = [ra.row_metrics(self._row(ts, {'Platinum': q}), prices) for ts, q in (('a', 100.0), ('b', 200.0))]
+        self.assertEqual(ra.session_ranks(metrics, 'value'), {'a': (2, 2), 'b': (1, 2)})
+
+    def test_parse_price(self):
+        from mineral_prices_dialog import parse_price
+        self.assertEqual([parse_price(v) for v in ('', '250,000', '250000 cr', 'abc', '0')],
+                         [None, 250000, 250000, -1, -1])
+
+    def test_best_price_ignores_demand_below_minimum(self):
+        from mineral_prices_dialog import MIN_DEMAND, best_price
+        self.assertEqual(best_price([{'sellPrice': 400000, 'demand': MIN_DEMAND - 1},
+                                     {'sellPrice': 280000, 'demand': MIN_DEMAND},
+                                     {'sell_price': 250000}]), 280000)
 
     def test_graph_lookup_mapped_and_unmapped(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -368,8 +471,14 @@ class ViewChecks(unittest.TestCase):
         (self.dir / FILE).write_text(REPORT, encoding='utf-8')
         write_csv(self.dir, [csv_row()])
         _read_session_report.cache_clear()
-        for target in ('report_details_view._load_cfg', 'report_details_view._save_cfg', 'config._save_cfg'):
+        for target in ('report_details_view._load_cfg', 'report_details_view._save_cfg',
+                       'reports_tab._load_cfg', 'config._save_cfg'):
             patcher = patch(target, return_value={})
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        for target in ('report_details_view.get_reports_dir', 'reports_tab.get_reports_dir',
+                       'prospector_panel.get_reports_dir'):
+            patcher = patch(target, return_value=str(self.dir))
             patcher.start()
             self.addCleanup(patcher.stop)
         panel = ProspectorPanel.__new__(ProspectorPanel)
@@ -390,6 +499,156 @@ class ViewChecks(unittest.TestCase):
             material_tph_breakdown='Platinum: 110.0', prospects='20', engineering_materials='Iron:45',
             comment='Old comment', timestamp_raw=STAMP, file_path=str(self.dir / FILE), ship_name='My Cutter')}
         self.panel = panel
+
+    def _delete_selected_reports(self):
+        p = self.panel
+        tree = p.reports_tree_tab
+        menu = Mock()
+        with patch.object(tree, 'identify_row', return_value=tree.selection()[0]), \
+                patch.object(p, '_create_location_menu', return_value=menu), \
+                patch.object(p, '_add_location_actions'), \
+                patch.object(p, '_get_card_path', return_value=str(self.dir / 'no-card')), \
+                patch('ui.dialogs.centered_yesno_dialog', return_value=True):
+            p._context_handlers['reports_tab'](SimpleNamespace(y=0, x_root=0, y_root=0))
+            delete = next(call.kwargs['command'] for call in menu.add_command.call_args_list
+                          if call.kwargs['label'] == t('context_menu.delete_complete_session'))
+            delete()
+
+    def _add_report(self, day):
+        stamp = f'2026-11-{day}T12:00:00'
+        filename = f'Session_2026-11-{day}_12-00-00_Sol_A_Ring.txt'
+        (self.dir / filename).write_text(REPORT, encoding='utf-8')
+        return csv_row(stamp), self.dir / filename
+
+    def test_table_comment_survives_rebuild_with_backslashes_and_paragraphs(self):
+        p = self.panel
+        txt = self.dir / FILE
+        txt.write_text(REPORT.replace('Old comment', 'Old first paragraph.\n\nOld second paragraph.'),
+                       encoding='utf-8', newline='')
+        for comment in (r'C:\Users\Miner 2\3 \n', 'New first paragraph.\n\nNew second paragraph.', ''):
+            with self.subTest(comment=comment), patch.object(p, '_show_custom_comment_dialog', return_value=comment):
+                p._edit_comment(p.reports_tree_tab, self.item)
+                self.assertEqual(read_csv(self.dir)[0]['comment'], comment)
+                self.assertEqual(p.reports_tab_session_lookup[self.item]['comment'], comment)
+                self.assertNotIn(b'\r', txt.read_bytes())
+                content = txt.read_text(encoding='utf-8')
+                self.assertEqual(section(content, 'SESSION COMMENT'), comment + '\n' if comment else None)
+                p._rebuild_csv_from_files_tab(p._get_csv_path(), silent=True)
+                self.assertEqual(read_csv(self.dir)[0]['comment'], comment)
+
+    def test_csv_writers_ignore_extra_columns_without_losing_rows(self):
+        p = self.panel
+        older, _ = self._add_report(15)
+        rows = [older, csv_row()]
+        csv_path = p._get_csv_path()
+
+        write_csv_with_extra_columns(self.dir, rows)
+        self.assertTrue(p._update_comment_in_csv(STAMP, 'Updated'))
+        fields, saved = rd.read_csv_rows(csv_path)
+        self.assertEqual(fields, FIELDS)
+        self.assertEqual(saved, [older, dict(rows[1], comment='Updated')])
+
+        write_csv_with_extra_columns(self.dir, rows)
+        p._refresh_reports_tab.reset_mock()
+        p._force_rebuild_and_refresh()
+        fields, saved = rd.read_csv_rows(csv_path)
+        self.assertEqual(fields, FIELDS)
+        self.assertEqual([row['timestamp_utc'] for row in saved], [older['timestamp_utc'], STAMP])
+        p._refresh_reports_tab.assert_called_once()
+        p._refresh_session_statistics.assert_called_once()
+
+        write_csv_with_extra_columns(self.dir, rows)
+        p.session_analytics = SessionAnalytics()
+        p._update_csv_with_session('Sol', 'A Ring', '01:00:00', 30, 30, session_timestamp='2026-11-17_12-00-00')
+        fields, saved = rd.read_csv_rows(csv_path)
+        self.assertEqual(fields, FIELDS)
+        self.assertEqual(saved[:2], rows)
+        self.assertEqual(saved[2]['timestamp_utc'], '2026-11-17T12:00:00')
+
+    def test_multi_row_delete_writes_index_once(self):
+        p = self.panel
+        older, older_txt = self._add_report(15)
+        kept, kept_txt = self._add_report(17)
+        write_csv_with_extra_columns(self.dir, [older, csv_row(), kept])
+        table = p.reports_tree_tab
+        older_item = table.insert('', 'end', values=())
+        p.reports_tab_session_lookup[older_item] = dict(p.reports_tab_session_lookup[self.item],
+                                                       timestamp_raw=older['timestamp_utc'])
+        table.selection_set(self.item, older_item)
+        with patch('reports_tab.write_csv_rows', wraps=rd.write_csv_rows) as write_rows:
+            self._delete_selected_reports()
+        write_rows.assert_called_once()
+        self.assertEqual(rd.read_csv_rows(p._get_csv_path()), (FIELDS, [kept]))
+        self.assertFalse((self.dir / FILE).exists())
+        self.assertFalse(older_txt.exists())
+        self.assertTrue(kept_txt.exists())
+
+    def test_csv_writer_failures_keep_reports_and_index(self):
+        p = self.panel
+        tree = p.reports_tree_tab
+        tree.selection_set(self.item)
+        p.session_analytics = SessionAnalytics()
+        csv_path, txt_path = Path(p._get_csv_path()), self.dir / FILE
+        txt_path.write_text(REPORT, encoding='utf-8', newline='')
+        original_csv, original_txt = csv_path.read_bytes(), txt_path.read_bytes()
+        replace_file = os.replace
+
+        def locked_index(source, destination):
+            if Path(destination) == csv_path:
+                raise PermissionError('index is locked')
+            replace_file(source, destination)
+
+        cases = (
+            ('comment', lambda: p._edit_comment(tree, self.item), [txt_path, csv_path, txt_path]),
+            ('rebuild', p._force_rebuild_and_refresh, [csv_path]),
+            ('append', lambda: p._update_csv_with_session('Sol', 'A Ring', '01:00:00', 30, 30), [csv_path]),
+            ('delete', self._delete_selected_reports, [csv_path]),
+        )
+        for name, action, destinations in cases:
+            with self.subTest(writer=name), patch('config.os.replace', side_effect=locked_index) as replace_mock, \
+                    patch.object(p, '_show_custom_comment_dialog', return_value='Unsaved'), \
+                    patch('reports_tab.centered_info_dialog') as error_dialog, \
+                    patch('reports_tab.log'), patch('prospector_panel.log'):
+                action()
+                self.assertEqual([Path(call.args[1]) for call in replace_mock.call_args_list], destinations)
+                self.assertEqual(csv_path.read_bytes(), original_csv)
+                self.assertEqual(txt_path.read_bytes(), original_txt)
+                self.assertEqual(list(self.dir.glob('*.tmp')), [])
+                if name in ('comment', 'rebuild'):
+                    error_dialog.assert_called_once()
+                self.assertEqual(p.reports_tab_session_lookup[self.item]['comment'], 'Old comment')
+                self.assertEqual(tree.set(self.item, 'comment'), '')
+
+    def test_table_tons_per_asteroid_matches_rank_and_details(self):
+        p = self.panel
+        write_csv_with_extra_columns(self.dir, [csv_row()])
+        ProspectorPanel._refresh_reports_tab(p)
+        item, = p.reports_tree_tab.get_children()
+        figures = ra.row_metrics(csv_row())
+        self.assertEqual(p.reports_tree_tab.set(item, 'tons_per'), f"{figures['tpa']:.1f}")
+        self.assertEqual(p.reports_tree_tab.set(item, 'total_hits'), '10')
+        self.assertEqual(p.reports_tree_tab.set(item, 'core_hits'), '1')
+        p._show_report_details(item)
+        analysis = p._rd_analysis()
+        self.assertEqual((analysis['hits'], analysis['tpa']), (10, figures['tpa']))
+
+    def test_summary_best_tph_skips_short_sessions_only(self):
+        p = self.panel
+        p._reports_filtered_sessions = [
+            dict(duration='01:00:00', tons='100', tph='100'),
+            dict(duration='00:10:00', tons='20', tph='120'),
+            dict(duration='00:05:00', tons='50', tph='600'),
+        ]
+        p._update_reports_summary()
+        self.assertEqual(p._reports_summary_label.cget('text'), t('reports.summary_line').format(
+            count=3, tons='170', avg='136', best='120'))
+
+    def test_by_commodity_uses_main_mineral_for_comma_separated_cargo(self):
+        session = {'cargo_raw': 'Osmium: 10.0t, Pt: 90.0t, Void Opals: 5.0t'}
+        self.assertTrue(self.panel._matches_commodity(session, 'PLATINUM'))
+        self.assertFalse(self.panel._matches_commodity(session, 'Osmium'))
+        self.assertTrue(self.panel._matches_commodity(session, 'Void Opals'))
+
 
     def test_details_open_edit_and_back(self):
         p = self.panel
@@ -429,6 +688,8 @@ class ViewChecks(unittest.TestCase):
             texts = self._texts(p._rd_page_body)
             self.assertIn('Poor', texts)
             self.assertIn('11.0', texts)
+            self.assertIn('Session performance', texts)
+            self.assertIn('Ring quality', texts)
             p._rd_set_page('media')
             texts = self._texts(p._rd_page_body)
             self.assertIn('Yield timeline', texts)

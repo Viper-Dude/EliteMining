@@ -277,10 +277,10 @@ def read_csv_rows(csv_path):
 
 def write_csv_rows(csv_path, fields, rows):
     buf = io.StringIO()
-    writer = csv.DictWriter(buf, fieldnames=fields, extrasaction='ignore', lineterminator='\n')
+    writer = csv.DictWriter(buf, fieldnames=fields, extrasaction='ignore')
     writer.writeheader()
     writer.writerows(rows)
-    _atomic_write_text(csv_path, buf.getvalue(), allow_fallback=False)
+    _atomic_write_text(csv_path, buf.getvalue(), allow_fallback=False, newline='')
 
 
 def replace_csv_row(csv_path, timestamp, updates=None, row=None):
@@ -747,14 +747,16 @@ class ReportDetailsMixin:
         self._rd_page_body = self._rd_scroll_area(frame)
         self._rd_fill_page()
 
-    def _rd_tile(self, parent, col, caption, value, color='value'):
+    def _rd_tile(self, parent, col, caption, value, color='value', note=None):
         c = self._rd_colors()
         parent.columnconfigure(col, weight=1, uniform="rd_tiles")
         tile = tk.Frame(parent, bg=c['panel'], highlightthickness=1, highlightbackground=c['border'])
         tile.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else scaled_px(6), 0))
         self._rd_label(tile, caption, 8, 'muted', bg=c['panel']).pack(anchor="w", padx=scaled_px(10), pady=(scaled_px(6), 0))
         label = self._rd_label(tile, value, 14, color, bold=True, bg=c['panel'])
-        label.pack(anchor="w", padx=scaled_px(10), pady=(0, scaled_px(6)))
+        label.pack(anchor="w", padx=scaled_px(10), pady=(0, 0 if note else scaled_px(6)))
+        if note:
+            self._rd_label(tile, note, 8, 'muted', bg=c['panel']).pack(anchor="w", padx=scaled_px(10), pady=(0, scaled_px(6)))
         return label
 
     def _rd_build_actions(self, frame):
@@ -792,7 +794,8 @@ class ReportDetailsMixin:
         vsb = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
         canvas.configure(yscrollcommand=vsb.set)
         vsb.pack(side="right", fill="y")
-        canvas.pack(side="left", fill="both", expand=True)
+        # Same gap before the scrollbar as the left margin (tab padding 8 + frame padx 8)
+        canvas.pack(side="left", fill="both", expand=True, padx=(0, 16))
         inner = tk.Frame(canvas, bg=c['bg'])
         window = canvas.create_window((0, 0), window=inner, anchor="nw")
         inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
@@ -801,14 +804,26 @@ class ReportDetailsMixin:
         return inner
 
     def _rd_on_wheel(self, event):
-        # Tables and the comment box scroll themselves
-        if isinstance(event.widget, (ttk.Treeview, tk.Text)):
-            return None
+        # The comment box and tables with their own scrollbar scroll themselves while they still can,
+        # otherwise the page scrolls
+        widget = event.widget
+        if isinstance(widget, tk.Text) or (isinstance(widget, ttk.Treeview) and str(widget.cget('yscrollcommand'))):
+            try:
+                first, last = (float(v) for v in widget.yview())
+            except (tk.TclError, ValueError):
+                first, last = 0.0, 1.0
+            if (event.delta > 0 and first > 0) or (event.delta < 0 and last < 1):
+                return None
         canvas = getattr(self, '_rd_canvas', None)
         if canvas is not None and canvas.winfo_exists():
             first, last = canvas.yview()
             if first > 0 or last < 1:
-                canvas.yview_scroll(int(-event.delta / 120), "units")
+                # Touchpads and smooth wheels send steps smaller than 120, so keep the remainder
+                self._rd_wheel_remainder = getattr(self, '_rd_wheel_remainder', 0.0) - event.delta / 120
+                steps = int(self._rd_wheel_remainder)
+                if steps:
+                    self._rd_wheel_remainder -= steps
+                    canvas.yview_scroll(steps, "units")
         return "break"
 
     def _rd_set_page(self, page):
@@ -931,52 +946,133 @@ class ReportDetailsMixin:
             average_yield = float(row.get('total_average_yield') or 0)
         except ValueError:
             average_yield = 0.0
+        from config import load_mineral_prices
+        prices = ra.effective_prices(load_mineral_prices())
+        ships = getattr(self, '_reports_ship_by_ts', {}) or {}
+        ship = ships.get(d['timestamp_raw']) or re.sub(r'\s*\([A-Z0-9-]+\)\s*', ' ', d['ship'] or '').strip()
+        metrics = [ra.row_metrics(r, prices, ship if r.get('timestamp_utc') == d['timestamp_raw']
+                                  else ships.get(r.get('timestamp_utc'), '')) for r in rows]
+        current = next((m for m in metrics if m['timestamp'] == d['timestamp_raw']), None)
+        if current is not None:
+            hits, tpa = current['hits'], current['tpa']
+        history = ra.comparable_tph(metrics, ra.main_mineral(minerals), ship, exclude=d['timestamp_raw'])
         return {
             'total': total, 'tph': tph, 'hits': hits, 'tpa': tpa, 'entries': entries,
-            'quality': ra.ring_quality(tph, tpa, minerals, seconds, d['ship'], d['core_asteroids'], asteroids or 0),
+            'hit_rate': float(str(hit_rate).replace('%', '')) if hit_rate and re.match(r'^[\d.]+%?$', str(hit_rate).strip()) else None,
+            'performance': ra.session_performance(tph, minerals, seconds, ship, d['core_asteroids'], history),
+            'ring': ra.ring_quality(tpa, hit_rate, minerals, ship, d['core_asteroids']),
             'efficiency': ra.prospector_efficiency(asteroids, d['limpets']),
             'average_yield': average_yield,
-            'comparison': ra.session_comparison(d['timestamp_raw'], rows),
+            'value': ra.value_per_hour(minerals, seconds, prices),
+            'comparison': ra.session_comparison(d['timestamp_raw'], metrics),
+            'ranks': {key: ra.session_ranks(metrics, key).get(d['timestamp_raw']) for key in ra.RANK_METRICS},
+            'short': bool(seconds) and seconds < ra.MIN_RANK_SECONDS,
+            'has_prices': bool(prices),
         }
 
-    def _rd_build_analysis(self, body):
+    def _rd_open_prices(self):
+        timestamp = self._rd_data['timestamp_raw']
+
+        def saved():
+            # The Rank column and this page both use the prices
+            self._refresh_reports_tab()
+            item = next((iid for iid, s in self.reports_tab_session_lookup.items()
+                         if s.get('timestamp_raw') == timestamp), None)
+            if not item:
+                self._hide_report_details()
+                return
+            self._rd_item = item
+            self._rd_fill_page()
+        self._open_mineral_prices(on_saved=saved)
+
+    def _rd_rating_box(self, parent, col, caption, q, lines):
+        """One rating panel: caption, rating word and score, then explanation lines."""
         c = self._rd_colors()
-        a = self._rd_analysis()
-        q = a['quality']
-        box = tk.Frame(body, bg=c['panel'], highlightthickness=1, highlightbackground=c['border'])
-        box.pack(fill="x", pady=(0, scaled_px(8)))
+        parent.columnconfigure(col, weight=1, uniform="rd_ratings")
+        box = tk.Frame(parent, bg=c['panel'], highlightthickness=1, highlightbackground=c['border'])
+        box.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else scaled_px(6), 0))
         inner = tk.Frame(box, bg=c['panel'])
-        inner.pack(fill="x", padx=scaled_px(12), pady=scaled_px(10))
-        self._rd_label(inner, t('report_details.ring_rating'), 9, 'muted', bg=c['panel']).pack(anchor="w")
-        if q:
+        inner.pack(fill="both", expand=True, padx=scaled_px(12), pady=scaled_px(10))
+        self._rd_label(inner, caption, 9, 'muted', bg=c['panel']).pack(anchor="w")
+        if not q:
+            lines = lines or [t('report_details.rating_no_data')]
+        else:
             color = {'excellent': 'success', 'good': 'info', 'fair': 'warning', 'poor': 'error'}[q['rating']]
             line = tk.Frame(inner, bg=c['panel'])
             line.pack(anchor="w")
             self._rd_label(line, t(f"report_details.rating_{q['rating']}"), 18, color, bold=True, bg=c['panel']).pack(side="left")
             self._rd_label(line, "  " + t('report_details.rating_score', score=q['score']), 11, 'muted', bg=c['panel']).pack(side="left", anchor="s")
-            mineral = self._rd_display_name(q['primary']) if q['primary'] else t('report_details.unknown_mineral')
-            note = (t('report_details.rating_core') if q['core'] else
-                    t('report_details.rating_type11') if q['type_11'] else '')
-            th = q['tph_thresholds']
-            reason = t('report_details.rating_reason', mineral=mineral, tph=f"{a['tph']:,.0f}",
-                       tpa=f"{a['tpa']:.1f}" if a['tpa'] else "—")
-            limits = t('report_details.rating_thresholds', excellent=f"{th['excellent']:.0f}",
-                       good=f"{th['good']:.0f}", fair=f"{th['fair']:.0f}")
-            for text_line in (reason, limits + (f"  {note}" if note else '')):
-                self._rd_label(inner, text_line, 9, 'fg', bg=c['panel'], wraplength=scaled_px(760),
-                               justify="left").pack(anchor="w")
+        for text_line in lines:
+            self._rd_label(inner, text_line, 9, 'fg', bg=c['panel'], wraplength=scaled_px(380),
+                           justify="left").pack(anchor="w")
+
+    def _rd_cargo_names(self, minerals):
+        """Display names of the minerals making up at least a tenth of the cargo, most first."""
+        total = sum(v for v in minerals.values() if v and v > 0)
+        names = sorted(((v, ra.expand_material_name(n)) for n, v in minerals.items() if v and total and v / total >= 0.1),
+                       reverse=True)
+        return ", ".join(self._rd_display_name(n) for _v, n in names) or t('report_details.unknown_mineral')
+
+    def _rd_build_analysis(self, body):
+        c = self._rd_colors()
+        a = self._rd_analysis()
+        p, q = a['performance'], a['ring']
+        minerals = self._rd_data['minerals']
+        num = lambda v, fmt="{:,.0f}": fmt.format(v)
+
+        perf_lines = []
+        if p:
+            th = p['thresholds']
+            if p['basis'] == 'history':
+                perf_lines.append(t('report_details.perf_reason_history', tph=num(a['tph']), count=p['count'],
+                                    mineral=self._rd_display_name(p['primary'])))
+            else:
+                perf_lines.append(t('report_details.perf_reason_table', tph=num(a['tph']),
+                                    minerals=self._rd_cargo_names(minerals)))
+            limits = t('report_details.perf_limits', excellent=num(th['excellent']), good=num(th['good']), fair=num(th['fair']))
+            note = (t('report_details.rating_core') if p['core'] else
+                    t('report_details.rating_type11') if p['type_11'] else '')
+            perf_lines.append(limits + (f"  {note}" if note else ''))
+            if p['basis'] == 'table':
+                perf_lines.append(t('report_details.perf_history_pending', needed=ra.HISTORY_MIN_SESSIONS, count=p['count']))
+            if p['short']:
+                perf_lines.append(t('report_details.perf_short'))
+        ring_lines = []
+        if q:
+            ring_lines.append(t('report_details.ring_reason', tpa=num(a['tpa'], "{:.1f}") if a['tpa'] else "—",
+                                hit=f"{a['hit_rate']:.0f}%" if a['hit_rate'] else "—"))
+            th = q['tpa_thresholds']
+            ring_lines.append(t('report_details.ring_limits', excellent=num(th['excellent'], "{:.0f}"),
+                                good=num(th['good'], "{:.0f}"), fair=num(th['fair'], "{:.0f}")))
+            if q['core']:
+                ring_lines.append(t('report_details.rating_core'))
         else:
-            self._rd_label(inner, t('report_details.rating_no_data'), 10, 'fg', bg=c['panel']).pack(anchor="w")
+            ring_lines.append(t('report_details.ring_no_data'))
+
+        ratings = tk.Frame(body, bg=c['bg'])
+        ratings.pack(fill="x", pady=(0, scaled_px(8)))
+        self._rd_rating_box(ratings, 0, t('report_details.session_performance'), p, perf_lines)
+        self._rd_rating_box(ratings, 1, t('report_details.ring_rating'), q, ring_lines)
 
         cards = tk.Frame(body, bg=c['bg'])
         cards.pack(fill="x", pady=(0, scaled_px(4)))
-        values = [(t('report_details.tons_per_asteroid'), f"{a['tpa']:.1f}" if a['tpa'] else "—"),
-                  (t('report_details.total_hits'), str(a['hits']) if a['hits'] else "—"),
-                  (t('report_details.prospector_efficiency'), f"{a['efficiency']:.0f}%" if a['efficiency'] else "—")]
+        values = [(t('report_details.tons_per_asteroid'), f"{a['tpa']:.1f}" if a['tpa'] else "—", None),
+                  (t('report_details.total_hits'), str(a['hits']) if a['hits'] else "—", None),
+                  (t('report_details.prospector_efficiency'), f"{a['efficiency']:.0f}%" if a['efficiency'] else "—", None)]
         if a['average_yield']:
-            values.append((t('report_details.total_average_yield'), f"{a['average_yield']:.1f}%"))
-        for col, (caption, value) in enumerate(values):
-            self._rd_tile(cards, col, caption, value)
+            values.append((t('report_details.total_average_yield'), f"{a['average_yield']:.1f}%", None))
+        value = (t('report_details.est_value_millions', value=f"{a['value'] / 1e6:,.1f}") if a['value'] and a['value'] >= 1e6
+                 else f"{a['value']:,.0f} cr" if a['value'] else "—")
+        values.append((t('report_details.est_value'), value,
+                       None if a['value'] else t('report_details.est_value_missing' if a['has_prices']
+                                                 else 'report_details.est_value_no_prices')))
+        for col, (caption, value, note) in enumerate(values):
+            self._rd_tile(cards, col, caption, value, note=note)
+        prices_row = tk.Frame(body, bg=c['bg'])
+        prices_row.pack(fill="x", pady=(scaled_px(2), 0))
+        prices_btn = self._rd_button(prices_row, t('reports.mineral_prices'), self._rd_open_prices)
+        prices_btn.pack(side="right")
+        self.ToolTip(prices_btn, t('reports.tooltip_mineral_prices'))
 
         if a['entries']:
             self._rd_section_title(body, t('report_details.tpa_by_mineral'))
@@ -1006,7 +1102,7 @@ class ReportDetailsMixin:
         if cmp_:
             self._rd_section_title(body, t('report_details.comparison'))
             row = tk.Frame(body, bg=c['bg'])
-            row.pack(fill="x")
+            row.pack(fill="x", pady=(0, scaled_px(6)))
             vs = cmp_['vs_average']
             self._rd_tile(row, 0, t('report_details.vs_average_tons', avg=f"{cmp_['average_tons']:,.0f}"),
                           f"{vs:+.0f}%" if vs is not None else "—",
@@ -1014,8 +1110,26 @@ class ReportDetailsMixin:
             best = cmp_['of_best_tph']
             self._rd_tile(row, 1, t('report_details.of_best_tph', best=f"{cmp_['best_tph']:,.0f}"),
                           f"{best:.0f}%" if best is not None else "—")
-            self._rd_tile(row, 2, t('report_details.rank_by_tons'),
-                          t('report_details.rank_value', rank=cmp_['rank'], count=cmp_['count']))
+
+            self._rd_section_title(body, t('report_details.ranks'))
+            ranks_row = tk.Frame(body, bg=c['bg'])
+            ranks_row.pack(fill="x")
+            primary = a['performance']['primary'] if a['performance'] else None
+            mineral = self._rd_display_name(primary) if primary else t('report_details.unknown_mineral')
+            for col, key in enumerate(ra.RANK_METRICS):
+                caption = t(f'report_details.rank_by_{key}')
+                # Which sessions it is ranked against goes on the small line, keeping the caption short
+                scope = mineral if key in ra.PER_MINERAL_METRICS else t('report_details.rank_scope_all')
+                rank = a['ranks'].get(key)
+                if rank:
+                    place, count = rank
+                    note = (f"{scope} · " + t('report_details.rank_top', pct=max(1, -(-place * 100 // count)))
+                            if count >= ra.HISTORY_MIN_SESSIONS else scope)
+                    self._rd_tile(ranks_row, col, caption, t('report_details.rank_value', rank=place, count=count), note=note)
+                else:
+                    note = (t('report_details.rank_short') if a['short'] else
+                            t('report_details.est_value_no_prices') if key == 'value' and not a['has_prices'] else scope)
+                    self._rd_tile(ranks_row, col, caption, "—", note=note)
 
     # ---- graphs and screenshots page
 

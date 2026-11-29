@@ -232,8 +232,8 @@ class ReleaseBuilder:
                                             "Discord-Symbol-Blurple.png", "Logo no version.png", "logo256.png",
                                             "EliteMining_main_logo.png"):
                                         continue
-                                    # Skip test data and version flag files from Reports directory
-                                    if item == "Reports" and file_path.name in ["sessions_index.csv", ".v430_wipe_done"]:
+                                    # Skip test data from Reports directory
+                                    if item == "Reports" and file_path.name == "sessions_index.csv":
                                         print(f"⏩ Skipped: {file_path.name} (development/test file)")
                                         continue
                                     arc_name = f"EliteMining/app/{item}/{file_path.relative_to(item_path)}"
