@@ -1,13 +1,14 @@
-﻿What's new in EliteMining v5.7.6
+﻿What's new in EliteMining v5.7.7
 
 New Features & Improvements
-- Reworked Reports tab: reports now open inside the app, with analysis, graphs and screenshots.
-- Reports can now be corrected and commented.
-- The separate HTML detailed report has been replaced.
-- Fleet Carrier jump and cooldown timers now show in the bottom bar.
-- Tidier layout: a cleaner bottom bar, a shorter sidebar title, and click the version number to open About.
-- The Hotspots right-click menu is shorter, with related actions grouped together.
+- See how your mining sessions stack up with the new Rank column in Reports, ranked by T/hr, tons per asteroid, total tons, hit rate or estimated credits per hour.
+- Estimate your credits per hour with Mineral Prices in Reports, using market prices or your own.
+- Report Details now rates the session and the ring separately, and compares the session with your own past sessions in the same ship.
 
 Bug Fixes
-- Rebuild CSV no longer erases a report's total average yield.
-- Icy ring ratings for Bromellite and Tritium are no longer held to metallic ring targets.
+- Ratings for mixed cargo, Bromellite, the Anaconda Mk II, Low Temperature Diamonds and less common minerals are now fair.
+- Reports save comments with backslashes and multiple paragraphs correctly.
+- Reports refresh faster when you have many sessions.
+- Tons per asteroid now agrees across Reports, rankings, and Report Details.
+- Reports remember the width of the Core Hits column.
+- The best T/hr in the Reports summary ignores short sessions.

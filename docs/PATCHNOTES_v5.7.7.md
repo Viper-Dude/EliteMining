@@ -1,6 +1,8 @@
 # <img src="https://github.com/Viper-Dude/EliteMining/blob/main/app/Images/logo_multi.ico" width="32" height="32"> EliteMining
 **Release Date:** 2026-November-30
 
+**Reports tab rework, part 2:** this update continues the Reports tab rework from v5.7.6.
+
 ## New Features & Improvements
 
 - See how your mining sessions stack up with the new Rank column in Reports, ranked by T/hr, tons per asteroid, total tons, hit rate or estimated credits per hour.
