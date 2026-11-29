@@ -6,6 +6,8 @@ Detailed behavior rules for specific features. Read the matching section before 
 
 - Session timestamps without a timezone offset represent local time, despite the historical `timestamp_utc` field name. Use `session_date()` from `app/mining_statistics.py` to normalize local, UTC, and offset timestamps for comparisons; convert to local time for display.
 - Use `read_session_report()` from `app/mining_statistics.py` when reading reports for display or analysis. Its bounded cache checks file modification time and size so edits are picked up without repeatedly reading unchanged files.
+- Report corrections (Details view, `app/report_details_view.py`) rewrite the txt and its CSV row together, keep the original once in `Reports/Original Reports/` for Restore Original, fold REFINED CARGO TRACKING into the cargo amounts so a rebuild gives the same numbers, and rename linked cards, graphs and mapping keys after a ring change.
+- The ring rating, tons per asteroid and session comparison live in `app/report_analysis.py` (moved from the removed HTML report generator; Best Prices uses its `MATERIAL_TPH_THRESHOLDS`). Old HTML files are only opened, never created.
 - Normal session completion updates `sessions_index.csv` incrementally and refreshes Reports and Statistics once each. Full rebuilds are for repair or recovery of a missing or inconsistent index, not routine session saves.
 - Mining Missions and Reference use widget-local mousewheel bindings through `bind_mousewheel_recursive()` in `app/app_utils.py`; do not replace or remove global wheel bindings.
 - Mark changed graphs dirty and combine visible refreshes. Defer hidden graph updates until shown, and refresh dirty graphs before saving or exporting them.

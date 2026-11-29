@@ -33,6 +33,7 @@ Make `app/main.py` (and later `prospector_panel.py` and `ring_finder.py`) smalle
 | 4a | Best Minerals to Mine and Auto Prices into `best_minerals_view.py` (`BestMineralsMixin`) | Done 23 Nov 2026; checks OK | ring_finder.py 8,181 (−1,015) |
 | 4b | Find Acquisition Systems into `acquisition_view.py` (`AcquisitionMixin`) | Done 23 Nov 2026; checks OK | ring_finder.py 7,749 (−456) |
 | 4c | Find Best Mining System into `best_mining_view.py` (`BestMiningMixin`) | Done 23 Nov 2026; checks OK | ring_finder.py 7,015 (−753) |
+| 4d | Reports tab (builder, filters, refresh, comment/ring edits) into `reports_tab.py` (`ReportsTabMixin`); new Details view in `report_details_view.py` | Done 29 Nov 2026; checks OK, app test pending | prospector_panel.py 9,624 (−2,763 from the move); 8,056 after the HTML report removal |
 
 Line counts are physical lines, including blank lines.
 

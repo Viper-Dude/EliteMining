@@ -17,11 +17,12 @@ from session_statistics_panel import (SessionStatisticsPanel, material_names, pr
                                       select_sessions, location_summary, recent_progress)
 from mining_statistics import parse_mineral_performance
 
-tree = ast.parse((ROOT / 'app/prospector_panel.py').read_text(encoding='utf-8'))
-panel = next(node for node in tree.body if isinstance(node, ast.ClassDef) and
-             any(isinstance(fn, ast.FunctionDef) and fn.name == '_calculate_session_statistics' for fn in node.body))
-methods = [node for node in panel.body if isinstance(node, ast.FunctionDef)
-           and node.name in ('_calculate_session_statistics', '_parse_elapsed_to_hours', '_get_ship_name_from_session')]
+methods = []
+for source in ('app/prospector_panel.py', 'app/reports_tab.py'):
+    tree = ast.parse((ROOT / source).read_text(encoding='utf-8'))
+    for cls in (node for node in tree.body if isinstance(node, ast.ClassDef)):
+        methods += [node for node in cls.body if isinstance(node, ast.FunctionDef) and node.name in
+                    ('_calculate_session_statistics', '_parse_elapsed_to_hours', '_get_ship_name_from_session')]
 namespace = {'os': os}
 exec(compile(ast.Module(body=methods, type_ignores=[]), '<existing-statistics>', 'exec'), namespace)
 

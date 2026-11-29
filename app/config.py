@@ -189,7 +189,7 @@ def load_mining_analysis_column_widths() -> Dict[str, int]:
         "date": 146, "duration": 106, "session_type": 90, "ship": 267,
         "system": 203, "body": 125, "tons": 80, "tph": 60, "tons_per": 85,
         "asteroids": 80, "materials": 80, "hit_rate": 90, "quality": 120,
-        "cargo": 350, "prospects": 70, "eng_materials": 250, "comment": 80, "enhanced": 100
+        "cargo": 350, "prospects": 70, "eng_materials": 250, "comment": 80
     }
     return cfg.get("mining_analysis_column_widths", defaults)
 

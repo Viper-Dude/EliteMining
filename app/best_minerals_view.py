@@ -208,7 +208,7 @@ class BestMineralsMixin:
         from config import scaled_font, load_theme
         from app_utils import format_market_source
         from ui.cell_tooltip import attach_cell_tooltip
-        from report_generator import ReportGenerator
+        from report_analysis import MATERIAL_TPH_THRESHOLDS
 
         current_theme = load_theme()
         fg = "#ff8c00" if current_theme == "elite_orange" else "#e6e6e6"
@@ -220,7 +220,7 @@ class BestMineralsMixin:
             'picker': None,
         }
         self._bp_req = 0
-        self._bp_core_materials = {mat for mat, info in ReportGenerator.MATERIAL_TPH_THRESHOLDS.items()
+        self._bp_core_materials = {mat for mat, info in MATERIAL_TPH_THRESHOLDS.items()
                                    if info.get('is_core', False)}
 
         frame = ttk.Frame(parent)

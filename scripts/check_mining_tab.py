@@ -62,7 +62,6 @@ class ReportChecks(unittest.TestCase):
             reports_dir=self.folder.name, main_app=None, reports_tree_tab=self.tree,
             _enhanced_migration_done=True, _reports_limit=None,
             reports_tab_word_wrap_enabled=SimpleNamespace(get=lambda: False),
-            _get_detailed_report_indicator=lambda report_id: '',
             _update_reports_summary=Mock(), _update_reports_paging=Mock()),
             '_get_csv_path', '_clear_reports_cache', '_get_ship_name_from_session',
             '_extract_session_type_from_data', '_enhance_materials_with_yields_and_tph',
@@ -334,33 +333,6 @@ class PanelChecks(unittest.TestCase):
         with patch.object(panel, 'refresh_charts') as refresh:
             self.assertFalse(panel.auto_save_graphs())
             refresh.assert_called_once()
-
-
-class ReportCursorChecks(unittest.TestCase):
-    def test_cursor_is_only_set_when_it_changes(self):
-        class Tree:
-            def __init__(self):
-                self.cursor = ''
-                self.sets = []
-                self.cell = '✓'
-            identify_row = lambda self, y: 'row1'
-            identify_column = lambda self, x: '#1'
-            set = lambda self, item, column: self.cell
-            cget = lambda self, option: self.cursor
-
-            def configure(self, cursor):
-                self.cursor = cursor
-                self.sets.append(cursor)
-
-        tree = Tree()
-        event = SimpleNamespace(x=1, y=1)
-        with patch('prospector_panel.displayed_column', return_value='enhanced'):
-            for _ in range(3):
-                ProspectorPanel._handle_mouse_motion(None, event, tree)
-            tree.cell = ''
-            for _ in range(3):
-                ProspectorPanel._handle_mouse_motion(None, event, tree)
-        self.assertEqual(tree.sets, ['hand2', ''])
 
 
 if __name__ == '__main__':
