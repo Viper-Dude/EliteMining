@@ -9049,7 +9049,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         self._current_lang_label.bind("<Leave>", on_leave_flag, add='+')
         
         # Add tooltip AFTER bindings
-        ToolTip(self._current_lang_label, t('tooltips.change_language'), preserve_bindings=True)
+        ToolTip(self._current_lang_label, t('tooltips.change_language'))
     
     def _create_version_button(self, parent_frame) -> None:
         """Create a clickable version button that opens the About dialog"""
