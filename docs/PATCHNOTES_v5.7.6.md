@@ -3,9 +3,9 @@
 
 ## New Features & Improvements
 
-- Double-clicking a report in the Reports tab now opens its details inside the app instead of a text file.
-- You can correct a report's ring, ship, duration, tons per mineral, prospector limpets and comment, and undo all corrections with Restore Original.
-- Report details now include the ring rating, session graphs and screenshots, replacing the separate HTML detailed report.
+- Reworked Reports tab: reports now open inside the app, with analysis, graphs and screenshots.
+- Reports can now be corrected and commented.
+- The separate HTML detailed report has been replaced.
 
 ## Bug Fixes
 
