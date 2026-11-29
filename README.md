@@ -687,6 +687,10 @@ A session's details open inside the app. Use **Previous** and **Next** to step t
 
 <img src="Screenshot/mining_report_Analysis.png" alt="Report analysis with ring rating, tons per asteroid and session comparison" width="900"><br>
 
+**Mineral Prices** – Estimate your credits per hour. **Update from Market** fetches the best sell price across the whole galaxy or near your system, or type your own price to use instead.
+
+<img src="Screenshot/mining_report_prices.png" alt="Mineral Prices window with market prices, update dates and your own price for each mineral" width="900"><br>
+
 **Graphs & Screenshots** – The graphs saved with the session, plus any screenshots you add.
 
 <img src="Screenshot/mining_report_graphs.png" alt="Report graphs page with yield timeline, mineral comparison and screenshots" width="900"><br>

@@ -1,5 +1,7 @@
 ﻿What's new in EliteMining v5.7.7
 
+Reports tab rework, part 2: this update continues the Reports tab rework from v5.7.6.
+
 New Features & Improvements
 - See how your mining sessions stack up with the new Rank column in Reports, ranked by T/hr, tons per asteroid, total tons, hit rate or estimated credits per hour.
 - Estimate your credits per hour with Mineral Prices in Reports, using market prices or your own.
