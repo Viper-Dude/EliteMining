@@ -450,7 +450,7 @@
     "pp_state_tooltip": "Filter by PowerPlay state. Exploited, Fortified, Stronghold and Unoccupied search up to 500 LY; Expansion and Contested only cover systems already seen.\nMerit mining: mine in your power's Fortified or Stronghold system, sell in the Unoccupied, Expansion or Contested target (within 20 / 30 LY). Don't store cargo on a Fleet Carrier, it loses its merit tags."
   },
   "sidebar": {
-    "ship_presets": "Ship Presets (VoiceAttack)",
+    "ship_presets": "Ship Presets",
     "preset_loaded": "Loaded",
     "preset_saved": "Saved",
     "preset_updated": "Updated",
@@ -458,7 +458,7 @@
     "preset_duplicated": "Duplicated",
     "preset_exported": "Exported",
     "preset_imported": "Imported",
-    "right_click_options": "Double-click to apply • Right-click for options",
+    "right_click_options": "Used with VoiceAttack • Double-click to apply • Right-click for options",
     "cargo_monitor": "Cargo Monitor",
     "cargo_status": "Status:",
     "limpet": "Limpet",
@@ -484,6 +484,9 @@
     "no_item_details": "No item details"
   },
   "status_bar": {
+    "route_short": "Route",
+    "carrier_jump": "| Carrier Jump:",
+    "carrier_cooldown": "| Carrier Cooldown:",
     "journal_scanning": "Scanning journals...",
     "journal_scanning_count": "Scanning {n} journals...",
     "journal_scanning_progress": "Scanning journals... {done}/{total}",
@@ -499,7 +502,7 @@
     "service_status": "Service status",
     "market_api": "Market API",
     "cmdr": "CMDR:",
-    "current_system": "| Current Syst:",
+    "current_system": "| System:",
     "visits": "| Visits:",
     "systems_in_route": "| Syst In Route:",
     "total_systems": "| Tot Syst:",
@@ -1243,6 +1246,8 @@
     "plot_route": "Plot route",
     "export_results_csv": "Export All Results to CSV...",
     "submenu_open_in": "Open in",
+    "submenu_market": "Market",
+    "submenu_more": "More",
     "best_minerals_to_mine": "Show Best Prices",
     "submenu_edit_ring_data": "Edit Ring Data",
     "save_n_entries": "Save {count} Entries to Database",

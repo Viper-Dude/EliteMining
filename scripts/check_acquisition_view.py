@@ -171,15 +171,6 @@ class StartTests(unittest.TestCase):
 
 
 class PowerAndMenuTests(unittest.TestCase):
-    def test_row_eligibility_from_powerplay_cell(self):
-        self.assertTrue(View._acq_row_eligible('Aisling Duval / Fortified (3d)'))
-        self.assertTrue(View._acq_row_eligible('Zemina Torval / Stronghold'))
-        self.assertTrue(View._acq_row_eligible('No data \u2197'))  # unknown: let the search decide
-        self.assertTrue(View._acq_row_eligible(''))
-        self.assertFalse(View._acq_row_eligible('Unoccupied (2d)'))
-        self.assertFalse(View._acq_row_eligible('Zemina Torval / Exploited'))
-        self.assertFalse(View._acq_row_eligible('Felicia Winters / Contested'))
-
     def test_worker_passes_controlling_power(self):
         v = make_view('Sol')
         v._acquisition_reference_materials = Mock(return_value=['Platinum'])
@@ -215,11 +206,12 @@ class PowerAndMenuTests(unittest.TestCase):
 
     def test_hotspot_menu_groups_view_items(self):
         src = (ROOT / 'app' / 'ring_finder.py').read_text(encoding='utf-8')
-        rank = src.index("add('rank_minerals', 'context_menu.best_minerals_to_mine'")
-        acq = src.index("add('acquisition', 'context_menu.find_acquisition_targets'")
+        rank = src.index("('rank_minerals', 'context_menu.best_minerals_to_mine'")
+        acq = src.index("('acquisition', 'context_menu.find_acquisition_targets'")
         self.assertLess(rank, acq)
         self.assertEqual(src[rank:acq].count('\n'), 1)  # the very next menu line
-        self.assertIn("self._ctx_idx['acquisition'], state=", src)
+        # Always clickable, like the Acquisition button; the search explains ineligible systems
+        self.assertNotIn("self._ctx_idx['acquisition'], state=", src)
 
 
 class ViewClickTests(unittest.TestCase):

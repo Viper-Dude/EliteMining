@@ -446,7 +446,7 @@
     "pp_state_tooltip": "Nach Powerplay-Zustand filtern. Ausgebeutet, Befestigt, Hochburg und Unbesetzt suchen bis zu 500 Ly; Expansion und Umkämpft nur in bereits gesehenen Systemen.\nVerdienst-Mining: Abbau im befestigten oder Hochburg-System deiner Macht, Verkauf im unbesetzten, Expansion- oder umkämpften Zielsystem (innerhalb von 20 / 30 Ly). Lagere Fracht nicht auf einem Träger, sie verliert ihre Verdienst-Markierung."
   },
   "sidebar": {
-    "ship_presets": "Schiff-Presets (VoiceAttack)",
+    "ship_presets": "Schiff-Presets",
     "preset_loaded": "Geladen",
     "preset_saved": "Gespeichert",
     "preset_updated": "Aktualisiert",
@@ -454,7 +454,7 @@
     "preset_duplicated": "Dupliziert",
     "preset_exported": "Exportiert",
     "preset_imported": "Importiert",
-    "right_click_options": "Doppelklick zum Anwenden • Rechtsklick für Optionen",
+    "right_click_options": "Für VoiceAttack • Doppelklick zum Anwenden • Rechtsklick für Optionen",
     "cargo_monitor": "Frachtüberwachung",
     "cargo_status": "Status:",
     "limpet": "Drohne",
@@ -480,6 +480,9 @@
     "no_item_details": "Keine Artikeldetails"
   },
   "status_bar": {
+    "route_short": "Route",
+    "carrier_jump": "| Carrier-Sprung:",
+    "carrier_cooldown": "| Carrier-Abklingzeit:",
     "journal_scanning": "Journale werden gescannt...",
     "journal_scanning_count": "{n} Journale werden gescannt...",
     "journal_scanning_progress": "Journale werden gescannt... {done}/{total}",
@@ -495,7 +498,7 @@
     "service_status": "Dienststatus",
     "market_api": "Markt-API",
     "cmdr": "CMDR:",
-    "current_system": "| Akt. Syst:",
+    "current_system": "| System:",
     "visits": "| Besuche:",
     "systems_in_route": "| Syst. in Route:",
     "total_systems": "| Ges. Syst:",
@@ -1248,6 +1251,8 @@
     "plot_route": "Route planen",
     "export_results_csv": "Alle Ergebnisse als CSV exportieren...",
     "submenu_open_in": "Öffnen in",
+    "submenu_market": "Markt",
+    "submenu_more": "Mehr",
     "best_minerals_to_mine": "Beste Preise anzeigen",
     "submenu_edit_ring_data": "Ringdaten bearbeiten",
     "save_n_entries": "{count} Einträge in Datenbank speichern",

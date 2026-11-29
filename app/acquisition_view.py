@@ -3,7 +3,6 @@
 Acquisition view of the Hotspots Finder: nearby Unoccupied systems buying the minerals
 mined at a Fortified/Stronghold system. Mixed into RingFinder (ring_finder.py).
 """
-import re
 import threading
 import tkinter as tk
 from tkinter import ttk
@@ -59,8 +58,6 @@ class AcquisitionMixin:
     # PowerPlay Acquisition-mining sell radius: mine in a Fortified (20 Ly) or
     # Stronghold (30 Ly) system, sell in a nearby Unoccupied system within that radius.
     ACQUISITION_RADIUS_BY_STATE = {'Fortified': 20.0, 'Stronghold': 30.0}
-    # PowerPlay states with no acquisition range
-    ACQ_OTHER_STATES = ('Unoccupied', 'Exploited', 'Expansion', 'Contested')
 
     ACQ_COLUMNS = ("System", "Station", "Type", "Pad", "Dist", "Power", "Mineral", "Demand", "Price", "Updated")
     ACQ_DEFAULT_WIDTHS = {"System": 200, "Station": 200, "Type": 120, "Pad": 50, "Dist": 80, "Power": 150,
@@ -243,13 +240,6 @@ class AcquisitionMixin:
         owner = self._acq.get('owner', '')
         my_power = load_player_power()
         return bool(owner) and owner != '~none~' and my_power in ELITE_POWERS[1:] and owner != my_power
-
-    @classmethod
-    def _acq_row_eligible(cls, pp_text: str) -> bool:
-        """False when a hotspot row's PowerPlay cell shows a state with no acquisition
-        range; unknown states stay allowed (the search looks them up)."""
-        words = re.findall(r'[A-Za-z]+', pp_text or '')
-        return not any(state in words for state in cls.ACQ_OTHER_STATES)
 
     def _acq_refresh_controls(self):
         acq = self._acq

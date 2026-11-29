@@ -39,17 +39,14 @@ def _route_total(stops, field, unit, spec=",.0f"):
     return f"{_format_amount(sum(values), spec)} {unit}"
 
 
-def _jump_status(data):
+def jump_state(data):
+    """("jump", seconds to departure), ("cooldown", seconds left) or None."""
     now = time()
-    departure = data.get("jump_departure_time")
-    departure_at = _carrier_timestamp(departure)
+    departure_at = _carrier_timestamp(data.get("jump_departure_time"))
     if departure_at is not None:
         arrival_at = departure_at + _ESTIMATED_TRANSIT_SECONDS
         if now < arrival_at:
-            return t("route.carrier_next_jump").format(
-                system=data.get("jump_destination") or t("route.carrier_unknown"),
-                countdown=_countdown(departure),
-            )
+            return "jump", max(0, ceil(departure_at - now))
     else:
         arrival_at = _carrier_timestamp(data.get("last_jump_arrival_time"))
         if arrival_at is None:
@@ -58,10 +55,22 @@ def _jump_status(data):
             arrival_at = _carrier_timestamp(last_jump.get("timestamp"))
 
     if arrival_at is not None and arrival_at <= now < arrival_at + _COOLDOWN_SECONDS:
-        remaining = ceil(arrival_at + _COOLDOWN_SECONDS - now)
-        minutes, seconds = divmod(remaining, 60)
-        return t("route.carrier_cooldown", m=minutes, s=seconds)
-    return ""
+        return "cooldown", ceil(arrival_at + _COOLDOWN_SECONDS - now)
+    return None
+
+
+def _jump_status(data):
+    state = jump_state(data)
+    if state is None:
+        return ""
+    phase, seconds = state
+    if phase == "jump":
+        return t("route.carrier_next_jump").format(
+            system=data.get("jump_destination") or t("route.carrier_unknown"),
+            countdown=_countdown(data.get("jump_departure_time")),
+        )
+    minutes, seconds = divmod(seconds, 60)
+    return t("route.carrier_cooldown", m=minutes, s=seconds)
 
 
 class FleetCarrierRouteTab(ttk.Frame, RouteTableMixin):

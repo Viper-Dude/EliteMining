@@ -1273,8 +1273,17 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         # Modern: labels regular weight, only the values bold
         _info_lbl_font = self._scaled_font(9) if _info_theme in ("modern", "modern_slate", "modern_orange") else self._scaled_font(9, "bold")
 
+        _modern_bar = _info_theme in ("modern", "modern_slate", "modern_orange")
+        _info_fg = self.theme_colors["fg_muted"] if _modern_bar else "white"
+        if _modern_bar:
+            # The unstyled root window is light and would frame the bar in white
+            self.configure(bg=self.theme_colors["bg"])
+            actions.grid_configure(padx=0, pady=0)
+            actions.configure(padding=(10, self._scaled_px(7), 10, 6))
+            tk.Frame(self, height=1, bg=self.theme_colors["border"]).grid(row=1, column=0, columnspan=2, sticky="new")
+
         info_frame = tk.Frame(actions, bg=_info_bg)
-        info_frame.grid(row=0, column=0, sticky="w")
+        info_frame.grid(row=0, column=0, sticky="w", padx=(self._scaled_px(8) if _modern_bar else 0, 0))
 
         # EliteMining logo (resized to fit status bar)
         try:
@@ -1296,15 +1305,15 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
 
         # Labels for mixed colors (white labels, yellow values)
         self.cmdr_label_prefix = tk.Label(
-            info_frame, text=f"{APP_VERSION} | {t('status_bar.cmdr')}",
-            fg="white", bg=_info_bg, font=_info_lbl_font,
+            info_frame, text=self._footer_text('status_bar.cmdr'),
+            fg=_info_fg, bg=_info_bg, font=_info_lbl_font,
         )
         self.cmdr_label_value = tk.Label(info_frame, text="", fg=_info_val, bg=_info_bg, font=self._scaled_font(9, "bold"))
-        self.system_label_prefix = tk.Label(info_frame, text="", fg="white", bg=_info_bg, font=_info_lbl_font)
+        self.system_label_prefix = tk.Label(info_frame, text="", fg=_info_fg, bg=_info_bg, font=_info_lbl_font)
         self.system_label_value = tk.Label(info_frame, text="", fg=_info_val, bg=_info_bg, font=self._scaled_font(9, "bold"))
-        self.visits_label_prefix = tk.Label(info_frame, text="", fg="white", bg=_info_bg, font=_info_lbl_font)
+        self.visits_label_prefix = tk.Label(info_frame, text="", fg=_info_fg, bg=_info_bg, font=_info_lbl_font)
         self.visits_label_value = tk.Label(info_frame, text="", fg=_info_val, bg=_info_bg, font=self._scaled_font(9, "bold"), cursor="hand2")
-        self.route_label_prefix = tk.Label(info_frame, text="", fg="white", bg=_info_bg, font=_info_lbl_font)
+        self.route_label_prefix = tk.Label(info_frame, text="", fg=_info_fg, bg=_info_bg, font=_info_lbl_font)
         self.route_label_value = tk.Label(info_frame, text="", fg=_info_val, bg=_info_bg, font=self._scaled_font(9, "bold"))
         # Make visits clickable to edit
         self.visits_label_value.bind("<Button-1>", lambda e: self._show_edit_visits_dialog_for_current_system())
@@ -1322,6 +1331,25 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         self.visits_label_value.grid(row=0, column=6, sticky="w")
         self.route_label_prefix.grid(row=0, column=7, sticky="e")
         self.route_label_value.grid(row=0, column=8, sticky="w")
+
+        def _open_fleet_carrier_tab():
+            if self._main_tabs.get('fleet_carrier') is not None:
+                self.notebook.select(self._main_tabs['fleet_carrier'])
+
+        _gap = (self._scaled_px(8), 0)
+        if _modern_bar:
+            for label in (self.system_label_prefix, self.visits_label_prefix, self.route_label_prefix):
+                label.grid_configure(padx=_gap)
+            self.route_label_prefix.grid_remove()
+            self.route_label_value.grid_remove()
+
+        _badge_bg = modern_color("#4A3520") if _modern_bar else _info_bg
+        from ui.carrier_timer import CarrierTimer
+        self._carrier_timer = CarrierTimer(
+            info_frame, 9, dict(fg=self.theme_colors["fg"] if _modern_bar else "white", bg=_badge_bg, font=_info_lbl_font),
+            dict(fg=_info_val, bg=_badge_bg, font=self._scaled_font(9, "bold")),
+            _open_fleet_carrier_tab, label_text=self._footer_text,
+            padx=_gap if _modern_bar else 0, inner_padx=self._scaled_px(6) if _modern_bar else 0)
         _ind_frame = tk.Frame(actions, bg=_info_bg)
         _ind_frame.grid(row=0, column=1, sticky="e", padx=(0, 12))
         self._footer_service_statuses = dict.fromkeys(('eddn', 'spansh', 'market'), 'checking')
@@ -4604,7 +4632,12 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
             _tbtn_bg, _tbtn_fg = "#252525", "#999999"  # Darker bg, muted gray text
             _tbtn_active_bg, _tbtn_active_fg = "#353535", "#cccccc"
 
-        self.theme_toggle_btn = tk.Button(
+        # Modern themes swap tk.Button for a boxed RoundedButton; these two stay native so they can be flat
+        _bar_button = tk.Button
+        if self.current_theme in ("modern", "modern_slate", "modern_orange"):
+            from ui.modern_widgets import _OrigTkButton as _bar_button
+
+        self.theme_toggle_btn = _bar_button(
             theme_btn_frame,
             text=self._theme_btn_config["text"],
             command=lambda: self._show_theme_menu(self.theme_toggle_btn),
@@ -4621,7 +4654,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         )
         self.theme_toggle_btn.pack(side="left")
 
-        self.sidebar_toggle_btn = tk.Button(
+        self.sidebar_toggle_btn = _bar_button(
             theme_btn_frame,
             text=t('sidebar.sidebar_btn'),
             command=self._show_sidebar_menu,
@@ -4643,6 +4676,13 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
 
         # Version button (opens About dialog)
         self._create_version_button(theme_btn_frame)
+
+        if self.current_theme in ("modern", "modern_slate", "modern_orange"):
+            for button in (self.sidebar_toggle_btn, self.theme_toggle_btn):
+                button.configure(relief="flat", bd=0, highlightthickness=0, bg=self.theme_colors["bg"], fg=self.theme_colors["fg_muted"],
+                                 activebackground=self.theme_colors["btn_bg"], activeforeground=self.theme_colors["fg"])
+                button.bind("<Enter>", lambda e: e.widget.configure(bg=self.theme_colors["btn_bg"]), add="+")
+                button.bind("<Leave>", lambda e: e.widget.configure(bg=self.theme_colors["bg"]), add="+")
 
         # Refresh the preset list
         self._refresh_preset_list()
@@ -5514,17 +5554,24 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
             self.cmdr_label_value.config(text=cmdr_name)
             
             if current_system:
-                self.system_label_prefix.config(text=t('status_bar.current_system') + " ")
+                self.system_label_prefix.config(text=self._footer_text('status_bar.current_system').rstrip() + " ")
                 self.system_label_value.config(text=current_system)
             else:
                 self.system_label_prefix.config(text="")
                 self.system_label_value.config(text="")
             
-            self.visits_label_prefix.config(text=t('status_bar.visits') + " ")
+            self.visits_label_prefix.config(text=self._footer_text('status_bar.visits').rstrip() + " ")
             self.visits_label_value.config(text=str(visits_count))
             
-            self.route_label_prefix.config(text=t('status_bar.systems_in_route') + " ")
+            modern = self.current_theme in ("modern", "modern_slate", "modern_orange")
+            route_key = 'status_bar.route_short' if modern else 'status_bar.systems_in_route'
+            self.route_label_prefix.config(text=self._footer_text(route_key).rstrip() + " ")
             self.route_label_value.config(text=str(jumps_remaining))
+            for label in (self.route_label_prefix, self.route_label_value):
+                if modern and not jumps_remaining:
+                    label.grid_remove()
+                else:
+                    label.grid()
             
         except Exception as e:
             log.error(f"Error updating CMDR/system display: {e}")
@@ -8727,6 +8774,11 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         except Exception:
             log.exception("Modern recolor failed")
 
+    def _footer_text(self, key: str) -> str:
+        """Bottom bar label; Modern themes drop the separators and colons."""
+        text = t(key)
+        return text.strip(" |:") + " " if self.current_theme in ("modern", "modern_slate", "modern_orange") else text
+
     def _update_footer_indicator(self, kind: str, status: str) -> None:
         if not hasattr(self, '_footer_services_label'):
             return
@@ -8740,8 +8792,10 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
             overall, color = 'offline', '#C06060'
         else:
             overall, color = 'partial', '#D9A441'
-        self._footer_services_label.config(
-            text=t('status_bar.services_' + overall), fg=color)
+        text = t('status_bar.services_' + overall)
+        if self.current_theme in ("modern", "modern_slate", "modern_orange"):
+            text = "\u25cf " + text
+        self._footer_services_label.config(text=text, fg=color)
         self._footer_services_tip.text = '\n'.join(
             t('system_finder.service_' + value).format(service=service)
             for key, service in (('eddn', 'EDDN'), ('spansh', 'Spansh'),
@@ -9012,10 +9066,15 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
             _vbtn_bg = "#1e1e1e"
             _vbtn_fg = "#777777"
             _vbtn_hover_fg = "#ffffff"
+        _vbtn_hover_bg = _vbtn_bg
+        if self.current_theme in ("modern", "modern_slate", "modern_orange"):
+            # Same look and hover as the Sidebar and Theme buttons next to it
+            _vbtn_bg, _vbtn_fg = self.theme_colors["bg"], self.theme_colors["fg_muted"]
+            _vbtn_hover_bg, _vbtn_hover_fg = self.theme_colors["btn_bg"], self.theme_colors["fg"]
         
         self._version_label = tk.Label(
             parent_frame,
-            text="About",
+            text=f"v{version}",
             font=self._scaled_font(8),
             bg=_vbtn_bg,
             fg=_vbtn_fg,
@@ -9029,14 +9088,14 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         
         # Hover effect
         def on_enter_version(e):
-            self._version_label.config(fg=_vbtn_hover_fg)
+            self._version_label.config(fg=_vbtn_hover_fg, bg=_vbtn_hover_bg)
         def on_leave_version(e):
-            self._version_label.config(fg=_vbtn_fg)
+            self._version_label.config(fg=_vbtn_fg, bg=_vbtn_bg)
         self._version_label.bind("<Enter>", on_enter_version, add='+')
         self._version_label.bind("<Leave>", on_leave_version, add='+')
         
         # Add tooltip
-        ToolTip(self._version_label, t('tooltips.about'))
+        ToolTip(self._version_label, t('tooltips.about'), preserve_bindings=True)
     
     def _show_about_dialog(self) -> None:
         """Show the About dialog as a popup window"""

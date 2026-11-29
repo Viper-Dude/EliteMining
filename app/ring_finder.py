@@ -3421,47 +3421,51 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         self.context_menu = _styled_menu(self.parent)
         self._ctx_idx = {}
 
-        def add(key, label_key, command):
-            self.context_menu.add_command(label=t(label_key), command=command)
-            self._ctx_idx[key] = self.context_menu.index('end')
+        def add(key, label_key, command, menu=None):
+            menu = menu or self.context_menu
+            menu.add_command(label=t(label_key), command=command)
+            self._ctx_idx[key] = (menu, menu.index('end'))
 
         def add_submenu(label_key, items):
             sub = _styled_menu(self.context_menu)
-            for label_key_i, command in items:
-                sub.add_command(label=t(label_key_i), command=command)
-            self.context_menu.add_cascade(label=t(label_key) + "  ▸", menu=sub)
+            for key, label_key_i, command in items:
+                add(key, label_key_i, command, sub)
+            self.context_menu.add_cascade(label=t(label_key), menu=sub)
 
-        # Navigate / Lookup
         add('plot_route', 'context_menu.plot_route', None)
         add('copy_system', 'context_menu.copy_system', self._copy_system_name)
-        add('find_in_star_systems', 'context_menu.find_in_star_systems', self._find_in_star_systems)
-        add_submenu('context_menu.submenu_open_in', [
-            ('context_menu.open_inara', self._open_inara),
-            ('context_menu.open_edsm', self._open_edsm),
-            ('context_menu.open_spansh', self._open_spansh),
-        ])
-        # Market
-        add('find_sell_station', 'context_menu.find_sell_station', self._find_sell_station)
-        add('rank_minerals', 'context_menu.best_minerals_to_mine', self._rank_minerals_for_system)
-        add('acquisition', 'context_menu.find_acquisition_targets', self._find_acquisition_targets_for_system)
+        add('set_reference', 'context_menu.set_as_reference', self._set_as_reference_system)
         self.context_menu.add_separator()
-        # Database
+        add_submenu('context_menu.submenu_market', [
+            ('find_sell_station', 'context_menu.find_sell_station', self._find_sell_station),
+            ('rank_minerals', 'context_menu.best_minerals_to_mine', self._rank_minerals_for_system),
+            ('acquisition', 'context_menu.find_acquisition_targets', self._find_acquisition_targets_for_system),
+        ])
+        add_submenu('context_menu.submenu_open_in', [
+            ('find_in_star_systems', 'tabs.system_finder', self._find_in_star_systems),
+            ('open_inara', 'context_menu.open_inara', self._open_inara),
+            ('open_edsm', 'context_menu.open_edsm', self._open_edsm),
+            ('open_spansh', 'context_menu.open_spansh', self._open_spansh),
+        ])
+        self.context_menu.add_separator()
+        # Kept on the first level for quick use right after selecting rows
         add('save', 'context_menu.save_to_local_database', self._save_to_database)
         add('save_all_new', 'context_menu.save_all_new_to_database', self._save_all_new_to_database)
-        self.context_menu.add_separator()
-        # Ring Data
         add('update_reserve', 'context_menu.update_reserve', self._update_reserve_from_spansh)
-        add('edit_ring_data', 'context_menu.submenu_edit_ring_data', self._show_edit_ring_data_dialog)
         self.context_menu.add_separator()
-        # User
         add('favourite', 'context_menu.mark_favourite', self._toggle_favourite_selected)
-        add('set_reference', 'context_menu.set_as_reference', self._set_as_reference_system)
         add('bookmark', 'context_menu.bookmark_location', self._bookmark_selected)
         add('comment', 'context_menu.edit_comment', self._show_comment_dialog)
         self.context_menu.add_separator()
-        # Reports / Export
         add('mining_report', 'context_menu.open_mining_report', self._open_mining_report_selected)
-        add('export', 'context_menu.export_results_csv', self._export_results_to_csv)
+        add_submenu('context_menu.submenu_more', [
+            ('edit_ring_data', 'context_menu.submenu_edit_ring_data', self._show_edit_ring_data_dialog),
+            ('export', 'context_menu.export_results_csv', self._export_results_to_csv),
+        ])
+
+    def _ctx_config(self, ref, **options):
+        menu, index = ref
+        menu.entryconfig(index, **options)
 
     DENSITY_KEYS = ('low', 'medium', 'high', 'very_dense')
 
@@ -3622,12 +3626,9 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                     has_row_minerals = len(sel_vals) > 8 and bool(self._parse_materials_from_hotspots(sel_vals[8]))
                     
                     if is_specific_mineral or has_row_minerals:
-                        self.context_menu.entryconfig(self._ctx_idx['find_sell_station'], state="normal")
+                        self._ctx_config(self._ctx_idx['find_sell_station'], state="normal")
                     else:
-                        self.context_menu.entryconfig(self._ctx_idx['find_sell_station'], state="disabled")
-
-                    acq_ok = bool(sel) and self._acq_row_eligible(self.results_tree.set(sel[0], 'PowerPlay'))
-                    self.context_menu.entryconfig(self._ctx_idx['acquisition'], state="normal" if acq_ok else "disabled")
+                        self._ctx_config(self._ctx_idx['find_sell_station'], state="disabled")
 
                     # Show/hide "Save to Database" option (index 9, after separator) based on Source column.
                     # Both save options are disabled outright in Ring Search mode - that mode is for
@@ -3635,20 +3636,20 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                     is_ring_search_mode = self.ring_type_only_var.get()
 
                     if has_spansh_rows and not is_ring_search_mode:
-                        self.context_menu.entryconfig(self._ctx_idx['save'], state="normal")
+                        self._ctx_config(self._ctx_idx['save'], state="normal")
                     else:
-                        self.context_menu.entryconfig(self._ctx_idx['save'], state="disabled")
+                        self._ctx_config(self._ctx_idx['save'], state="disabled")
 
                     # Show/hide "Save All New to Database" option (index 10) - enabled whenever any
                     # row in the full result set is Spansh-only or Both (not just the selection)
                     has_any_new_spansh_rows = not is_ring_search_mode and self._has_unsaved_spansh_rows()
-                    self.context_menu.entryconfig(self._ctx_idx['save_all_new'], state="normal" if has_any_new_spansh_rows else "disabled")
+                    self._ctx_config(self._ctx_idx['save_all_new'], state="normal" if has_any_new_spansh_rows else "disabled")
 
                     # Show/hide "Update Reserve Level" option (index 12) based on Local source + missing reserve
                     if enable_update_reserve:
-                        self.context_menu.entryconfig(self._ctx_idx['update_reserve'], state="normal")
+                        self._ctx_config(self._ctx_idx['update_reserve'], state="normal")
                     else:
-                        self.context_menu.entryconfig(self._ctx_idx['update_reserve'], state="disabled")
+                        self._ctx_config(self._ctx_idx['update_reserve'], state="disabled")
 
                     # Enable "Open Mining Report" only when a report exists for this row (Last Mined column)
                     has_mining_report = False
@@ -3656,7 +3657,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                         values = self.results_tree.item(selected_items[0], 'values')
                         if values and len(values) > 14:
                             has_mining_report = bool(values[14])
-                    self.context_menu.entryconfig(self._ctx_idx['mining_report'], state="normal" if has_mining_report else "disabled")
+                    self._ctx_config(self._ctx_idx['mining_report'], state="normal" if has_mining_report else "disabled")
 
                     # Favourite toggle only applies to rows saved in the local database
                     has_local_row = False
@@ -3669,13 +3670,13 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                                 has_local_row = True
                                 is_favourite_row = len(values) > 13 and values[13] == "⭐"
 
-                    self.context_menu.entryconfig(self._ctx_idx['edit_ring_data'], state="normal" if has_local_row else "disabled")
+                    self._ctx_config(self._ctx_idx['edit_ring_data'], state="normal" if has_local_row else "disabled")
 
                     if has_local_row:
-                        self.context_menu.entryconfig(self._ctx_idx['favourite'], state="normal",
+                        self._ctx_config(self._ctx_idx['favourite'], state="normal",
                                                        label=t('context_menu.remove_favourite') if is_favourite_row else t('context_menu.mark_favourite'))
                     else:
-                        self.context_menu.entryconfig(self._ctx_idx['favourite'], state="disabled", label=t('context_menu.mark_favourite'))
+                        self._ctx_config(self._ctx_idx['favourite'], state="disabled", label=t('context_menu.mark_favourite'))
 
                     # Edit/Add Comment label depends on whether the row already has a comment
                     has_comment = False
@@ -3683,9 +3684,9 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                         values = self.results_tree.item(selected_items[0], 'values')
                         if values and len(values) > 15:
                             has_comment = bool(values[15])
-                    self.context_menu.entryconfig(self._ctx_idx['comment'], label=t('context_menu.edit_comment') if has_comment else t('context_menu.add_comment'))
+                    self._ctx_config(self._ctx_idx['comment'], label=t('context_menu.edit_comment') if has_comment else t('context_menu.add_comment'))
 
-                    self.context_menu.entryconfig(self._ctx_idx['plot_route'], command=plot_route,
+                    self._ctx_config(self._ctx_idx['plot_route'], command=plot_route,
                                                   state="normal" if route_system else "disabled")
                     self.context_menu.tk_popup(event.x_root, event.y_root)
         finally:
