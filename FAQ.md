@@ -56,9 +56,9 @@ Open the app → Hotspot Finder tab. Filter by minerals or ring type. Results sh
 </details>
 
 <details>
-<summary><b>How do I create HTML reports?</b></summary>
+<summary><b>How do I see a report's details?</b></summary>
 
-Right-click any mining session in the Reports tab. Select Generate Detailed Report. Add screenshots if needed.
+Double-click a mining session in the Reports tab. The Analysis page shows the ring rating, and Graphs & Screenshots shows the saved graphs and lets you add screenshots. Use Edit Report to correct a report, and Restore Original to undo your corrections.
 </details>
 
 <details>

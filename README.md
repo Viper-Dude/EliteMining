@@ -669,33 +669,40 @@ Open **Mining → Analytics** to compare yields over time and the materials coll
 
 #### Reports
 
-Open **Mining → Reports** to review saved sessions. Right-click a session to generate a detailed report, attach screenshots, or create a mining card.
+Open **Mining → Reports** to review saved sessions. Double-click a session to open its details, or right-click it for more options.
 
 <img src="Screenshot/mining_reports.png" width="900"><br>
-*Detailed mining statistics and summaries.*  
+*Saved sessions with filters and search.*  
 - **Ring Type** column next to Planet/Ring (blank if the ring isn't in your saved ring data)
 
-#### Detailed HTML Reports  
-*HTML reports with charts and statistics.*  
+#### Report Details
 
-> Report layouts and calculations may change as the detailed report system develops.
+A session's details open inside the app. Use **Previous** and **Next** to step through your reports, and **Close** to return to the list. From here you can also create a mining card, share to Discord, bookmark the location or open the report file.
 
-Detailed reports include:
-- **Dark/Light Theme Toggle** - Switch between themes with one click  
-- **Session Comments** - Add notes and observations to your reports  
-- **Visual Charts** - Minerals breakdowns and performance graphs  
-- **Screenshot Integration** - Attach screenshots to document your sessions  
-- **Analytics Tooltips** - Hover explanations for all efficiency metrics
-- **Clickable Images** - Charts and screenshots expand to full size
-- **Data Preservation** - Reports protected during software updates
-- **Export Options** - CSV, HTML, and PDF formats available
+**Overview** – Tons, mining rate, yields and hits for each mineral, engineering materials and your comment.
+
+<img src="Screenshot/mining_report_overview.png" alt="Report details overview with session totals and minerals table" width="900"><br>
+
+**Analysis** – A ring rating from Excellent to Poor, tons per asteroid for each mineral and a comparison with your other sessions.
+
+<img src="Screenshot/mining_report_Analysis.png" alt="Report analysis with ring rating, tons per asteroid and session comparison" width="900"><br>
+
+**Graphs & Screenshots** – The graphs saved with the session, plus any screenshots you add.
+
+<img src="Screenshot/mining_report_graphs.png" alt="Report graphs page with yield timeline, mineral comparison and screenshots" width="900"><br>
+
+**Correcting a report** – Choose **Edit Report** to fix the ring, ship, duration or prospector limpets. Double-click a tons value to change it, or use **Add Mineral** and **Remove Mineral**. Totals and mining rate update from your changes. Choose **Save** to keep them or **Cancel** to discard them.
+
+<img src="Screenshot/mining_report_edit.png" alt="Editing a report with fields for ring, ship, duration and prospector limpets, and the minerals table" width="900"><br>
+
+**Restore Original** undoes your corrections. **Add Comment** or **Edit Comment** changes just your note, which Restore Original keeps.
+
+If you created an HTML detailed report in an earlier version, **Old Detailed Report** opens it.
 
 **File Locations:**
 - Reports saved to: `Reports/Mining Session/`
 - Screenshots: `Reports/Mining Session/Detailed Reports/Screenshots/`
-- Performance graphs: `Reports/Mining Session/Graphs/`  
-
-Open saved reports from the Reports tab.
+- Performance graphs: `Reports/Mining Session/Graphs/`
 
 #### Discord Integration
 *Manually share mining session reports to Discord channels.*  
@@ -713,15 +720,6 @@ Generate shareable PNG cards from your mining sessions.
 - Right-click any session in Reports → "Mining Card"
 
 Cards saved to: `app/Reports/Mining Session/Cards/`
-
-<details>
-<summary>📸 View HTML Report Screenshots</summary>
-
-<img src="Screenshot/mining_report_details_1.png" width="250"> <img src="Screenshot/mining_report_details_2.png" width="250"> <img src="Screenshot/mining_report_details_3.png" width="250">
-
-*Click images to view full size*
-
-</details>
 
 #### Bookmarks  
 <img src="https://github.com/Viper-Dude/EliteMining/blob/main/Screenshot/mining_bookmarks.png" width="900"><br>

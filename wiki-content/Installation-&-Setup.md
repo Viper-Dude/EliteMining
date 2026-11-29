@@ -153,9 +153,9 @@ Import existing mining data:
 
 **Report Generation:**
 - Complete short mining session
-- Generate HTML report
-- Verify charts and statistics display
-- Check screenshot integration
+- Double-click the session in the Reports tab
+- Verify the ring rating and graphs display
+- Check that you can add screenshots
 
 ### VoiceAttack Validation
 - Launch Elite Dangerous with VoiceAttack active

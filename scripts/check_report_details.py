@@ -187,6 +187,10 @@ class FileChecks(unittest.TestCase):
         self.assertEqual(rebuilt['prospectors_used'], '9')
         self.assertIn('Platinum: 115.0t', rebuilt['materials_breakdown'])
         self.assertEqual(rebuilt['material_tph_breakdown'], 'Platinum: 230.0')
+        write_csv(self.dir, [dict(rebuilt, total_average_yield='12.5')])
+        with contextlib.redirect_stdout(io.StringIO()):
+            panel._rebuild_csv_from_files_tab(str(self.dir / 'sessions_index.csv'), silent=True)
+        self.assertEqual(read_csv(self.dir)[0]['total_average_yield'], '12.5')
 
     def test_backup_once_and_restore(self):
         write_csv(self.dir, [csv_row()])
@@ -198,8 +202,9 @@ class FileChecks(unittest.TestCase):
         self.assertEqual(read_csv(self.dir)[0]['comment'], 'Second')
         _read_session_report.cache_clear()
         rd.restore_report_original(str(self.dir), str(self.dir / 'sessions_index.csv'), str(self.txt), STAMP)
-        self.assertEqual(self.txt.read_text(encoding='utf-8'), REPORT)
-        self.assertEqual(read_csv(self.dir)[0], csv_row())
+        # the comment is the player's note, so it survives the restore
+        self.assertEqual(self.txt.read_text(encoding='utf-8'), REPORT.replace('Old comment', 'Second'))
+        self.assertEqual(read_csv(self.dir)[0], dict(csv_row(), comment='Second'))
         self.assertFalse(rd.has_backup(str(self.dir), str(self.txt)))
 
     def test_csv_failure_leaves_report_unchanged(self):

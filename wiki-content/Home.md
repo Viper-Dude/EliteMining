@@ -22,7 +22,7 @@ Perfect for users who want mining analytics and hotspot finding without voice co
 - Mining announcements and notifications
 - Session tracking and history  
 - Hotspot database with 32,000+ locations
-- Detailed HTML reports
+- Detailed session reports with graphs and screenshots
 - Ship configuration management
 
 ### VoiceAttack Integration  

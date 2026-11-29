@@ -729,8 +729,6 @@
     "remove_mineral": "Remove Mineral",
     "select_mineral": "Select a mineral first",
     "engineering": "Engineering Materials",
-    "grade": "Grade {grade}",
-    "grade_unknown": "Other",
     "comment": "Comment",
     "create_card": "Create Card",
     "open_card": "Mining Card",
@@ -749,7 +747,7 @@
     "discard_title": "Discard Changes",
     "discard_message": "You have unsaved changes to this report. Discard them?",
     "restore_title": "Restore Original Report",
-    "restore_message": "Undo all your corrections and put this report back the way it was first saved?",
+    "restore_message": "Undo all your corrections and put this report back the way it was first saved? Your comment is kept.",
     "open_details": "Report Details",
     "open_old_detailed": "Old Detailed Report",
     "page_overview": "Overview",
@@ -773,7 +771,6 @@
     "total_average_yield": "Total Average Yield",
     "tpa_by_mineral": "Tons per Asteroid by Mineral",
     "col_tpa": "Tons/Asteroid",
-    "estimated_hint": "~ = estimated from the session totals",
     "comparison": "Compared with Your Other Sessions",
     "vs_average_tons": "Tons vs your average ({avg} t)",
     "of_best_tph": "T/hr vs your best ({best})",
@@ -789,7 +786,11 @@
     "no_screenshots": "No screenshots added yet.",
     "remove": "Remove",
     "remove_screenshot_title": "Remove Screenshot",
-    "remove_screenshot_message": "Remove {name} from this report?"
+    "remove_screenshot_message": "Remove {name} from this report?",
+    "add_comment": "Add Comment",
+    "edit_comment": "Edit Comment",
+    "materials_notes": "Materials and Notes",
+    "no_comment": "No comment."
   },
   "marketplace": {
     "price_cr": "Price (CR)",

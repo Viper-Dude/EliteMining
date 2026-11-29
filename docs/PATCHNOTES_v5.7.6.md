@@ -9,6 +9,7 @@
 
 ## Bug Fixes
 
+- Rebuild CSV no longer erases a report's total average yield.
 - Icy ring ratings for Bromellite and Tritium are no longer held to metallic ring targets.
 
 

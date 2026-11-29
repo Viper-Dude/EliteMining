@@ -367,13 +367,20 @@ def save_report_corrections(reports_dir, csv_path, txt_path, timestamp, changes,
 
 
 def restore_report_original(reports_dir, csv_path, txt_path, timestamp):
-    """Put the original report and CSV row back; returns the original row."""
+    """Put the original report and CSV row back, keeping the player's comment; returns the restored row."""
     txt_backup, row_backup = backup_paths(reports_dir, txt_path)
     with open(txt_backup, 'r', encoding='utf-8') as f:
         original = f.read()
     with open(row_backup, 'r', encoding='utf-8') as f:
         row = json.load(f)
     current = read_session_report(txt_path)
+    rows = read_csv_rows(csv_path)[1]
+    now = next((r for r in rows if r.get('timestamp_utc') == timestamp), None)
+    comment = (now or row).get('comment', '')
+    if comment != row.get('comment', ''):
+        row['comment'] = comment
+        original = (_replace_section(original, 'SESSION COMMENT', comment.strip().split(chr(10))) if comment.strip()
+                    else _remove_section(original, 'SESSION COMMENT'))
     _atomic_write_text(txt_path, original, allow_fallback=False)
     try:
         replace_csv_row(csv_path, timestamp, row=row)
@@ -836,26 +843,35 @@ class ReportDetailsMixin:
         self._rd_label(body, t('report_details.minerals'), 10, 'fg', bold=True).pack(anchor="w", pady=(0, scaled_px(2)))
         self._rd_build_minerals(body, editing)
 
+        self._rd_label(body, t('report_details.materials_notes'), 10, 'fg', bold=True).pack(
+            anchor="w", pady=(scaled_px(18), scaled_px(4)))
         bottom = tk.Frame(body, bg=c['bg'])
-        bottom.pack(fill="both", expand=True, pady=(scaled_px(8), 0))
-        bottom.rowconfigure(1, weight=1)
+        bottom.pack(fill="x", padx=(0, self._rd_table_vsb.winfo_reqwidth()))
+        bottom.columnconfigure(1, weight=1)
+
+        def panel(column, title, padx=0):
+            box = tk.Frame(bottom, bg=c['panel'], highlightthickness=1, highlightbackground=c['border'])
+            box.grid(row=0, column=column, sticky="nsew", padx=padx)
+            self._rd_label(box, title, 10, 'fg', bold=True, bg=c['panel']).pack(
+                anchor="w", padx=scaled_px(10), pady=(scaled_px(6), scaled_px(2)))
+            return box
+
         if d['eng']:
-            eng_box = tk.Frame(bottom, bg=c['bg'])
-            eng_box.grid(row=0, column=0, rowspan=2, sticky="nw", padx=(0, scaled_px(16)))
-            self._rd_label(eng_box, t('report_details.engineering'), 10, 'fg', bold=True).pack(anchor="w")
-            grades = getattr(getattr(self.main_app, 'cargo_monitor', None), 'MATERIAL_GRADES', {}) if self.main_app else {}
-            by_grade = {}
-            for name, qty in sorted(d['eng'].items()):
-                by_grade.setdefault(grades.get(name, 0), []).append(f"{name} {qty}")
-            for grade in sorted(by_grade):
-                caption = t('report_details.grade', grade=grade) if grade else t('report_details.grade_unknown')
-                self._rd_label(eng_box, f"{caption}:  " + ", ".join(by_grade[grade]), 9,
-                               wraplength=scaled_px(380), justify="left").pack(anchor="w")
-        self._rd_label(bottom, t('report_details.comment'), 10, 'fg', bold=True).grid(row=0, column=1, sticky="w")
-        text = tk.Text(bottom, width=60, height=4, wrap="word", bg=c['panel'], fg=c['fg'], insertbackground=c['fg'],
-                       relief="flat", highlightthickness=1, highlightbackground=c['border'],
-                       highlightcolor=c['changed'], font=scaled_font(9))
-        text.grid(row=1, column=1, sticky="nw")
+            self._rd_build_engineering(panel(0, t('report_details.engineering'), (0, scaled_px(6))))
+        box = panel(1 if d['eng'] else 0, t('report_details.comment'))
+        if not d['eng']:
+            box.grid_configure(columnspan=2)
+        if not editing:
+            button = self._rd_button(
+                box, t('report_details.edit_comment') if d['comment'].strip() else t('report_details.add_comment'),
+                self._rd_edit_comment)
+            button.place(relx=1.0, x=-scaled_px(8), y=scaled_px(6), anchor="ne")
+            if not d['file_path']:
+                button.configure(state="disabled")
+        text = tk.Text(box, width=20, height=4, wrap="word", bg=c['panel'], fg=c['fg'], insertbackground=c['fg'],
+                       relief="flat", bd=0, highlightthickness=1 if editing else 0,
+                       highlightbackground=c['border'], highlightcolor=c['changed'], font=scaled_font(9))
+        text.pack(fill="both", expand=True, padx=scaled_px(10), pady=(0, scaled_px(8)))
         text.insert("1.0", draft['comment'] if editing else d['comment'])
         if editing:
             def on_comment(_e=None):
@@ -867,7 +883,32 @@ class ReportDetailsMixin:
             text.bind('<Escape>', lambda e: (self._rd_escape(), 'break')[1])
             self._rd_mark(text, 'comment', draft['comment'])
         else:
+            if not d['comment'].strip():
+                text.configure(fg=c['muted'])
+                text.insert("1.0", t('report_details.no_comment'))
             text.configure(state="disabled")
+
+    def _rd_edit_comment(self):
+        item = self._rd_item
+        self._rd_run_action(lambda: self._edit_comment(self.reports_tree_tab, item))
+
+    def _rd_build_engineering(self, box):
+        """One material per row (name, grade, count); a long list wraps into up to three columns."""
+        c = self._rd_colors()
+        grades = getattr(getattr(self.main_app, 'cargo_monitor', None), 'MATERIAL_GRADES', {}) if self.main_app else {}
+        items = sorted(self._rd_data['eng'].items(), key=lambda kv: (grades.get(kv[0], 0), kv[0]))
+        columns = min(3, -(-len(items) // 6))
+        rows = -(-len(items) // columns)
+        grid = tk.Frame(box, bg=c['panel'])
+        grid.pack(anchor="nw", padx=scaled_px(10), pady=(0, scaled_px(8)))
+        for i, (name, qty) in enumerate(items):
+            col, row = (i // rows) * 3, i % rows
+            grade = f"G{grades[name]}" if grades.get(name) else ''
+            self._rd_label(grid, name, 9, bg=c['panel']).grid(
+                row=row, column=col, sticky="w", padx=(scaled_px(24) if col else 0, scaled_px(12)))
+            self._rd_label(grid, grade, 9, 'muted', bg=c['panel']).grid(
+                row=row, column=col + 1, sticky="w", padx=(0, scaled_px(12)))
+            self._rd_label(grid, str(qty), 9, bg=c['panel']).grid(row=row, column=col + 2, sticky="e")
 
     # ---- analysis page
 
@@ -931,8 +972,9 @@ class ReportDetailsMixin:
         cards.pack(fill="x", pady=(0, scaled_px(4)))
         values = [(t('report_details.tons_per_asteroid'), f"{a['tpa']:.1f}" if a['tpa'] else "—"),
                   (t('report_details.total_hits'), str(a['hits']) if a['hits'] else "—"),
-                  (t('report_details.prospector_efficiency'), f"{a['efficiency']:.0f}%" if a['efficiency'] else "—"),
-                  (t('report_details.total_average_yield'), f"{a['average_yield']:.1f}%" if a['average_yield'] else "—")]
+                  (t('report_details.prospector_efficiency'), f"{a['efficiency']:.0f}%" if a['efficiency'] else "—")]
+        if a['average_yield']:
+            values.append((t('report_details.total_average_yield'), f"{a['average_yield']:.1f}%"))
         for col, (caption, value) in enumerate(values):
             self._rd_tile(cards, col, caption, value)
 
@@ -952,13 +994,13 @@ class ReportDetailsMixin:
             tree.heading("_spacer", text="")
             tree.column("_spacer", width=scaled_px(20), minwidth=scaled_px(20), stretch=True)
             for i, e in enumerate(a['entries']):
-                hits = f"~{e['hits']}" if e['hits_estimated'] else str(e['hits'])
+                # No recorded hits for this mineral, so there is no per-asteroid figure either
+                known = not e['hits_estimated']
                 tree.insert("", "end", values=(self._rd_display_name(e['display_name']), f"{e['tons']:.1f}",
-                                               hits, f"{e['tpa']:.2f}" if e['tpa'] else "—"),
+                                               str(e['hits']) if known else "—",
+                                               f"{e['tpa']:.2f}" if known and e['tpa'] else "—"),
                             tags=('evenrow' if i % 2 == 0 else 'oddrow',))
             tree.pack(fill="x")
-            if any(e['hits_estimated'] for e in a['entries']):
-                self._rd_label(body, t('report_details.estimated_hint'), 8, 'muted').pack(anchor="w", pady=(scaled_px(2), 0))
 
         cmp_ = a['comparison']
         if cmp_:
@@ -1067,7 +1109,7 @@ class ReportDetailsMixin:
             self.reports_tree_tab.selection_set(item)
         command()
         frame = getattr(self, '_rd_frame', None)
-        if frame is not None and frame.winfo_exists() and frame.winfo_ismapped() and not self._rd_editing:
+        if frame is not None and frame.winfo_exists() and frame.winfo_manager() and not self._rd_editing:
             if item in self.reports_tab_session_lookup:
                 self._rd_item = item
                 self._rd_data = self._rd_load(self.reports_tab_session_lookup[item])
@@ -1106,6 +1148,7 @@ class ReportDetailsMixin:
         tree.grid(row=0, column=0, sticky="ew")
         vsb = ttk.Scrollbar(box, orient="vertical", command=tree.yview)
         vsb.grid(row=0, column=1, sticky="ns")
+        self._rd_table_vsb = vsb
         hsb = ttk.Scrollbar(box, orient="horizontal", command=tree.xview)
         hsb.grid(row=1, column=0, sticky="ew")
         tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
@@ -1142,7 +1185,7 @@ class ReportDetailsMixin:
             tree.bind("<Double-1>", self._rd_edit_tons)
             tree.bind("<Return>", self._rd_edit_tons)
             tools = tk.Frame(frame, bg=c['bg'])
-            tools.pack(fill="x", pady=(scaled_px(4), 0))
+            tools.pack(fill="x", pady=(scaled_px(12), scaled_px(10)))
             present = {_key(n) for n, q in minerals.items() if q > 0}
             choices = [n for n in self._mining_commodities_english if _key(n) not in present]
             self._rd_add_names = {self._rd_display_name(n): n for n in choices}

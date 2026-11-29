@@ -725,8 +725,6 @@
     "remove_mineral": "Mineral entfernen",
     "select_mineral": "Wähle zuerst ein Mineral aus",
     "engineering": "Ingenieursmaterialien",
-    "grade": "Grad {grade}",
-    "grade_unknown": "Sonstige",
     "comment": "Kommentar",
     "create_card": "Karte erstellen",
     "open_card": "Bergbaukarte",
@@ -745,7 +743,7 @@
     "discard_title": "Änderungen verwerfen",
     "discard_message": "Dieser Bericht hat ungespeicherte Änderungen. Verwerfen?",
     "restore_title": "Originalbericht wiederherstellen",
-    "restore_message": "Alle Korrekturen rückgängig machen und den Bericht wieder so herstellen, wie er zuerst gespeichert wurde?",
+    "restore_message": "Alle Korrekturen rückgängig machen und den Bericht wieder so herstellen, wie er zuerst gespeichert wurde? Dein Kommentar bleibt erhalten.",
     "open_details": "Berichtsdetails",
     "open_old_detailed": "Alter Detailbericht",
     "page_overview": "Übersicht",
@@ -769,7 +767,6 @@
     "total_average_yield": "Gesamter Durchschnittsertrag",
     "tpa_by_mineral": "Tonnen pro Asteroid nach Mineral",
     "col_tpa": "Tonnen/Asteroid",
-    "estimated_hint": "~ = aus den Sitzungssummen geschätzt",
     "comparison": "Vergleich mit deinen anderen Sitzungen",
     "vs_average_tons": "Tonnen gegenüber deinem Schnitt ({avg} t)",
     "of_best_tph": "T/Std gegenüber deinem Bestwert ({best})",
@@ -785,7 +782,11 @@
     "no_screenshots": "Noch keine Screenshots hinzugefügt.",
     "remove": "Entfernen",
     "remove_screenshot_title": "Screenshot entfernen",
-    "remove_screenshot_message": "{name} aus diesem Bericht entfernen?"
+    "remove_screenshot_message": "{name} aus diesem Bericht entfernen?",
+    "add_comment": "Kommentar hinzufügen",
+    "edit_comment": "Kommentar bearbeiten",
+    "materials_notes": "Materialien und Notizen",
+    "no_comment": "Kein Kommentar."
   },
   "marketplace": {
     "price_cr": "Preis (CR)",

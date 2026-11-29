@@ -2509,6 +2509,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                                     'materials_tracked': row.get('materials_tracked', ''),
                                     'hit_rate_percent': row.get('hit_rate_percent', ''),
                                     'avg_quality_percent': row.get('avg_quality_percent', ''),
+                                    'total_average_yield': row.get('total_average_yield', ''),
                                     'best_material': row.get('best_material', ''),
                                     'materials_breakdown': row.get('materials_breakdown', ''),  # Preserve tonnage
                                     'material_tph_breakdown': row.get('material_tph_breakdown', ''),  # Preserve TPH
@@ -2732,6 +2733,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                         'materials_tracked': existing_data.get('materials_tracked', '') or materials_tracked,
                         'hit_rate_percent': existing_data.get('hit_rate_percent', '') or hit_rate_percent,
                         'avg_quality_percent': existing_data.get('avg_quality_percent', '') or avg_quality_percent,
+                        'total_average_yield': existing_data.get('total_average_yield', ''),
                         'best_material': existing_data.get('best_material', '') or best_material,
                         'total_finds': existing_data.get('total_finds', '') or total_finds_val,
                         'materials_breakdown': existing_data.get('materials_breakdown', '') or materials_breakdown,
