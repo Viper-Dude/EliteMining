@@ -407,6 +407,10 @@ class AnalysisChecks(unittest.TestCase):
         prices = ra.effective_prices({'Platinum': {'market': 200000, 'user': 250000}, 'Osmium': {'market': 50000},
                                       'Painite': {'market': 0}})
         self.assertEqual(prices, {'Platinum': 250000, 'Osmium': 50000})
+        both = {'Platinum': {'galaxy': 300000, 'near': 60000}, 'Osmium': {'galaxy': 270000}}
+        self.assertEqual(ra.effective_prices(both, 'near'), {'Platinum': 60000})
+        self.assertEqual(ra.effective_prices(both, 'galaxy'), {'Platinum': 300000, 'Osmium': 270000})
+        self.assertEqual(ra.effective_prices({'Osmium': {'market': 50000}}, 'near'), {'Osmium': 50000})
         self.assertEqual(ra.value_per_hour({'Platinum': 100, 'Osmium': 100}, 3600, prices), 30000000)
         self.assertEqual(ra.value_per_hour({'Platinum': 95, 'Painite': 5}, 3600, prices), 23750000)
         self.assertIsNone(ra.value_per_hour({'Platinum': 50, 'Painite': 50}, 3600, prices))
@@ -422,7 +426,14 @@ class AnalysisChecks(unittest.TestCase):
         from mineral_prices_dialog import MIN_DEMAND, best_price
         self.assertEqual(best_price([{'sellPrice': 400000, 'demand': MIN_DEMAND - 1},
                                      {'sellPrice': 280000, 'demand': MIN_DEMAND},
-                                     {'sell_price': 250000}]), 280000)
+                                     {'sell_price': 250000}]), 265000)
+
+    def test_best_price_is_median_of_top_buyers(self):
+        from mineral_prices_dialog import best_price
+        rows = [{'sellPrice': p, 'demand': 5000} for p in (1000000, 600000, 550000, 500000, 100000, 90000)]
+        self.assertEqual(best_price(rows, 5), 550000)
+        self.assertEqual(best_price(rows[:1], 5), 1000000)
+        self.assertEqual(best_price([], 5), 0)
 
     def test_graph_lookup_mapped_and_unmapped(self):
         with tempfile.TemporaryDirectory() as folder:

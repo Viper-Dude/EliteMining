@@ -946,8 +946,8 @@ class ReportDetailsMixin:
             average_yield = float(row.get('total_average_yield') or 0)
         except ValueError:
             average_yield = 0.0
-        from config import load_mineral_prices
-        prices = ra.effective_prices(load_mineral_prices())
+        from config import load_mineral_prices, load_mineral_prices_scope
+        prices = ra.effective_prices(load_mineral_prices(), load_mineral_prices_scope())
         ships = getattr(self, '_reports_ship_by_ts', {}) or {}
         ship = ships.get(d['timestamp_raw']) or re.sub(r'\s*\([A-Z0-9-]+\)\s*', ' ', d['ship'] or '').strip()
         metrics = [ra.row_metrics(r, prices, ship if r.get('timestamp_utc') == d['timestamp_raw']

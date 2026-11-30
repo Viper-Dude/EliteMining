@@ -355,12 +355,19 @@ def minerals_from_breakdown(text):
     return minerals
 
 
-def effective_prices(stored):
-    """{mineral: price per ton}: your own price when set, otherwise the market price."""
+def market_price(entry, scope):
+    """Market price for 'galaxy' or 'near'; saves from before both were kept only have 'market'."""
+    if 'galaxy' in entry or 'near' in entry:
+        return entry.get(scope)
+    return entry.get('market')
+
+
+def effective_prices(stored, scope='galaxy'):
+    """{mineral: price per ton}: your own price when set, otherwise the market price for scope."""
     prices = {}
     for name, entry in (stored or {}).items():
         if isinstance(entry, dict):
-            price = entry.get('user') or entry.get('market')
+            price = entry.get('user') or market_price(entry, scope)
             if price and price > 0:
                 prices[expand_material_name(name)] = price
     return prices

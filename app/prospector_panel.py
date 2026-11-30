@@ -4579,9 +4579,9 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
 
     def _mineral_price_lookup(self):
         """{full mineral name: price per ton} from the prices set in Mineral Prices"""
-        from config import load_mineral_prices
+        from config import load_mineral_prices, load_mineral_prices_scope
         from report_analysis import effective_prices
-        return effective_prices(load_mineral_prices())
+        return effective_prices(load_mineral_prices(), load_mineral_prices_scope())
 
     def _est_value(self, tons_by_mineral, prices=None):
         """Estimated credits for {mineral: tons}; minerals without a price (and limpets) count as 0"""

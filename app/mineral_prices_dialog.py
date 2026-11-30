@@ -1,7 +1,8 @@
 """Mineral prices used to estimate credits per hour in Reports.
 
-Each mineral has a market price (best sell price from the market search, galaxy wide or near the
-current system) and an optional price the player types in, which wins until it is cleared.
+Each mineral has two market prices (median of the best buyers galaxy wide and near the current system,
+fetched together; the chosen scope is used) and an optional price the player types in, which wins until
+it is cleared.
 """
 
 import datetime as dt
@@ -9,8 +10,8 @@ import logging
 import threading
 import tkinter as tk
 
-from config import (_load_cfg, load_mineral_prices, load_theme, save_mineral_prices, scaled_font, scaled_px,
-                    update_config_value)
+from config import (load_mineral_prices, load_mineral_prices_scope, load_theme, save_mineral_prices, scaled_font,
+                    scaled_px, update_config_value)
 from ui.theme import get_theme_colors
 
 try:
@@ -26,9 +27,13 @@ except Exception:
 log = logging.getLogger("EliteMining")
 
 MARKET_DAYS = 7
-# Stations wanting fewer tons than this are left out, so one tiny high-priced order can't set the price
-MIN_DEMAND = 100
+# Stations that can't take most of a hold are left out: selling past demand drops the price
+MIN_DEMAND = 300
+# Median of the best few buyers, so one station in a short-lived boom can't set the price.
+# Nearby lists are short and the good buyers are close, so fewer count there.
+TOP_BUYERS = {'galaxy': 10, 'near': 5}
 SCOPES = ('galaxy', 'near')
+MARKET_KEYS = ('galaxy', 'galaxy_updated', 'near', 'near_updated', 'near_system')
 
 
 def parse_price(text):
@@ -39,20 +44,24 @@ def parse_price(text):
     return int(cleaned) if cleaned.isdigit() and int(cleaned) > 0 else -1
 
 
-def best_price(rows):
-    """Highest sell price, ignoring stations with a known demand below MIN_DEMAND."""
+def best_price(rows, top_n=TOP_BUYERS['galaxy']):
+    """Median of the top_n highest sell prices, ignoring stations with a known demand below MIN_DEMAND."""
+    import statistics
     prices = []
     for row in rows:
         demand = row.get('demand')
         if isinstance(demand, (int, float)) and demand < MIN_DEMAND:
             continue
-        prices.append(row.get('sellPrice') or row.get('sell_price') or 0)
-    return max(prices, default=0)
+        price = row.get('sellPrice') or row.get('sell_price') or 0
+        if price > 0:
+            prices.append(price)
+    top = sorted(prices, reverse=True)[:top_n]
+    return int(statistics.median(top)) if top else 0
 
 
 def fetch_market_prices(minerals, system, scope='galaxy', is_cancelled=None):
-    """{mineral: best sell price} galaxy wide, or within 500 ly of system for 'near', leaving out fleet
-    carriers. Blocking: call from a worker thread."""
+    """{mineral: typical top sell price} galaxy wide, or within 500 ly of system for 'near', leaving out
+    fleet carriers. Blocking: call from a worker thread."""
     from concurrent.futures import ThreadPoolExecutor
     from marketplace_api import MarketplaceAPI
 
@@ -65,7 +74,7 @@ def fetch_market_prices(minerals, system, scope='galaxy', is_cancelled=None):
         except Exception:
             log.exception("Mineral price lookup failed for %s", mineral)
             return 0
-        return best_price(rows)
+        return best_price(rows, TOP_BUYERS.get(scope, TOP_BUYERS['galaxy']))
 
     # A galaxy-wide lookup already runs several requests at once, so fewer minerals go in parallel
     with ThreadPoolExecutor(max_workers=max(1, min(len(minerals), 3 if scope == 'galaxy' else 8))) as pool:
@@ -89,11 +98,17 @@ def open_mineral_prices_dialog(parent, minerals, system, on_saved=None):
     entry_bg = theme.get('bg_accent', '#2d2d2d')
     error_fg, success_fg = theme.get('error', '#D06A6A'), theme.get('success', '#4FB87A')
 
-    from report_analysis import expand_material_name
+    from report_analysis import expand_material_name, market_price
+    saved_scope = load_mineral_prices_scope()
     # Older saves may hold another spelling of a mineral (e.g. "Void Opal"); keep one row per mineral
     stored = {}
     for name, entry in load_mineral_prices().items():
         stored[expand_material_name(name)] = {**stored.get(expand_material_name(name), {}), **(entry or {})}
+    for entry in stored.values():
+        # Saves from before both scopes were kept hold one price, looked up for the scope chosen then
+        legacy = entry.pop('market', None), entry.pop('market_updated', None)
+        if legacy[0] and 'galaxy' not in entry and 'near' not in entry:
+            entry[saved_scope], entry[f'{saved_scope}_updated'] = legacy
     names = sorted(set(minerals) | set(stored), key=lambda n: _display_name(n).lower())
     state = {'closed': False, 'busy': False, 'market': {n: dict(stored.get(n) or {}) for n in names}}
 
@@ -128,15 +143,16 @@ def open_mineral_prices_dialog(parent, minerals, system, on_saved=None):
     label(body, t('mineral_prices.hint'), muted, wraplength=scaled_px(460), justify="left").pack(anchor="w", pady=(0, scaled_px(10)))
 
     from ui.segmented_selector import SegmentedSelector, view_switch_style
-    saved_scope = _load_cfg().get('mineral_prices_scope', 'galaxy')
-    scope_var = tk.StringVar(value=saved_scope if saved_scope in SCOPES else 'galaxy')
+    scope_var = tk.StringVar(value=saved_scope)
     scope_row = tk.Frame(body, bg=bg)
     scope_row.pack(anchor="w", pady=(0, scaled_px(10)))
-    label(scope_row, t('mineral_prices.scope_label')).pack(side="left", padx=(0, scaled_px(8)))
+    label(scope_row, t('mineral_prices.scope_label')).grid(row=0, column=0, sticky="w", padx=(0, scaled_px(8)))
     SegmentedSelector(scope_row, [('galaxy', t('mineral_prices.scope_galaxy')), ('near', t('mineral_prices.scope_near'))],
                       scope_var, bg=bg, **view_switch_style(load_theme(), scaled_font, scaled_px),
-                      scale=scaled_px(100) / 100, gap=scaled_px(4)).pack(side="left")
-    scope_var.trace_add('write', lambda *_a: update_config_value('mineral_prices_scope', scope_var.get()))
+                      scale=scaled_px(100) / 100, gap=scaled_px(4)).grid(row=0, column=1, sticky="w")
+    # Always takes its line, so switching scope doesn't make the dialog jump
+    near_label = label(scope_row, '', muted)
+    near_label.grid(row=1, column=1, sticky="w", pady=(scaled_px(2), 0))
 
     grid = tk.Frame(body, bg=bg)
     grid.pack(anchor="w", fill="x")
@@ -146,11 +162,22 @@ def open_mineral_prices_dialog(parent, minerals, system, on_saved=None):
     market_labels, updated_labels, entries = {}, {}, {}
 
     def market_text(name):
-        price = state['market'][name].get('market')
+        price = market_price(state['market'][name], scope_var.get())
         return f"{int(price):,} cr" if price else "—"
 
     def updated_text(name):
-        return state['market'][name].get('market_updated') or "—"
+        return state['market'][name].get(f'{scope_var.get()}_updated') or "—"
+
+    def near_text():
+        near_system = next((e.get('near_system') for e in state['market'].values() if e.get('near_system')), '')
+        return t('mineral_prices.near_from', system=near_system) if scope_var.get() == 'near' and near_system else ''
+
+    def refresh():
+        for name in names:
+            market_labels[name].config(text=market_text(name))
+            updated_labels[name].config(text=updated_text(name))
+        near_label.config(text=near_text())
+        fit()
 
     for row, name in enumerate(names, start=1):
         label(grid, _display_name(name)).grid(row=row, column=0, sticky="w", padx=(0, scaled_px(16)), pady=scaled_px(2))
@@ -169,6 +196,8 @@ def open_mineral_prices_dialog(parent, minerals, system, on_saved=None):
         entries[name] = entry
     if not names:
         label(grid, t('mineral_prices.no_minerals'), muted).grid(row=1, column=0, columnspan=4, sticky="w")
+    near_label.config(text=near_text())
+    scope_var.trace_add('write', lambda *_a: refresh())
 
     notice = label(body, '', muted, wraplength=scaled_px(460), justify="left")
     notice.pack(anchor="w", pady=(scaled_px(8), 0))
@@ -176,22 +205,39 @@ def open_mineral_prices_dialog(parent, minerals, system, on_saved=None):
     buttons = tk.Frame(body, bg=bg)
     buttons.pack(fill="x", pady=(scaled_px(10), 0))
 
+    def fit():
+        # center_window fixes the size, so grow it when a message or the system name needs more room
+        dialog.update_idletasks()
+        dialog.geometry(f"{dialog.winfo_reqwidth()}x{dialog.winfo_reqheight()}")
+
     def show(msg, color=muted):
         if not state['closed']:
             notice.config(text=msg, fg=color)
+            fit()
 
-    def apply_market(prices):
+    def apply_market(results):
         state['busy'] = False
         if state['closed']:
             return
         update_btn.config(state="normal")
         today = dt.date.today().isoformat()
-        for name, price in prices.items():
-            state['market'][name].update(market=int(price), market_updated=today)
-            market_labels[name].config(text=market_text(name))
-            updated_labels[name].config(text=updated_text(name))
+        for scope, prices in results.items():
+            for name, entry in state['market'].items():
+                if name in prices:
+                    entry.update({scope: int(prices[name]), f'{scope}_updated': today})
+                    if scope == 'near':
+                        entry['near_system'] = system
+                elif scope == 'near' and prices:
+                    # Keep every nearby price from the same system
+                    for key in ('near', 'near_updated', 'near_system'):
+                        entry.pop(key, None)
+        refresh()
+        shown = scope_var.get()
+        prices = results.get(shown, {})
         missing = [_display_name(n) for n in names if n not in prices]
-        if not prices:
+        if shown == 'near' and not system:
+            show(t('mineral_prices.no_system'), error_fg)
+        elif not prices:
             show(t('mineral_prices.market_none'), error_fg)
         elif missing:
             show(t('mineral_prices.market_partial', minerals=", ".join(missing)), muted)
@@ -201,23 +247,29 @@ def open_mineral_prices_dialog(parent, minerals, system, on_saved=None):
     def update_from_market():
         if state['busy'] or not names:
             return
-        scope = scope_var.get()
-        if scope == 'near' and not system:
-            show(t('mineral_prices.no_system'), error_fg)
-            return
+        scopes = SCOPES if system else ('galaxy',)
         state['busy'] = True
         update_btn.config(state="disabled")
-        show(t('mineral_prices.market_loading', system=system) if scope == 'near'
+        show(t('mineral_prices.market_loading_both', system=system) if system
              else t('mineral_prices.market_loading_galaxy'))
 
         def worker():
+            results = {}
+
+            def fetch(scope):
+                try:
+                    results[scope] = fetch_market_prices(names, system, scope, is_cancelled=lambda: state['closed'])
+                except Exception:
+                    log.exception("Mineral price update failed (%s)", scope)
+                    results[scope] = {}
+
+            threads = [threading.Thread(target=fetch, args=(scope,), daemon=True) for scope in scopes]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
             try:
-                prices = fetch_market_prices(names, system, scope, is_cancelled=lambda: state['closed'])
-            except Exception:
-                log.exception("Mineral price update failed")
-                prices = {}
-            try:
-                dialog.after(0, lambda: apply_market(prices))
+                dialog.after(0, lambda: apply_market(results))
             except (tk.TclError, RuntimeError):
                 pass
         threading.Thread(target=worker, daemon=True).start()
@@ -238,11 +290,12 @@ def open_mineral_prices_dialog(parent, minerals, system, on_saved=None):
                 entries[name].focus_set()
                 show(t('mineral_prices.invalid', mineral=_display_name(name)), error_fg)
                 return
-            entry = {k: v for k, v in state['market'][name].items() if k in ('market', 'market_updated')}
+            entry = {k: v for k, v in state['market'][name].items() if k in MARKET_KEYS}
             if price:
                 entry['user'] = price
             if entry:
                 result[name] = entry
+        update_config_value('mineral_prices_scope', scope_var.get())
         save_mineral_prices(result)
         close()
         if on_saved:

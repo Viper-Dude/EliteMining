@@ -1841,8 +1841,8 @@ class ReportsTabMixin:
             rank_key = self._rank_by_key()
             prices = None
             if rank_key == 'value':
-                from config import load_mineral_prices
-                prices = ra.effective_prices(load_mineral_prices())
+                from config import load_mineral_prices, load_mineral_prices_scope
+                prices = ra.effective_prices(load_mineral_prices(), load_mineral_prices_scope())
             metrics = [ra.row_metrics(row, prices) for row in csv_rows]
             # The table ranks all sessions together (the hover adds the place among the same main mineral),
             # or only that mineral's sessions while By Commodity is picked

@@ -270,10 +270,16 @@ def save_also_check_minerals(materials: List[str]) -> None:
     _save_cfg(cfg)
 
 def load_mineral_prices() -> Dict[str, Dict[str, Any]]:
-    """Prices for estimated credits per hour in Reports:
-    {mineral: {'market': price, 'market_updated': ISO date, 'user': price or None}}."""
+    """Prices for estimated cargo value and credits per hour:
+    {mineral: {'galaxy': price, 'galaxy_updated': ISO date, 'near': price, 'near_updated': ISO date,
+    'near_system': name, 'user': price or None}}. Older saves hold one 'market' price instead."""
     prices = _load_cfg().get("mineral_prices", {})
     return copy.deepcopy(prices) if isinstance(prices, dict) else {}
+
+def load_mineral_prices_scope() -> str:
+    """'galaxy' or 'near': which market prices the estimates use."""
+    scope = _load_cfg().get("mineral_prices_scope", "galaxy")
+    return scope if scope in ("galaxy", "near") else "galaxy"
 
 def save_mineral_prices(prices: Dict[str, Dict[str, Any]]) -> None:
     update_config_value("mineral_prices", prices)
