@@ -744,7 +744,7 @@ class CargoTextOverlay:
             self._outline_items = []
 
     # -- cargo data update --------------------------------------------------
-    def update_cargo(self, cargo_monitor, tph=None):
+    def update_cargo(self, cargo_monitor, tph=None, eta=None):
         """Build text from cargo_monitor data and redraw."""
         if not self.overlay_enabled:
             return
@@ -761,9 +761,18 @@ class CargoTextOverlay:
         header_len = len(header)
         lines.append(header)
 
+        def row(label, value, unit=""):
+            # Every number ends in the same column, with its unit after it
+            label = label if len(label) < 15 else label + " "
+            return (f"{label:<15}{value:>5}" + (f" {unit}" if unit else "")).ljust(header_len)
+
         if tph and tph > 0:
             tph_prefix, tph_suffix = t('settings.overlay_tph_line').split('{tph}')
-            lines.append(f"{tph_prefix:<17}{tph:>4.0f}{tph_suffix}".ljust(header_len))
+            lines.append(row(tph_prefix.strip(), f"{tph:.0f}", tph_suffix.strip()))
+        if eta:
+            eta_label = t('settings.overlay_eta_line').split('{eta}')[0].strip()
+            eta_value, _, eta_unit = eta.partition(' ')
+            lines.append(row(eta_label, eta_value, eta_unit))
 
         if cargo.cargo_items:
             sorted_items = sorted(cargo.cargo_items.items(),
@@ -775,8 +784,7 @@ class CargoTextOverlay:
                     display = "Limpet"
                 if display in ('Low Temp. Diamonds', 'Low Temperature Diamonds'):
                     display = 'LTD'
-                cargo_line = f"{display:<14}   {qty:>4}t"
-                lines.append(cargo_line.ljust(header_len))
+                lines.append(row(display, str(qty), "t"))
         else:
             if cargo.current_cargo > 0:
                 lines.append(f"{cargo.current_cargo}t total")
@@ -790,8 +798,7 @@ class CargoTextOverlay:
             for mat_name, qty in sorted_mats:
                 grade = cargo.MATERIAL_GRADES.get(mat_name, 0)
                 display = cargo.materials_localized_names.get(mat_name, mat_name)
-                mat_line = f"{display:<14} G{grade}  {qty:>3}"
-                lines.append(mat_line.ljust(header_len))
+                lines.append(row(f"{display} (G{grade})" if grade else display, str(qty)))
 
         message = "\n".join(lines)
         self._draw_text(message)

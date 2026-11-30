@@ -172,7 +172,7 @@ from overlays import (
 
 
 APP_TITLE = "EliteMining"
-APP_VERSION = "v5.7.7"
+APP_VERSION = "v5.7.8"
 PRESET_INDENT = "   "  # spaces used to indent preset names
 
 LOG_FILE = os.path.join(os.path.expanduser("~"), "EliteMining.log")
@@ -1827,7 +1827,8 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
                 tph = None
                 if self.prospector_panel and self.prospector_panel.session_active:
                     tph = getattr(self.prospector_panel, 'live_tph', 0.0)
-                self.cargo_text_overlay.update_cargo(self.cargo_monitor, tph)
+                eta = getattr(self.prospector_panel, 'cargo_full_eta_text', None)
+                self.cargo_text_overlay.update_cargo(self.cargo_monitor, tph, eta)
         except Exception:
             self._log_overlay_error_once("cargo overlay update")
 

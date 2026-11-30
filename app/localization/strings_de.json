@@ -547,6 +547,8 @@
     "pause_session": "Sitzung pausieren",
     "resume_session": "Sitzung fortsetzen",
     "elapsed": "Vergangen",
+    "cargo_full_in": "Frachtraum voll in",
+    "eta_minutes": "~{minutes} Min.",
     "elapsed_time": "Vergangene Zeit:",
     "cargo_status": "Frachtstatus",
     "limpets": "Drohnen",
@@ -587,6 +589,9 @@
     "hits": "Treffer",
     "all_hits": "Gefunden",
     "quality_rate": "Treffer %",
+    "est_value": "Gesch. Wert",
+    "cargo_value": "Frachtwert",
+    "tooltip_mineral_prices": "Preise für den geschätzten Wert deiner Mineralien festlegen",
     "double_click_hint": "💡 Doppelklick auf Treffer um versehentliche Doppel-Prospektionen zu korrigieren"
   },
   "graphs": {
@@ -839,7 +844,7 @@
   },
   "mineral_prices": {
     "title": "Mineralpreise",
-    "hint": "Mit diesen Preisen werden deine Credits pro Stunde unter Berichte geschätzt. Vom Markt holen sucht den besten Verkaufspreis in der ganzen Galaxie oder im Umkreis von 500 Lj um dein aktuelles System, ohne Flottenträger und Stationen, die nur wenige Tonnen wollen. Gib einen eigenen Preis ein, um ihn stattdessen zu verwenden, oder leere das Feld für den Marktpreis.",
+    "hint": "Mit diesen Preisen werden der Wert deiner Mineralien unter Sitzung und deine Credits pro Stunde unter Berichte geschätzt. Vom Markt holen sucht den besten Verkaufspreis in der ganzen Galaxie oder im Umkreis von 500 Lj um dein aktuelles System, ohne Flottenträger und Stationen, die nur wenige Tonnen wollen. Gib einen eigenen Preis ein, um ihn stattdessen zu verwenden, oder leere das Feld für den Marktpreis.",
     "col_mineral": "Mineral",
     "col_market": "Marktpreis",
     "col_updated": "Aktualisiert",
@@ -1533,6 +1538,7 @@
     "overlay_appearance_desc": "Helligkeit, Farbe und Größe gelten für alle Text-Overlays (Ansagen, Frachtstatus und Auto-Preise).",
     "auto_prices_duration_preview": "Dauer Auto-Preise: {seconds} Sekunden - Diese Nachricht bleibt {seconds} Sekunden lang sichtbar!",
     "overlay_tph_line": "Gesamt {tph} t/Std",
+    "overlay_eta_line": "Fracht voll in {eta}",
     "text_brightness": "Texthelligkeit:",
     "text_brightness_desc": "Texthelligkeit/Transparenz anpassen",
     "text_color": "Textfarbe:",
@@ -1929,6 +1935,8 @@
     "mineral_hits": "Anzahl der Treffer, die Ihren Schwellenwert erreicht haben\n(Qualitätsfunde, die Ankündigungen ausgelöst haben)",
     "mineral_all_hits": "Asteroiden mit diesem Mineral / gescannte Asteroiden (Fundrate). Beispiel: 4/11 (36%). Höher ist besser.",
     "mineral_quality_rate": "Treffer über Schwellenwert / Alle Asteroiden mit diesem Mineral\nBeispiel: 2/4 (50%) = 2 von 4 Asteroiden erreichten den Schwellenwert",
+    "mineral_est_value": "Geschätzter Wert der abgebauten Tonnen, mit den Preisen aus Mineralpreise",
+    "cargo_value": "Geschätzter Wert deiner gesamten Fracht, mit den Preisen aus Mineralpreise",
     
     "chart_refresh": "Diagramme manuell mit neuesten Bergbaudaten aktualisieren",
     "chart_auto_refresh": "Diagramme automatisch aktualisieren wenn neue Daten eintreffen",

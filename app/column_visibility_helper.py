@@ -113,21 +113,23 @@ class ColumnVisibilityMixin:
             tree.bind("<ButtonRelease-1>", save_widths, add="+")
     
     def _cv_add_columns_button(self, parent, config_key, **grid_options):
+        return self._cv_header_button(parent, t('ring_finder.columns_button'),
+                                      lambda: self._cv_show_order_dialog(config_key), **grid_options)
+
+    def _cv_header_button(self, parent, text, command, **grid_options):
+        """Small themed button for a table header row, styled like the Columns button"""
         from config import load_theme, scaled_font, scaled_px
         from ui.modern_widgets import RoundedButton
 
-        def show_columns():
-            self._cv_show_order_dialog(config_key)
-
         if load_theme() in ("modern", "modern_slate", "modern_orange"):
-            button = RoundedButton(parent, text=t('ring_finder.columns_button'),
-                                   command=show_columns, font=scaled_font(9),
+            button = RoundedButton(parent, text=text,
+                                   command=command, font=scaled_font(9),
                                    padx=scaled_px(10), pady=scaled_px(4))
         else:
             from ui.theme import get_theme_colors
             colors = get_theme_colors(load_theme())
-            button = tk.Button(parent, text=t('ring_finder.columns_button'),
-                               command=show_columns, font=scaled_font(8), cursor="hand2",
+            button = tk.Button(parent, text=text,
+                               command=command, font=scaled_font(8), cursor="hand2",
                                bg=colors['btn_bg'], fg=colors['btn_fg'],
                                activebackground=colors['btn_bg_hover'], activeforeground=colors['btn_fg'],
                                padx=scaled_px(6), pady=scaled_px(2), relief="ridge", bd=1)

@@ -1333,7 +1333,7 @@ class ReportsTabMixin:
         update_config_value('reports_rank_by', self._rank_by_key())
         self._refresh_reports_tab()
 
-    def _open_mineral_prices(self, on_saved=None) -> None:
+    def _open_mineral_prices(self, on_saved=None, extra_minerals=()) -> None:
         from mineral_prices_dialog import open_mineral_prices_dialog
         csv_rows = []
         try:
@@ -1342,13 +1342,19 @@ class ReportsTabMixin:
             pass
         from report_analysis import minerals_from_breakdown, expand_material_name
         mined = sorted({expand_material_name(name) for row in csv_rows
-                        for name in minerals_from_breakdown(row.get('materials_breakdown'))})
+                        for name in minerals_from_breakdown(row.get('materials_breakdown'))}
+                       | {expand_material_name(name) for name in extra_minerals})
         system = ''
         try:
             system = self.main_app.get_current_system() or ''
         except Exception:
             pass
-        open_mineral_prices_dialog(self.winfo_toplevel(), mined, system, on_saved=on_saved or self._refresh_reports_tab)
+
+        def saved():
+            (on_saved or self._refresh_reports_tab)()
+            self._refresh_statistics_display()  # Mining Session values use the same prices
+
+        open_mineral_prices_dialog(self.winfo_toplevel(), mined, system, on_saved=saved)
 
     def _on_filter_changed(self, event=None) -> None:
         """Handle any of the 3 filter dropdowns changing"""

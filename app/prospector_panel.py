@@ -815,6 +815,9 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         self.session_mining_body = ""  # Preserved mining location (won't be overwritten by docking events)
         self.session_elapsed = tk.StringVar(value="00:00:00")
         self.live_tph_var = tk.StringVar(value="")
+        self.cargo_full_eta = tk.StringVar(value="—")
+        self.cargo_full_eta_text = None  # None while there is no estimate to show
+        self.cargo_value_var = tk.StringVar(value="—")
         self.session_totals: Dict[str, float] = {}
         
         # Auto-start session on first prospector
@@ -1923,8 +1926,12 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         material_info.grid(row=0, column=1, sticky="w", padx=(6, 2))
         self.ToolTip(material_info, t('mining_session.double_click_hint'))
         
+        prices_btn = self._cv_header_button(mineral_header_frame, t('reports.mineral_prices'),
+                                            self._open_session_mineral_prices,
+                                            row=0, column=2, sticky="e", padx=(8, 0))
+        self.ToolTip(prices_btn, t('mining_session.tooltip_mineral_prices'))
         self._cv_add_columns_button(mineral_header_frame, 'mineral_analysis',
-                                    row=0, column=2, sticky="e", padx=(8, 0))
+                                    row=0, column=3, sticky="e", padx=(8, 0))
 
         stats_frame = ttk.Frame(material_pane)
         stats_frame.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(0, 0))
@@ -1968,7 +1975,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         tree_frame_mineral.grid(row=0, column=0, sticky="nsew")
         
         # Statistics tree for live percentage yields
-        self.stats_tree = StripedTreeview(tree_frame_mineral, columns=("material", "tons", "tph", "tons_per", "avg_all", "avg_pct", "best_pct", "latest_pct", "count", "core_hits", "all_hits", "quality_rate", "_spacer"),
+        self.stats_tree = StripedTreeview(tree_frame_mineral, columns=("material", "tons", "tph", "tons_per", "avg_all", "avg_pct", "best_pct", "latest_pct", "count", "core_hits", "all_hits", "quality_rate", "est_value", "_spacer"),
                            show="headings", height=7, style="MineralAnalysis.Treeview")
         self.stats_tree.tag_configure('oddrow', background=tree_bg, foreground=tree_fg)
         self.stats_tree.tag_configure('evenrow', background=alt_row_bg, foreground=tree_fg)
@@ -1984,6 +1991,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         self.stats_tree.heading("core_hits", text=t('mining_session.core_hits'), anchor="w")
         self.stats_tree.heading("all_hits", text=t('mining_session.all_hits'), anchor="w")
         self.stats_tree.heading("quality_rate", text=t('mining_session.quality_rate'), anchor="w")
+        self.stats_tree.heading("est_value", text=t('mining_session.est_value'), anchor="w")
         self.stats_tree.heading("_spacer", text="", anchor="w")
 
         # minwidth is derived from the actual rendered header text width (at the
@@ -1993,7 +2001,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         _heading_font = _tkfont.Font(font=scaled_font(9, "bold"))
         _base_widths = {"material": 135, "tons": 65, "tph": 65, "tons_per": 85, "avg_all": 95,
                         "avg_pct": 130, "best_pct": 80, "latest_pct": 80, "count": 100,
-                        "core_hits": 80, "all_hits": 95, "quality_rate": 125}
+                        "core_hits": 80, "all_hits": 95, "quality_rate": 125, "est_value": 110}
         _header_pad = scaled_px(24)  # header cell padding + sort-arrow space
 
         def _min_for(col_name):
@@ -2008,7 +2016,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                                    minwidth=_minwidths[col_name], anchor="w", stretch=False)
         self.stats_tree.column("material", anchor="w")
         for _c in ("tons", "tph", "tons_per", "avg_all", "avg_pct", "best_pct", "latest_pct",
-                   "count", "core_hits", "all_hits", "quality_rate"):
+                   "count", "core_hits", "all_hits", "quality_rate", "est_value"):
             self.stats_tree.column(_c, anchor="center")
             self.stats_tree.heading(_c, anchor="center")
         self.stats_tree.column("_spacer", width=scaled_px(20), minwidth=scaled_px(20), anchor="w", stretch=True)
@@ -2016,11 +2024,13 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         # Setup column visibility for material analysis
         self.setup_column_visibility(
             tree=self.stats_tree,
-            columns=("material", "tons", "tph", "tons_per", "avg_all", "avg_pct", "best_pct", "latest_pct", "count", "core_hits", "all_hits", "quality_rate"),
+            columns=("material", "tons", "tph", "tons_per", "avg_all", "avg_pct", "best_pct", "latest_pct", "count", "core_hits", "all_hits", "quality_rate", "est_value"),
             default_widths={col: max(scaled_px(w), _minwidths[col]) for col, w in _base_widths.items()},
             config_key='mineral_analysis',
             use_displaycolumns=True,
-            allow_reorder=True
+            allow_reorder=True,
+            default_order=("material", "tons", "tph", "tons_per", "est_value", "avg_all", "avg_pct", "best_pct",
+                           "latest_pct", "count", "core_hits", "all_hits", "quality_rate")
         )
 
         # Load saved column widths from config — but never let an old (pre-scale)
@@ -2043,7 +2053,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             try:
                 from config import save_mineral_analysis_column_widths
                 widths = {}
-                for col in ["material", "tons", "tph", "tons_per", "avg_all", "avg_pct", "best_pct", "latest_pct", "count", "core_hits", "all_hits", "quality_rate"]:
+                for col in ["material", "tons", "tph", "tons_per", "avg_all", "avg_pct", "best_pct", "latest_pct", "count", "core_hits", "all_hits", "quality_rate", "est_value"]:
                     try:
                         widths[col] = self.stats_tree.column(col, "width")
                     except:
@@ -2172,7 +2182,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             highlightthickness=0, 
             bd=0,
             font=scaled_font(9),
-            padx=8,
+            padx=1,  # Tk also puts padx between the box and the text
             pady=0,
             anchor="w",
             relief="flat"
@@ -2197,12 +2207,12 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             highlightthickness=0,
             bd=0,
             font=scaled_font(9),
-            padx=8,
+            padx=1,  # Tk also puts padx between the box and the text
             pady=0,
             anchor="w",
             relief="flat"
         )
-        auto_end_cb.pack(side="left", padx=(10, 0))
+        auto_end_cb.pack(side="left", padx=(16, 0))
         self.auto_end_cb = auto_end_cb
         if self.multi_session_mode:
             auto_end_cb.config(state="disabled", fg="#666666")
@@ -2226,12 +2236,12 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             highlightthickness=0, 
             bd=0,
             font=scaled_font(9),
-            padx=8,
+            padx=1,  # Tk also puts padx between the box and the text
             pady=0,
             anchor="w",
             relief="flat"
         )
-        self.prompt_on_full_cb.pack(side="left", padx=(10, 0))
+        self.prompt_on_full_cb.pack(side="left", padx=(16, 0))
         self.prompt_on_full_var.set(initial_prompt_value)  # Set value without callback
         self.prompt_on_full_cb.config(command=self._on_prompt_on_full_checkbox_toggle)  # Now add callback
         print(f"[DEBUG] Prompt-when-full checkbox created and value set to: {initial_prompt_value}")
@@ -2264,12 +2274,12 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             highlightthickness=0, 
             bd=0,
             font=scaled_font(9),
-            padx=8,
+            padx=1,  # Tk also puts padx between the box and the text
             pady=0,
             anchor="w",
             relief="flat"
         )
-        multi_session_cb.pack(side="left", padx=(10, 0))
+        multi_session_cb.pack(side="left", padx=(16, 0))
         self.multi_session_var.set(multi_session_ui_value)  # Set value without callback
         multi_session_cb.config(command=self._on_multi_session_checkbox_toggle)  # Now add callback
         print(f"[DEBUG] Multi-session checkbox created and value set to: {multi_session_ui_value}")
@@ -2288,10 +2298,16 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         ttk.Label(elapsed_frame, text=t('mining_session.elapsed') + ":").pack(side="left")
         self.elapsed_lbl = ttk.Label(elapsed_frame, textvariable=self.session_elapsed, font=scaled_font(9, "bold"))
         self.elapsed_lbl.pack(side="left", padx=(6, 0))
-        
-        # Right side: Export button (Reports moved to dedicated tab)
-        buttons_frame = ttk.Frame(controls_frame)
-        buttons_frame.grid(row=0, column=2, sticky="e")
+
+        # Right side: cargo value above time until full, captions right-aligned so the colons line up
+        cargo_value_caption = ttk.Label(controls_frame, text=t('mining_session.cargo_value') + ":")
+        cargo_value_caption.grid(row=0, column=2, sticky="e")
+        ttk.Label(controls_frame, textvariable=self.cargo_value_var,
+                  font=scaled_font(9, "bold")).grid(row=0, column=3, sticky="w", padx=(6, 12))
+        self.ToolTip(cargo_value_caption, t('tooltips.cargo_value'))
+        ttk.Label(controls_frame, text=t('mining_session.cargo_full_in') + ":").grid(row=1, column=2, sticky="e", pady=(4, 0))
+        ttk.Label(controls_frame, textvariable=self.cargo_full_eta,
+                  font=scaled_font(9, "bold")).grid(row=1, column=3, sticky="w", padx=(6, 12), pady=(4, 0))
         
         # Graphs tab - Analytics visualization (Session tab removed and merged into Prospector)
         # COMBINED: Analytics tab with Graphs and Statistics sub-sections
@@ -3576,7 +3592,8 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                     "count": t('tooltips.mineral_hits'),
                     "core_hits": t('tooltips.mineral_core_hits'),
                     "all_hits": t('tooltips.mineral_all_hits'),
-                    "quality_rate": t('tooltips.mineral_quality_rate')
+                    "quality_rate": t('tooltips.mineral_quality_rate'),
+                    "est_value": t('tooltips.mineral_est_value')
                 }
 
                 tooltip_text = column_tooltips.get(displayed_column(tree, column))
@@ -3609,6 +3626,8 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             if self.session_active and not self.session_paused:
                 self._update_elapsed()
                 self._update_live_session_summary()
+            self._update_cargo_full_eta()
+            self._update_cargo_value()
             
             # Status.json checking is now event-driven, not time-based
                 
@@ -4438,6 +4457,10 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
 
         rows = []
         displayed = set()
+        prices = self._mineral_price_lookup()
+
+        def _value_str(mat, tons):
+            return self._format_est_value(self._est_value({mat: tons}, prices))
 
         def _hits_str(all_hits, total_ast):
             if total_ast > 0 and all_hits > 0:
@@ -4492,7 +4515,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                     mat_label, tons_str, tph_str, tons_per_str,
                     avg_all_pct, avg_pct, best_pct, latest_pct,
                     str(q_hits), core_hits_str, _hits_str(all_hits, total_asteroids),
-                    _quality_str(q_hits, all_hits)
+                    _quality_str(q_hits, all_hits), _value_str(mat, m_tons)
                 )))
 
         # Pass 2 — cargo-only materials (below threshold but mined)
@@ -4521,7 +4544,8 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             rows.append((mat, (
                 mat_label, f"{m_tons:.1f}", tph_str, "—",
                 avg_all_pct, "—", best_pct, latest_pct,
-                "0", core_hits_str, _hits_str(all_hits, total_asteroids), "—"
+                "0", core_hits_str, _hits_str(all_hits, total_asteroids), "—",
+                _value_str(mat, m_tons)
             )))
 
         # Pass 3 — selected-but-not-yet-mined materials with prospector hits
@@ -4552,6 +4576,47 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                 )))
 
         return rows
+
+    def _mineral_price_lookup(self):
+        """{full mineral name: price per ton} from the prices set in Mineral Prices"""
+        from config import load_mineral_prices
+        from report_analysis import effective_prices
+        return effective_prices(load_mineral_prices())
+
+    def _est_value(self, tons_by_mineral, prices=None):
+        """Estimated credits for {mineral: tons}; minerals without a price (and limpets) count as 0"""
+        from report_analysis import expand_material_name
+        prices = self._mineral_price_lookup() if prices is None else prices
+        return sum(tons * prices.get(expand_material_name(to_english(mat)), 0)
+                   for mat, tons in (tons_by_mineral or {}).items() if tons and tons > 0)
+
+    def _session_mined_tons(self):
+        """{mineral: tons} mined in the current session, or in the last one once it has ended"""
+        if self.session_active:
+            cargo = getattr(self.main_app, 'cargo_monitor', None)
+            try:
+                return (cargo.get_live_session_materials() or {}) if cargo else {}
+            except Exception:
+                return {}
+        return {mat: data.get('tons', 0.0) for mat, data in getattr(self, 'last_session_data', {}).items()}
+
+    def _format_est_value(self, value):
+        if not value:
+            return "—"
+        if value >= 1e6:
+            return t('report_details.est_value_millions', value=f"{value / 1e6:,.1f}")
+        return f"{value:,.0f} cr"
+
+    def _update_cargo_value(self) -> None:
+        cargo = getattr(self.main_app, 'cargo_monitor', None)
+        items = getattr(cargo, 'cargo_items', None) or {}
+        self.cargo_value_var.set(self._format_est_value(self._est_value(items)))
+
+    def _open_session_mineral_prices(self):
+        cargo = getattr(self.main_app, 'cargo_monitor', None)
+        held = [name for name in (getattr(cargo, 'cargo_items', None) or {}) if "limpet" not in name.lower()]
+        names = list(self._session_mined_tons().keys()) + held
+        self._open_mineral_prices(extra_minerals=[to_english(name) for name in names])
 
     def _apply_stats_rows_inplace(self, rows):
         """Update stats_tree in-place — no flicker. Adds/removes/reorders only when needed."""
@@ -4621,6 +4686,26 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         # Check for cargo full + idle condition if feature is enabled
         self._check_cargo_full_idle()
     
+    def _cargo_full_minutes(self):
+        """Minutes until the hold is full at this session's rate, or None if it can't be estimated"""
+        if not self.session_active or self.session_paused or self.multi_session_mode:
+            return None
+        cargo = getattr(self.main_app, 'cargo_monitor', None)
+        if not cargo:
+            return None
+        free = cargo.max_cargo - cargo.current_cargo
+        seconds = self._active_seconds()
+        tons = cargo.get_live_session_tons()
+        # Early rates swing too much to be worth showing
+        if free <= 0 or seconds <= 0 or tons <= 0 or (tons < 20 and seconds < 300):
+            return None
+        return max(1, round(free / (tons / seconds) / 60))
+
+    def _update_cargo_full_eta(self) -> None:
+        minutes = self._cargo_full_minutes()
+        self.cargo_full_eta_text = None if minutes is None else t('mining_session.eta_minutes').format(minutes=minutes)
+        self.cargo_full_eta.set(self.cargo_full_eta_text or "—")
+
     def _auto_switch_to_mining_tab(self) -> None:
         """Auto-switch to Mining Session tab if the setting is enabled"""
         try:

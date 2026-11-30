@@ -551,6 +551,8 @@
     "pause_session": "Pause Session",
     "resume_session": "Resume Session",
     "elapsed": "Elapsed",
+    "cargo_full_in": "Cargo full in",
+    "eta_minutes": "~{minutes} min",
     "elapsed_time": "Elapsed Time:",
     "cargo_status": "Cargo Status",
     "limpets": "Limpets",
@@ -591,6 +593,9 @@
     "hits": "Hits",
     "all_hits": "Found",
     "quality_rate": "Hit %",
+    "est_value": "Est. Value",
+    "cargo_value": "Cargo value",
+    "tooltip_mineral_prices": "Set the prices used to estimate the value of your minerals",
     "double_click_hint": "💡 Double-click Hits to correct accidental double prospects"
   },
   "graphs": {
@@ -843,7 +848,7 @@
   },
   "mineral_prices": {
     "title": "Mineral Prices",
-    "hint": "These prices estimate your credits per hour in Reports. Update from Market looks up the best sell price across the whole galaxy, or within 500 ly of your current system, leaving out fleet carriers and stations that only want a few tons. Type your own price to use it instead, or clear it to go back to the market price.",
+    "hint": "These prices estimate the value of your minerals in Session and your credits per hour in Reports. Update from Market looks up the best sell price across the whole galaxy, or within 500 ly of your current system, leaving out fleet carriers and stations that only want a few tons. Type your own price to use it instead, or clear it to go back to the market price.",
     "col_mineral": "Mineral",
     "col_market": "Market Price",
     "col_updated": "Updated",
@@ -1528,6 +1533,7 @@
     "overlay_appearance_desc": "Brightness, color and size apply to all text overlays (announcements, cargo status and Auto Prices).",
     "auto_prices_duration_preview": "Auto Prices Duration: {seconds} seconds - This message will stay for {seconds} seconds!",
     "overlay_tph_line": "Total {tph} t/hr",
+    "overlay_eta_line": "Cargo full in {eta}",
     "text_brightness": "Text Brightness:",
     "text_brightness_desc": "Adjust text brightness/opacity",
     "text_color": "Text Color:",
@@ -1921,6 +1927,8 @@
     "mineral_hits": "Number of hits that met your threshold\n(quality finds that triggered announcements)",
     "mineral_all_hits": "Asteroids with this mineral / asteroids scanned (find rate). Example: 4/11 (36%). Higher is better.",
     "mineral_quality_rate": "Above-threshold hits / All asteroids with this mineral\nExample: 2/4 (50%) = 2 of 4 asteroids met your threshold",
+    "mineral_est_value": "Estimated value of the tons mined, using the prices in Mineral Prices",
+    "cargo_value": "Estimated value of everything in your cargo hold, using the prices in Mineral Prices",
     
     "chart_refresh": "Manually refresh charts with latest mining data",
     "chart_auto_refresh": "Automatically update charts as new data arrives",
