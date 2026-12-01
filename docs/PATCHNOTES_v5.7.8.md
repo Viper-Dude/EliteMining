@@ -7,9 +7,6 @@
 - For a single session, see the estimated value of your cargo and each mined mineral (a fun guess, not rocket science).
 - Set mineral prices from the Session tab.
 - Mineral prices are more realistic: one station paying far more than the rest no longer sets the price.
-- Switch mineral prices between Whole Galaxy and Near My System instantly, without looking them up again.
-
-## Bug Fixes
 
 
 ### VoiceAttack Profile - no update (v5.7.5)

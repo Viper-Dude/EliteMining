@@ -33,6 +33,8 @@ Type: files; Name: "{app}\LICENSE.txt"
 Type: files; Name: "{app}\bookmarks_debug.log"
 Type: files; Name: "{app}\app\bookmarks_debug.log"
 Type: files; Name: "{app}\app\Reports\.v430_wipe_done"
+; Older installers created an unused Cards folder one level too high; remove it only if empty
+Type: dirifempty; Name: "{app}\app\Reports\Cards"
 ; NOTE: Never delete profile files - user's choice what to keep
 ; The app handles profile version detection and keybind preservation
 ; v4.7.6+: Clean EliteAPI folder completely to ensure fresh install of all files (only if user confirmed)
@@ -119,7 +121,7 @@ Name: "{group}\Uninstall EliteMining"; Filename: "{app}\Apps\unins000.exe"
 
 [Dirs]
 ; Create Cards folder for mining card PNGs (v4.4.3+)
-Name: "{app}\app\Reports\Cards"; Permissions: users-modify
+Name: "{app}\app\Reports\Mining Session\Cards"; Permissions: users-modify
 
 [Run]
 ; Create symbolic link to uninstaller
