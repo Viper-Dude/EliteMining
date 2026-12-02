@@ -1619,6 +1619,8 @@
     "auto_search_hotspots_desc": "Automatically search for nearby hotspots when you jump to a new system. Results will appear in the Hotspots Finder tab.",
     "auto_switch_tabs": "Auto Switch",
     "auto_switch_tabs_desc": "Switch to Hotspots Finder tab after FSD jump, and to Mining Session tab when firing the first prospector limpet.",
+    "auto_prices_desc": "On each jump into a system with known hotspots, fetch live sell prices and switch the results to Best Prices. Needs Auto-search Hotspots after FSD Jump.",
+    "prices_return_desc": "After the Auto Prices display duration, switch the results back to Hotspots unless you used the app.",
     "ask_import_prompt": "Ask to import history when changing journal folder",
     "test_voice": "▶ Test Voice",
     "reset_tts": "Reset TTS",

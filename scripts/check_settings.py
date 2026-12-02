@@ -156,13 +156,14 @@ class SettingsChecks(unittest.TestCase):
 
     def test_auto_search_uses_ring_finder_toggle(self):
         self.app.auto_search_enabled = Var(False)
+        self.app._refresh_auto_prices_settings = lambda: self.events.append('refresh')
         self.app.ring_finder = types.SimpleNamespace(
             auto_search_var=Var(True),
             _on_auto_search_toggle=lambda: self.events.append('toggle'),
         )
         self.nested('_on_auto_search_toggle', {'self': self.app})()
         self.assertFalse(self.app.ring_finder.auto_search_var.get())
-        self.assertEqual(self.events, ['toggle'])
+        self.assertEqual(self.events, ['toggle', 'refresh'])
 
     def test_material_edits_update_startup_snapshot(self):
         tree = ast.parse((ROOT / 'app/prospector_panel.py').read_text(encoding='utf-8-sig'))

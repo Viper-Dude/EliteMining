@@ -1624,6 +1624,8 @@
     "auto_search_hotspots_desc": "Automatisch nach nahegelegenen Hotspots suchen, wenn Sie in ein neues System springen. Ergebnisse erscheinen im Hotspots Finder Tab.",
     "auto_switch_tabs": "Auto-Wechsel",
     "auto_switch_tabs_desc": "Nach FSD-Sprung zum Hotspots Finder Tab wechseln, und zum Mining Session Tab beim Abfeuern der ersten Prospektor-Drohne.",
+    "auto_prices_desc": "Bei jedem Sprung in ein System mit bekannten Hotspots Live-Verkaufspreise abrufen und die Ergebnisse auf Beste Preise umschalten. Benötigt die automatische Hotspot-Suche nach FSD-Sprung.",
+    "prices_return_desc": "Nach der Anzeigedauer der Auto-Preise die Ergebnisse zurück zu Hotspots wechseln, sofern du die App nicht benutzt hast.",
     "ask_import_prompt": "Beim Ändern des Journal-Ordners nach Import fragen",
     "test_voice": "▶ Stimme testen",
     "reset_tts": "TTS zurücksetzen",

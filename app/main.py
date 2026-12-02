@@ -4122,6 +4122,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
             if hasattr(self, 'ring_finder') and self.ring_finder and hasattr(self.ring_finder, 'auto_search_var'):
                 self.ring_finder.auto_search_var.set(enabled)
                 self.ring_finder._on_auto_search_toggle()
+                self._refresh_auto_prices_settings()
             self._set_status(f"Auto-search hotspots {'enabled' if enabled else 'disabled'}")
         
         ThemedCheckbutton(scrollable_frame, text=t('settings.auto_search_hotspots'), variable=self.auto_search_enabled, 
@@ -4143,6 +4144,38 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
                       highlightcolor="#1e1e1e", takefocus=False).grid(row=r, column=0, sticky="w")
         r += 1
         tk.Label(scrollable_frame, text=t('settings.auto_switch_tabs_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
+                 font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
+        r += 1
+
+        # Auto Prices and Return to Hotspots: same saved settings as the Hotspots Auto Options menu
+        self.settings_auto_prices = tk.BooleanVar(value=False)
+        self.settings_prices_return = tk.BooleanVar(value=bool(_load_cfg().get("auto_prices_return_to_hotspots", True)))
+
+        def _on_auto_prices_toggle():
+            ring_finder = getattr(self, 'ring_finder', None)
+            if ring_finder:
+                ring_finder.prefetch_prices_var.set(self.settings_auto_prices.get())
+                ring_finder._save_prefetch_prices_state()
+
+        def _on_prices_return_toggle():
+            ring_finder = getattr(self, 'ring_finder', None)
+            if ring_finder:
+                ring_finder.prices_return_var.set(self.settings_prices_return.get())
+                ring_finder._save_prices_return_state()
+
+        self._settings_auto_prices_cb = ThemedCheckbutton(scrollable_frame, text=t('ring_finder.prefetch_prices'),
+                      variable=self.settings_auto_prices, command=_on_auto_prices_toggle, **_cb_kw)
+        self._settings_auto_prices_cb.grid(row=r, column=0, sticky="w")
+        # The Ring Finder is the owner and may change these from its menu - re-read when shown
+        self._settings_auto_prices_cb.bind("<Map>", lambda e: self._refresh_auto_prices_settings())
+        r += 1
+        tk.Label(scrollable_frame, text=t('settings.auto_prices_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
+                 font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
+        r += 1
+        ThemedCheckbutton(scrollable_frame, text=t('ring_finder.prices_return_to_hotspots'),
+                      variable=self.settings_prices_return, command=_on_prices_return_toggle, **_cb_kw).grid(row=r, column=0, sticky="w")
+        r += 1
+        tk.Label(scrollable_frame, text=t('settings.prices_return_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
                  font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
         r += 1
 
@@ -7922,6 +7955,17 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
             "prospector_show_all": bool(self.prospector_show_all.get())
         }
         update_config_values(updates)
+
+    def _refresh_auto_prices_settings(self) -> None:
+        """Show the Ring Finder's Auto Prices values; Auto Prices needs Auto-Search."""
+        ring_finder = getattr(self, 'ring_finder', None)
+        if not ring_finder:
+            return
+        self.settings_auto_prices.set(ring_finder.prefetch_prices_var.get())
+        self.settings_prices_return.set(ring_finder.prices_return_var.get())
+        enabled = bool(ring_finder.auto_search_var.get())
+        self._settings_auto_prices_cb.config(state="normal" if enabled else "disabled",
+                                             fg="#ffffff" if enabled else "#666666")
 
     def _apply_overlay_enabled_state(self) -> None:
         """Grey out or restore all overlay sub-controls based on the master toggle state."""
