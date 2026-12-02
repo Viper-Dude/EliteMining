@@ -744,7 +744,7 @@ class CargoTextOverlay:
             self._outline_items = []
 
     # -- cargo data update --------------------------------------------------
-    def update_cargo(self, cargo_monitor, tph=None, eta=None):
+    def update_cargo(self, cargo_monitor, tph=None, eta=None, value=0):
         """Build text from cargo_monitor data and redraw."""
         if not self.overlay_enabled:
             return
@@ -773,6 +773,10 @@ class CargoTextOverlay:
             eta_label = t('settings.overlay_eta_line').split('{eta}')[0].strip()
             eta_value, _, eta_unit = eta.partition(' ')
             lines.append(row(eta_label, eta_value, eta_unit))
+        if value and value > 0:
+            # Always millions so the number fits the 5-character column
+            value_unit = t('report_details.est_value_millions').split('{value}')[1].strip()
+            lines.append(row(t('mining_session.cargo_value'), f"{value / 1e6:.1f}", value_unit))
 
         if cargo.cargo_items:
             sorted_items = sorted(cargo.cargo_items.items(),

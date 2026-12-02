@@ -217,13 +217,12 @@ class ReleaseBuilder:
                 
                 # Add app folder contents (Images, Settings, Reports, etc.) under EliteMining/app/
                 app_dir = self.project_root / "app"
-                for item in ["Images", "Ship Presets", "Sound_Packs", "Reports"]:
+                for item in ["Images", "Ship Presets", "Sound_Packs"]:
                     item_path = app_dir / item
                     if item == "Sound_Packs":
                         item_path = item_path / "Sound_packs_For_install"
                     if item_path.exists():
                         if item_path.is_dir():
-                            has_files = False
                             # Add directory and all its contents
                             for file_path in item_path.rglob('*'):
                                 if file_path.is_file():
@@ -232,23 +231,15 @@ class ReleaseBuilder:
                                             "Discord-Symbol-Blurple.png", "Logo no version.png", "logo256.png",
                                             "EliteMining_main_logo.png"):
                                         continue
-                                    # Skip test data from Reports directory
-                                    if item == "Reports" and file_path.name == "sessions_index.csv":
-                                        print(f"⏩ Skipped: {file_path.name} (development/test file)")
-                                        continue
                                     arc_name = f"EliteMining/app/{item}/{file_path.relative_to(item_path)}"
                                     zipf.write(file_path, arc_name)
-                                    has_files = True
-                            
-                            # For Reports folder, ensure empty structure exists even if no files
-                            if item == "Reports" and not has_files:
-                                # Create empty Reports/Mining Session directory structure
-                                zipf.writestr(f"EliteMining/app/Reports/Mining Session/", "")
-                                zipf.writestr(f"EliteMining/app/Reports/Mining Session/Cards/", "")
-                                zipf.writestr(f"EliteMining/app/Reports/Mining Session/Detailed Reports/", "")
-                                print(f"✅ Added: EliteMining/app/Reports/ (empty structure)")
-                            else:
-                                print(f"✅ Added: EliteMining/app/{item}/ (directory)")
+                            print(f"✅ Added: EliteMining/app/{item}/ (directory)")
+
+                # The dev Reports folder holds the developer's own sessions, so ship only the empty structure
+                zipf.writestr("EliteMining/app/Reports/Mining Session/", "")
+                zipf.writestr("EliteMining/app/Reports/Mining Session/Cards/", "")
+                zipf.writestr("EliteMining/app/Reports/Mining Session/Detailed Reports/", "")
+                print("✅ Added: EliteMining/app/Reports/ (empty structure)")
                 
                 # Add localization folder (required for UI translations)
                 localization_dir = app_dir / "localization"

@@ -77,7 +77,8 @@ def get_app_icon_path() -> str:
                 return icon_path
     
     return None
-from mining_statistics import SessionAnalytics, read_session_report, session_date
+from mining_statistics import (MINERAL_SECTION, SessionAnalytics, YIELD_SECTION, mineral_report_lines,
+                               read_session_report, session_date, yield_report_lines)
 
 from config import _load_cfg, _save_cfg, _atomic_write_text, VA_TTS_ANNOUNCEMENT, CONFIG_FILE, scaled_font, scaled_px
 import announcer
@@ -2705,7 +2706,16 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                 best_material = sorted_materials[0]
                 best_avg = best_material[1]['avg_percentage'] or 0.0
                 parts.append(f"Best Performer: {best_material[0]} ({best_avg:.1f}% avg, {best_material[1]['find_count']}x finds)")
-        
+
+        yield_dist = self.session_analytics.get_yield_distribution()
+        if yield_dist['total']:
+            parts.append(f"\n=== {YIELD_SECTION} ===")
+            parts.extend(yield_report_lines(yield_dist))
+        mineral_rows = self.session_analytics.get_mineral_distribution()
+        if mineral_rows:
+            parts.append(f"\n=== {MINERAL_SECTION} ===")
+            parts.extend(mineral_report_lines(mineral_rows, len(self.session_analytics.asteroid_minerals)))
+
         # Add material breakdown from cargo tracking if available
         if cargo_session_data and cargo_session_data.get('materials_mined'):
             parts.append("\n=== CARGO MATERIAL BREAKDOWN ===")
@@ -4610,7 +4620,8 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
     def _update_cargo_value(self) -> None:
         cargo = getattr(self.main_app, 'cargo_monitor', None)
         items = getattr(cargo, 'cargo_items', None) or {}
-        self.cargo_value_var.set(self._format_est_value(self._est_value(items)))
+        self.cargo_value_credits = self._est_value(items)
+        self.cargo_value_var.set(self._format_est_value(self.cargo_value_credits))
 
     def _open_session_mineral_prices(self):
         cargo = getattr(self.main_app, 'cargo_monitor', None)

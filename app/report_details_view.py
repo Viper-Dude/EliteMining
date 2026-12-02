@@ -18,8 +18,10 @@ from tkinter import ttk
 import report_analysis as ra
 from app_utils import bind_mousewheel_recursive, get_reports_dir
 from config import _atomic_write_text, _load_cfg, _save_cfg, load_theme, scaled_font, scaled_px
-from mining_statistics import parse_mineral_performance, read_session_report
+from mining_statistics import (MINERAL_BUCKETS, YIELD_BUCKETS, parse_mineral_distribution, parse_mineral_performance,
+                               parse_yield_distribution, read_session_report)
 from ui.striped_treeview import StripedTreeview
+from ui.tooltip import add_header_tooltips
 from ui.theme import get_theme_colors
 
 try:
@@ -548,6 +550,8 @@ class ReportDetailsMixin:
             'timestamp_raw': session.get('timestamp_raw', ''),
             'total_hits': session.get('total_hits') or session.get('total_finds'),
             'core_asteroids': ra.core_asteroids_from_report(content),
+            'yield_dist': parse_yield_distribution(content),
+            'mineral_dist': parse_mineral_distribution(content),
             'has_backup': bool(file_path) and has_backup(self.reports_dir, file_path),
         }
 
@@ -747,7 +751,7 @@ class ReportDetailsMixin:
         self._rd_page_body = self._rd_scroll_area(frame)
         self._rd_fill_page()
 
-    def _rd_tile(self, parent, col, caption, value, color='value', note=None):
+    def _rd_tile(self, parent, col, caption, value, color='value', note=None, wrap=None):
         c = self._rd_colors()
         parent.columnconfigure(col, weight=1, uniform="rd_tiles")
         tile = tk.Frame(parent, bg=c['panel'], highlightthickness=1, highlightbackground=c['border'])
@@ -756,7 +760,8 @@ class ReportDetailsMixin:
         label = self._rd_label(tile, value, 14, color, bold=True, bg=c['panel'])
         label.pack(anchor="w", padx=scaled_px(10), pady=(0, 0 if note else scaled_px(6)))
         if note:
-            self._rd_label(tile, note, 8, 'muted', bg=c['panel']).pack(anchor="w", padx=scaled_px(10), pady=(0, scaled_px(6)))
+            self._rd_label(tile, note, 8, 'muted', bg=c['panel'], **({'wraplength': wrap, 'justify': 'left'} if wrap else {})).pack(
+                anchor="w", padx=scaled_px(10), pady=(0, scaled_px(6)))
         return label
 
     def _rd_build_actions(self, frame):
@@ -1056,7 +1061,10 @@ class ReportDetailsMixin:
 
         cards = tk.Frame(body, bg=c['bg'])
         cards.pack(fill="x", pady=(0, scaled_px(4)))
-        values = [(t('report_details.tons_per_asteroid'), f"{a['tpa']:.1f}" if a['tpa'] else "—", None),
+        mined = [n for n, v in sorted(minerals.items(), key=lambda kv: -(kv[1] or 0)) if v and v > 0]
+        values = [(t('report_details.minerals_mined'), str(len(mined)) if mined else "—",
+                   ", ".join(self._rd_display_name(ra.expand_material_name(n)) for n in mined) or None),
+                  (t('report_details.tons_per_asteroid'), f"{a['tpa']:.1f}" if a['tpa'] else "—", None),
                   (t('report_details.total_hits'), str(a['hits']) if a['hits'] else "—", None),
                   (t('report_details.prospector_efficiency'), f"{a['efficiency']:.0f}%" if a['efficiency'] else "—", None)]
         if a['average_yield']:
@@ -1067,7 +1075,8 @@ class ReportDetailsMixin:
                        None if a['value'] else t('report_details.est_value_missing' if a['has_prices']
                                                  else 'report_details.est_value_no_prices')))
         for col, (caption, value, note) in enumerate(values):
-            self._rd_tile(cards, col, caption, value, note=note)
+            # A long list of mineral names must wrap, not widen every tile in the row
+            self._rd_tile(cards, col, caption, value, note=note, wrap=scaled_px(160) if col == 0 else None)
         prices_row = tk.Frame(body, bg=c['bg'])
         prices_row.pack(fill="x", pady=(scaled_px(2), 0))
         prices_btn = self._rd_button(prices_row, t('reports.mineral_prices'), self._rd_open_prices)
@@ -1076,27 +1085,46 @@ class ReportDetailsMixin:
 
         if a['entries']:
             self._rd_section_title(body, t('report_details.tpa_by_mineral'))
-            columns = ("mineral", "tons", "hits", "tpa")
-            labels = {"mineral": t('report_details.col_mineral'), "tons": t('report_details.col_tons'),
-                      "hits": t('report_details.col_hits'), "tpa": t('report_details.col_tpa')}
-            tree = StripedTreeview(body, columns=columns + ("_spacer",), show="headings",
-                                   height=min(len(a['entries']), 8), selectmode="none", style="ReportsTab.Treeview")
-            heading_font = tkfont.Font(font=scaled_font(9, "bold"))
-            for col in columns:
-                minwidth = heading_font.measure(labels[col]) + scaled_px(24)
-                tree.heading(col, text=labels[col], anchor="w")
-                tree.column(col, width=max(scaled_px(190 if col == "mineral" else 90), minwidth),
-                            minwidth=minwidth, stretch=False, anchor="w")
-            tree.heading("_spacer", text="")
-            tree.column("_spacer", width=scaled_px(20), minwidth=scaled_px(20), stretch=True)
-            for i, e in enumerate(a['entries']):
+            rows = []
+            for e in a['entries']:
                 # No recorded hits for this mineral, so there is no per-asteroid figure either
                 known = not e['hits_estimated']
-                tree.insert("", "end", values=(self._rd_display_name(e['display_name']), f"{e['tons']:.1f}",
-                                               str(e['hits']) if known else "—",
-                                               f"{e['tpa']:.2f}" if known and e['tpa'] else "—"),
-                            tags=('evenrow' if i % 2 == 0 else 'oddrow',))
-            tree.pack(fill="x")
+                rows.append((self._rd_display_name(e['display_name']), f"{e['tons']:.1f}",
+                             str(e['hits']) if known else "—",
+                             f"{e['tpa']:.2f}" if known and e['tpa'] else "—"))
+            self._rd_table(body, [('mineral', t('report_details.col_mineral'), 190),
+                                  ('tons', t('report_details.col_tons'), 90),
+                                  ('hits', t('report_details.col_hits'), 90),
+                                  ('tpa', t('report_details.col_tpa'), 90)], rows)
+
+        dist = self._rd_data.get('yield_dist')
+        if dist and dist['total']:
+            self._rd_section_title(body, t('report_details.yield_distribution'))
+            if dist['median'] is not None and dist['best'] is not None:
+                self._rd_label(body, t('graphs.distribution_summary', median=f"{dist['median']:.1f}",
+                                       best=f"{dist['best']:.1f}", count=dist['total']), 9, 'muted').pack(
+                    anchor="w", pady=(0, scaled_px(4)))
+            rows = [(t(f'graphs.yield_bucket_{key}'), str(dist['counts'][key]),
+                     f"{dist['counts'][key] * 100 / dist['total']:.0f}%")
+                    for key in YIELD_BUCKETS if key != 'core' or dist['counts']['core']]
+            tree = self._rd_table(body, [('bucket', t('report_details.col_combined_yield'), 190),
+                                         ('asteroids', t('report_details.col_asteroids'), 90),
+                                         ('share', t('report_details.col_share'), 90)], rows)
+            tips = {'bucket': 'tip_combined_yield', 'asteroids': 'tip_asteroids', 'share': 'tip_share'}
+            add_header_tooltips(tree, lambda col: t(f'report_details.{tips[col]}') if col in tips else '')
+
+        found = self._rd_data.get('mineral_dist')
+        if found:
+            mineral_rows, total = found
+            self._rd_section_title(body, t('report_details.all_minerals_found'))
+            rows = [(self._rd_display_name(name), t('report_details.found_in_value', found=row['found'], total=total),
+                     *(str(row[key]) for key in MINERAL_BUCKETS))
+                    for name, row in mineral_rows.items()]
+            # Every mineral gets a row; this table has no scrollbar and a capped height would hide some
+            self._rd_table(body, [('mineral', t('report_details.col_mineral'), 190),
+                                  ('found', t('report_details.col_found_in'), 90),
+                                  *((key, t(f'graphs.yield_bucket_{key}'), 80) for key in MINERAL_BUCKETS)],
+                           rows, height=len(rows))
 
         cmp_ = a['comparison']
         if cmp_:
@@ -1130,6 +1158,23 @@ class ReportDetailsMixin:
                     note = (t('report_details.rank_short') if a['short'] else
                             t('report_details.est_value_no_prices') if key == 'value' and not a['has_prices'] else scope)
                     self._rd_tile(ranks_row, col, caption, "—", note=note)
+
+    def _rd_table(self, body, columns, rows, height=None):
+        """Read-only striped table; columns are (id, heading, width) and never shrink below their heading."""
+        ids = tuple(col for col, _label, _width in columns)
+        tree = StripedTreeview(body, columns=ids + ("_spacer",), show="headings",
+                               height=height or min(len(rows), 8), selectmode="none", style="ReportsTab.Treeview")
+        heading_font = tkfont.Font(font=scaled_font(9, "bold"))
+        for col, label, width in columns:
+            minwidth = heading_font.measure(label) + scaled_px(24)
+            tree.heading(col, text=label, anchor="w")
+            tree.column(col, width=max(scaled_px(width), minwidth), minwidth=minwidth, stretch=False, anchor="w")
+        tree.heading("_spacer", text="")
+        tree.column("_spacer", width=scaled_px(20), minwidth=scaled_px(20), stretch=True)
+        for i, values in enumerate(rows):
+            tree.insert("", "end", values=values, tags=('evenrow' if i % 2 == 0 else 'oddrow',))
+        tree.pack(fill="x")
+        return tree
 
     # ---- graphs and screenshots page
 
@@ -1181,11 +1226,13 @@ class ReportDetailsMixin:
         if graphs:
             row = tk.Frame(body, bg=c['bg'])
             row.pack(anchor="w")
-            for col, (key, caption) in enumerate((('timeline', t('report_details.graph_timeline')),
-                                                   ('comparison', t('report_details.graph_comparison')))):
-                if key in graphs:
-                    self._rd_image_card(row, graphs[key], caption, scaled_px(420), scaled_px(260)).grid(
-                        row=0, column=col, sticky="nw", padx=(0, scaled_px(8)))
+            shown = [(key, caption) for key, caption in (('timeline', t('report_details.graph_timeline')),
+                                                         ('comparison', t('report_details.graph_comparison')),
+                                                         ('distribution', t('report_details.graph_distribution')))
+                     if key in graphs]
+            for i, (key, caption) in enumerate(shown):
+                self._rd_image_card(row, graphs[key], caption, scaled_px(420), scaled_px(260)).grid(
+                    row=i // 2, column=i % 2, sticky="nw", padx=(0, scaled_px(8)), pady=(0, scaled_px(8)))
         else:
             self._rd_label(body, t('report_details.no_graphs'), 9, 'muted').pack(anchor="w")
 

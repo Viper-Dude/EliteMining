@@ -1,7 +1,8 @@
-﻿What's new in EliteMining v5.7.8
+﻿What's new in EliteMining v5.7.9
 
 New Features & Improvements
-- See how long until your cargo hold is full, on the Session tab and text overlay.
-- For a single session, see the estimated value of your cargo and each mined mineral (a fun guess, not rocket science).
-- Set mineral prices from the Session tab.
-- Mineral prices are more realistic: one station paying far more than the rest no longer sets the price.
+- See how rich each prospected asteroid was with the new Yield Distribution graph and report section, which groups asteroids by the combined percentage of your selected minerals (new reports only).
+- New reports also show a yield distribution for every mineral found, whatever you selected in Announcements, so you can see what else the ring is good for.
+- The report Analysis page now shows how many different minerals you mined and which ones, for old reports too.
+- The cargo overlay now shows your cargo value, and you can hide it or the cargo-full time in General Settings.
+- A list of all voice commands is now included in the Doc folder, as PDF and Word.

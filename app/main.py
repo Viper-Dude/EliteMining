@@ -172,7 +172,7 @@ from overlays import (
 
 
 APP_TITLE = "EliteMining"
-APP_VERSION = "v5.7.8"
+APP_VERSION = "v5.7.9"
 PRESET_INDENT = "   "  # spaces used to indent preset names
 
 LOG_FILE = os.path.join(os.path.expanduser("~"), "EliteMining.log")
@@ -811,6 +811,8 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         self.cargo_max_capacity = tk.IntVar(value=200)
         self.cargo_show_in_overlay = tk.BooleanVar(value=True)
         self.overlay_only_game_focused = tk.BooleanVar(value=True)
+        self.cargo_overlay_show_value = tk.BooleanVar(value=True)
+        self.cargo_overlay_show_eta = tk.BooleanVar(value=True)
         self.cargo_text_overlay.focus_blocked = lambda: self.overlay_only_game_focused.get() and not is_game_focused()
         self.hide_overlays_in_supercruise = tk.BooleanVar(value=False)
         self.overlay_only_mining_session = tk.BooleanVar(value=False)
@@ -1827,8 +1829,9 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
                 tph = None
                 if self.prospector_panel and self.prospector_panel.session_active:
                     tph = getattr(self.prospector_panel, 'live_tph', 0.0)
-                eta = getattr(self.prospector_panel, 'cargo_full_eta_text', None)
-                self.cargo_text_overlay.update_cargo(self.cargo_monitor, tph, eta)
+                eta = getattr(self.prospector_panel, 'cargo_full_eta_text', None) if self.cargo_overlay_show_eta.get() else None
+                value = getattr(self.prospector_panel, 'cargo_value_credits', 0) if self.cargo_overlay_show_value.get() else 0
+                self.cargo_text_overlay.update_cargo(self.cargo_monitor, tph, eta, value)
         except Exception:
             self._log_overlay_error_once("cargo overlay update")
 
@@ -3984,6 +3987,18 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
                       **_cb_kw)
         _cargo_cb.pack(side="left", padx=(8, 0))
         self._overlay_mode_cbs = [_std_cb, _enh_cb, _cargo_cb, _focused_cb]
+        r += 1
+        cargo_lines_frame = tk.Frame(scrollable_frame, bg=_gs_bg)
+        cargo_lines_frame.grid(row=r, column=0, sticky="w")
+        _lines_label = tk.Label(cargo_lines_frame, text=t('settings.cargo_overlay_shows'), bg=_gs_bg, fg="#ffffff", font=self._scaled_font(9))
+        _lines_label.pack(side="left")
+        _value_cb = ThemedCheckbutton(cargo_lines_frame, text=t('mining_session.cargo_value'), variable=self.cargo_overlay_show_value,
+                      command=self._save_cargo_preferences, **_cb_kw)
+        _value_cb.pack(side="left", padx=(8, 0))
+        _eta_cb = ThemedCheckbutton(cargo_lines_frame, text=t('mining_session.cargo_full_in'), variable=self.cargo_overlay_show_eta,
+                      command=self._save_cargo_preferences, **_cb_kw)
+        _eta_cb.pack(side="left", padx=(8, 0))
+        self._cargo_line_widgets = [_lines_label, _value_cb, _eta_cb]
         r += 1
         _desc(r, t('settings.overlay_mode_desc'))
         r += 1
@@ -7920,6 +7935,8 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         if hasattr(self, '_mining_session_cb'):
             self._mining_session_cb.config(state=state, fg=fg)
 
+        self._apply_cargo_line_state()
+
         if hasattr(self, '_auto_prices_overlay_cb'):
             self._auto_prices_overlay_cb.config(state=state, fg=fg)
         if hasattr(self, '_auto_prices_in_system_cb'):
@@ -7941,6 +7958,12 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
             self.color_menu.config(state=state)
         if hasattr(self, 'size_combo'):
             self.size_combo.config(state="normal" if enabled else "disabled")
+
+    def _apply_cargo_line_state(self) -> None:
+        """The cargo overlay line options need both the text overlay and the cargo overlay."""
+        enabled = bool(self.text_overlay_enabled.get()) and bool(self.cargo_show_in_overlay.get())
+        for widget in getattr(self, '_cargo_line_widgets', []):
+            widget.config(state="normal" if enabled else "disabled", fg="#ffffff" if enabled else "#666666")
 
     def _on_text_overlay_toggle(self, *args) -> None:
         """Called when text overlay checkbox is toggled (master toggle for all overlays)"""
@@ -8038,6 +8061,8 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         self.cargo_max_capacity.set(cfg.get("cargo_max_capacity", 200))
         self.cargo_show_in_overlay.set(cfg.get("cargo_show_in_overlay", True))
         self.overlay_only_game_focused.set(cfg.get("overlay_only_game_focused", True))
+        self.cargo_overlay_show_value.set(cfg.get("cargo_overlay_show_value", True))
+        self.cargo_overlay_show_eta.set(cfg.get("cargo_overlay_show_eta", True))
         self.hide_overlays_in_supercruise.set(cfg.get("hide_overlays_in_supercruise", False))
         self.overlay_only_mining_session.set(cfg.get("overlay_only_mining_session", False))
         # Apply saved cargo overlay state
@@ -8050,6 +8075,8 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
             "cargo_max_capacity": int(self.cargo_max_capacity.get()),
             "cargo_show_in_overlay": bool(self.cargo_show_in_overlay.get()),
             "overlay_only_game_focused": bool(self.overlay_only_game_focused.get()),
+            "cargo_overlay_show_value": bool(self.cargo_overlay_show_value.get()),
+            "cargo_overlay_show_eta": bool(self.cargo_overlay_show_eta.get()),
             "hide_overlays_in_supercruise": bool(self.hide_overlays_in_supercruise.get()),
             "overlay_only_mining_session": bool(self.overlay_only_mining_session.get())
         }
@@ -8140,6 +8167,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         if enabled:
             self.cargo_text_overlay.reinstate()
             self.cargo_text_overlay.update_cargo(self.cargo_monitor)
+        self._apply_cargo_line_state()
         self._save_cargo_preferences()
 
     def _reapply_cargo_overlay_state(self) -> None:

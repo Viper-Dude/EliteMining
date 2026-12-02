@@ -53,8 +53,11 @@ class MockNumpy:
 import csv
 import os
 from typing import Dict, List, Any, Optional
-from mining_statistics import SessionAnalytics
+from mining_statistics import SessionAnalytics, YIELD_BUCKETS
 from config import scaled_font
+
+YIELD_BUCKET_COLORS = {'none': '#6E6E6E', 'under_10': '#4F7A8C', '10_20': '#20B2AA', '20_30': '#3CB371',
+                       '30_40': '#9ACD32', '40_up': '#FF8C00', 'core': '#FFD700'}
 
 # Localization
 try:
@@ -265,6 +268,18 @@ class MiningChartsPanel:
         self.bar_canvas.get_tk_widget().configure(bg=self.chart_bg, highlightthickness=0)
         self.bar_canvas.get_tk_widget().pack(fill="both", expand=True)
         
+        dist_frame = tk.Frame(charts_notebook, bg=self.chart_bg, padx=5, pady=5)
+        charts_notebook.add(dist_frame, text=t('graphs.yield_distribution'))
+        self.dist_fig = Figure(figsize=(5, 3), dpi=100, facecolor=self.chart_bg)
+        self.dist_ax = self.dist_fig.add_subplot(111, facecolor=self.chart_face)
+        self.dist_canvas = FigureCanvasTkAgg(self.dist_fig, dist_frame)
+        self.dist_canvas.get_tk_widget().configure(bg=self.chart_bg, highlightthickness=0)
+        self.dist_canvas.get_tk_widget().pack(fill="both", expand=True)
+        self.dist_frame = dist_frame
+        # Matplotlib applies the screen scaling only when the tab is first shown, after its own resize,
+        # which leaves the figure too large; resize again once the scaling has settled.
+        dist_frame.bind("<Configure>", self._on_dist_frame_configure)
+
         # Store frame references for resize handling
         self.timeline_frame = timeline_frame
         self.bar_frame = bar_frame
@@ -320,6 +335,7 @@ class MiningChartsPanel:
             # Get the current size of the frames and resize figures accordingly
             self._resize_figure_to_frame(self.timeline_frame, self.timeline_fig, self.timeline_canvas)
             self._resize_figure_to_frame(self.bar_frame, self.bar_fig, self.bar_canvas)
+            self._resize_figure_to_frame(self.dist_frame, self.dist_fig, self.dist_canvas)
         except Exception as e:
             print(f"[Charts] Initial resize error: {e}")
     
@@ -369,6 +385,17 @@ class MiningChartsPanel:
         self._bar_resize_pending = False
         self._resize_figure_to_frame(self.bar_frame, self.bar_fig, self.bar_canvas)
     
+    def _on_dist_frame_configure(self, event=None):
+        if not MATPLOTLIB_AVAILABLE or getattr(self, '_dist_resize_pending', False):
+            return
+        self._dist_resize_pending = True
+        self.frame.after(50, self._do_dist_resize)
+
+    def _do_dist_resize(self):
+        self._dist_resize_pending = False
+        widget = self.dist_canvas.get_tk_widget()
+        self._resize_figure_to_frame(widget, self.dist_fig, self.dist_canvas)
+
     def _get_material_color(self, material_name: str) -> str:
         """Get color for a material"""
         return self.material_colors.get(material_name, self.material_colors['Default'])
@@ -396,6 +423,7 @@ class MiningChartsPanel:
         try:
             self._update_timeline_chart()
             self._update_bar_chart()
+            self._update_distribution_chart()
             self._charts_dirty = False
         except Exception as e:
             print(f"Error refreshing charts: {e}")
@@ -533,6 +561,50 @@ class MiningChartsPanel:
         self.bar_fig.subplots_adjust(bottom=0.30, top=0.82, left=0.12, right=0.75)
         self.bar_canvas.draw()
     
+    def _update_distribution_chart(self):
+        """How many asteroids held each combined % of the ticked minerals"""
+        ax = self.dist_ax
+        ax.clear()
+        ax.set_facecolor(self.chart_face)
+        ax.tick_params(colors='white', which='both')
+        for spine in ax.spines.values():
+            spine.set_color('white')
+        ax.xaxis.label.set_color('white')
+        ax.yaxis.label.set_color('white')
+        ax.title.set_color('white')
+
+        dist = self.session_analytics.get_yield_distribution()
+        if not dist['total']:
+            ax.text(0.5, 0.5, t('graphs.no_data_distribution'), transform=ax.transAxes, ha='center', va='center',
+                    fontsize=12, color='gray', style='italic')
+            self.dist_canvas.draw()
+            return
+
+        keys = [k for k in YIELD_BUCKETS if k != 'core' or dist['counts']['core']]
+        counts = [dist['counts'][k] for k in keys]
+        x = np.arange(len(keys))
+        bars = ax.bar(x, counts, 0.6, color=[YIELD_BUCKET_COLORS[k] for k in keys], alpha=0.9,
+                      edgecolor='white', linewidth=0.5)
+        for bar, count in zip(bars, counts):
+            if count:
+                ax.text(bar.get_x() + bar.get_width() / 2., count, f"{count} ({count * 100 / dist['total']:.0f}%)",
+                        ha='center', va='bottom', fontsize=8, color='white')
+        ax.set_xticks(x)
+        ax.set_xticklabels([t(f'graphs.yield_bucket_{k}') for k in keys], fontsize=9)
+        ax.set_xlabel(t('graphs.distribution_xlabel'), fontsize=10)
+        ax.set_ylabel(t('graphs.distribution_ylabel'), fontsize=10)
+        ax.set_ylim(0, max(counts) * 1.15 + 1)
+        from matplotlib.ticker import MaxNLocator
+        ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+        ax.set_title(t('graphs.distribution_title'), fontsize=12, pad=18)
+        if dist['median'] is not None:
+            ax.text(0.5, 1.01, t('graphs.distribution_summary', median=f"{dist['median']:.1f}",
+                                 best=f"{dist['best']:.1f}", count=dist['total']),
+                    transform=ax.transAxes, ha='center', va='bottom', fontsize=9, color='lightgray')
+        ax.grid(True, alpha=0.3, color='gray', axis='y')
+        self.dist_fig.subplots_adjust(bottom=0.22, top=0.82, left=0.10, right=0.97)
+        self.dist_canvas.draw()
+
     def _setup_timeline_style(self):
         """Setup timeline chart styling"""
         self.timeline_ax.set_facecolor(self.chart_face)
@@ -570,7 +642,10 @@ class MiningChartsPanel:
         """Check if the comparison chart has actual data"""
         summary_data = self.session_analytics.get_live_summary()
         return bool(summary_data)  # If we have summary data, we have data
-    
+
+    def has_distribution_data(self):
+        return bool(self.session_analytics.get_yield_distribution()['total'])
+
     def auto_save_graphs(self, session_system=None, session_body=None, session_timestamp=None):
         """Auto-save graphs to Reports/Mining Session/Graphs/ folder if data exists"""
         if not MATPLOTLIB_AVAILABLE:
@@ -582,8 +657,9 @@ class MiningChartsPanel:
         # Only save if we have data
         has_timeline = self.has_timeline_data()
         has_comparison = self.has_comparison_data()
-        
-        if not has_timeline and not has_comparison:
+        has_distribution = self.has_distribution_data()
+
+        if not has_timeline and not has_comparison and not has_distribution:
             return False  # No data to save
         
         try:
@@ -630,9 +706,16 @@ class MiningChartsPanel:
                 self.bar_fig.savefig(comparison_path, dpi=150, bbox_inches='tight',
                                    facecolor='#2b2b2b', edgecolor='none')
                 saved_files.append(comparison_filename)
-            
+
+            distribution_filename = None
+            if has_distribution:
+                distribution_filename = f"{session_prefix}_Distribution.png"
+                self.dist_fig.savefig(os.path.join(graphs_dir, distribution_filename), dpi=150, bbox_inches='tight',
+                                      facecolor='#2b2b2b', edgecolor='none')
+                saved_files.append(distribution_filename)
+
             # Create/update graph mappings JSON
-            self._update_graph_mappings(session_prefix, timeline_filename, comparison_filename)
+            self._update_graph_mappings(session_prefix, timeline_filename, comparison_filename, distribution_filename)
             
             print(f"Auto-saved graphs: {', '.join(saved_files)} to {graphs_dir}")
             return True
@@ -641,7 +724,7 @@ class MiningChartsPanel:
             print(f"Error auto-saving graphs: {e}")
             return False
 
-    def _update_graph_mappings(self, session_id, timeline_filename, comparison_filename):
+    def _update_graph_mappings(self, session_id, timeline_filename, comparison_filename, distribution_filename=None):
         """Update the graph mappings JSON file"""
         try:
             # Use centralized path utility for consistency
@@ -661,6 +744,7 @@ class MiningChartsPanel:
             mappings[session_id] = {
                 "timeline_graph": timeline_filename,
                 "comparison_graph": comparison_filename,
+                "distribution_graph": distribution_filename,
                 "created": datetime.now().isoformat()
             }
             
@@ -699,14 +783,19 @@ class MiningChartsPanel:
             
             # Export bar chart
             bar_path = os.path.join(export_dir, f"Mining_Comparison_{timestamp}.png")
-            self.bar_fig.savefig(bar_path, dpi=300, bbox_inches='tight', 
+            self.bar_fig.savefig(bar_path, dpi=300, bbox_inches='tight',
                                facecolor='#2b2b2b', edgecolor='none')
-            
+
+            dist_path = os.path.join(export_dir, f"Mining_Distribution_{timestamp}.png")
+            self.dist_fig.savefig(dist_path, dpi=300, bbox_inches='tight',
+                                  facecolor='#2b2b2b', edgecolor='none')
+
             from app_utils import centered_message
             centered_message(None, "Export Complete",
                              f"Charts exported successfully!\n\n"
                              f"Timeline: {os.path.basename(timeline_path)}\n"
-                             f"Comparison: {os.path.basename(bar_path)}\n\n"
+                             f"Comparison: {os.path.basename(bar_path)}\n"
+                             f"{t('graphs.yield_distribution')}: {os.path.basename(dist_path)}\n\n"
                              f"Location: {export_dir}")
             
         except Exception as e:

@@ -55,6 +55,23 @@ Painite:
 Overall Quality: 28.0% average yield
 Best Performer: Platinum (30.0% avg, 10x finds)
 
+=== ASTEROID YIELD DISTRIBUTION ===
+Ticked minerals combined per asteroid
+None: 6
+Under 10%: 2
+10-20%: 3
+20-30%: 4
+30-40%: 3
+40% and up: 1
+Core: 1
+Median Asteroid: 15.0%
+Best Asteroid: 46.5%
+
+=== MINERAL DISTRIBUTION ===
+Every mineral found, out of 20 asteroids
+Platinum: found 12/20; Under 10%: 1; 10-20%: 3; 20-30%: 4; 30-40%: 3; 40% and up: 1
+Osmium: found 5/20; Under 10%: 2; 10-20%: 3; 20-30%: 0; 30-40%: 0; 40% and up: 0
+
 === CARGO MATERIAL BREAKDOWN ===
 Prospector Limpets Used: 20
 Materials Collected: 1 types
@@ -159,6 +176,8 @@ class FileChecks(unittest.TestCase):
                          section(REPORT, 'ENGINEERING MATERIALS COLLECTED'))
         for keep in ('Asteroids Prospected: 20', 'Hit Rate: 50.0%', 'Overall Quality: 28.0%', 'Best Performer: Platinum'):
             self.assertIn(keep, out)
+        self.assertEqual(section(out, 'ASTEROID YIELD DISTRIBUTION'), section(REPORT, 'ASTEROID YIELD DISTRIBUTION'))
+        self.assertEqual(section(out, 'MINERAL DISTRIBUTION'), section(REPORT, 'MINERAL DISTRIBUTION'))
         self.assertTrue(out.endswith('=== SESSION COMMENT ===\nLine one\nLine two\n'))
 
     def test_text_only_changes_leave_numbers_alone(self):
@@ -448,6 +467,53 @@ class AnalysisChecks(unittest.TestCase):
             found = ra.find_session_graphs(str(graphs), prefix)
             self.assertEqual(found['comparison'], str(graphs / 'mapped.png'))
             self.assertIn('timeline', found)
+            self.assertNotIn('distribution', found)
+            (graphs / 'Session_2026-11-16_12-00-05_Sol_A_Ring_Distribution.png').write_bytes(b'x')
+            self.assertIn('distribution', ra.find_session_graphs(str(graphs), prefix))
+
+    def test_yield_distribution_counts_ticked_minerals_per_asteroid(self):
+        sa = SessionAnalytics()
+        sa.start_session()
+        ticked, limits = ['Platinum', 'Painite', 'Void Opals'], {'Platinum': 20.0, 'Painite': 20.0, 'Void Opals': 0.0}
+
+        def prospect(materials, motherlode=''):
+            event = {'Materials': [{'Name': n, 'Proportion': p} for n, p in materials.items()]}
+            if motherlode:
+                event['MotherlodeMaterial'] = motherlode
+            sa.add_prospector_event(event, ticked, limits)
+        prospect({'Platinum': 22.0, 'Painite': 14.0, 'Osmium': 30.0})  # 36%, Osmium is not ticked
+        prospect({'Osmium': 25.0})                                       # none of the ticked minerals
+        prospect({'Platinum': 5.0})                                      # below every threshold, still counted
+        prospect({'Platinum': 45.0})
+        prospect({'Bauxite': 10.0}, motherlode='Void Opals')             # ticked core
+        prospect({'Bauxite': 10.0}, motherlode='Bromellite')             # unticked core counts by surface %
+        sa.add_prospector_event({'Materials': [{'Name': 'Platinum', 'Proportion': 50.0}], 'Remaining': 0.0},
+                                ticked, limits)                          # depleted: skipped
+        dist = sa.get_yield_distribution()
+        self.assertEqual(dist['total'], sa.get_total_asteroids())
+        self.assertEqual(dist['counts'], {'none': 2, 'under_10': 1, '10_20': 0, '20_30': 0, '30_40': 1,
+                                          '40_up': 1, 'core': 1})
+        self.assertEqual(dist['median'], 5.0)
+        self.assertEqual(dist['best'], 45.0)
+
+        import mining_statistics as ms
+        report = REPORT.replace(section(REPORT, ms.YIELD_SECTION),
+                                '\n'.join(ms.yield_report_lines(dist)) + '\n\n')
+        self.assertEqual(ms.parse_yield_distribution(report), dist)
+        self.assertIsNone(ms.parse_yield_distribution(rd._remove_section(REPORT, ms.YIELD_SECTION)))
+
+        # Every mineral counts here, ticked or not; the added 0% motherlode entries do not
+        rows = sa.get_mineral_distribution()
+        self.assertEqual(list(rows), ['Platinum', 'Bauxite', 'Osmium', 'Painite'])
+        self.assertEqual(rows['Osmium'], {'found': 2, 'under_10': 0, '10_20': 0, '20_30': 1, '30_40': 1, '40_up': 0})
+        self.assertEqual(rows['Platinum']['found'], 3)
+        self.assertNotIn('Void Opals', rows)
+        report = REPORT.replace(section(REPORT, ms.MINERAL_SECTION),
+                                '\n'.join(ms.mineral_report_lines(rows, 6)) + '\n\n')
+        self.assertEqual(ms.parse_mineral_distribution(report), (rows, 6))
+        self.assertIsNone(ms.parse_mineral_distribution(rd._remove_section(REPORT, ms.MINERAL_SECTION)))
+        self.assertEqual([ms.yield_bucket(p) for p in (0, 0.1, 9.99, 10, 19.9, 20, 39.9, 40, 80)],
+                         ['none', 'under_10', 'under_10', '10_20', '10_20', '20_30', '30_40', '40_up', '40_up'])
 
     def test_remove_screenshot_only_deletes_copies(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -701,6 +767,10 @@ class ViewChecks(unittest.TestCase):
             self.assertIn('11.0', texts)
             self.assertIn('Session performance', texts)
             self.assertIn('Ring quality', texts)
+            self.assertIn('Minerals Mined', texts)
+            self.assertIn('Yield Distribution – Selected Minerals', texts)
+            self.assertIn('Median asteroid 15.0%  ·  Best asteroid 46.5%  ·  20 asteroids', texts)
+            self.assertIn('Yield Distribution – All Minerals', texts)
             p._rd_set_page('media')
             texts = self._texts(p._rd_page_body)
             self.assertIn('Yield timeline', texts)

@@ -55,6 +55,112 @@ def parse_mineral_performance(session_file_path):
                 results.setdefault(current, {})[field] = int(value) if field in ('hits', 'core_hits') else value
     return results
 
+
+# Fixed 10% steps for the combined % of the ticked minerals in one asteroid. An asteroid with
+# a ticked motherlode counts as 'core' instead, since its surface % says little about its value.
+YIELD_BUCKETS = ('none', 'under_10', '10_20', '20_30', '30_40', '40_up', 'core')
+YIELD_SECTION = 'ASTEROID YIELD DISTRIBUTION'
+_YIELD_REPORT_LABELS = {'none': 'None', 'under_10': 'Under 10%', '10_20': '10-20%', '20_30': '20-30%',
+                        '30_40': '30-40%', '40_up': '40% and up', 'core': 'Core'}
+
+
+def yield_bucket(pct, core=False):
+    if core:
+        return 'core'
+    if pct <= 0:
+        return 'none'
+    if pct >= 40:
+        return '40_up'
+    return YIELD_BUCKETS[1 + int(pct // 10)]
+
+
+def yield_distribution(asteroids):
+    """{'counts', 'total', 'median', 'best'} from (combined %, core) pairs; median and best leave out core asteroids."""
+    import statistics
+    counts = dict.fromkeys(YIELD_BUCKETS, 0)
+    for pct, core in asteroids:
+        counts[yield_bucket(pct, core)] += 1
+    values = [pct for pct, core in asteroids if not core]
+    return {'counts': counts, 'total': len(asteroids),
+            'median': statistics.median(values) if values else None,
+            'best': max(values) if values else None}
+
+
+def yield_report_lines(dist):
+    lines = ["Ticked minerals combined per asteroid"]
+    for key in YIELD_BUCKETS:
+        if key != 'core' or dist['counts']['core']:
+            lines.append(f"{_YIELD_REPORT_LABELS[key]}: {dist['counts'][key]}")
+    if dist['median'] is not None:
+        lines.append(f"Median Asteroid: {dist['median']:.1f}%")
+        lines.append(f"Best Asteroid: {dist['best']:.1f}%")
+    return lines
+
+
+def parse_yield_distribution(content):
+    """The distribution saved in a report, or None for reports made before it was added."""
+    import re
+    section = re.search(rf'^=== {YIELD_SECTION} ===[ \t]*\n(.*?)(?=^===|\Z)', content or '', re.S | re.M)
+    if not section:
+        return None
+    text = section.group(1)
+    counts = dict.fromkeys(YIELD_BUCKETS, 0)
+    for key, label in _YIELD_REPORT_LABELS.items():
+        found = re.search(rf'^{re.escape(label)}:\s*(\d+)\s*$', text, re.M)
+        if found:
+            counts[key] = int(found.group(1))
+
+    def pct(name):
+        found = re.search(rf'^{name}:\s*([\d.]+)%', text, re.M)
+        return float(found.group(1)) if found else None
+    return {'counts': counts, 'total': sum(counts.values()),
+            'median': pct('Median Asteroid'), 'best': pct('Best Asteroid')}
+
+
+# Every mineral the prospector reported, whatever is ticked in Announcements (surface % only)
+MINERAL_BUCKETS = YIELD_BUCKETS[1:6]
+MINERAL_SECTION = 'MINERAL DISTRIBUTION'
+
+
+def mineral_distribution(asteroids):
+    """{mineral: {'found': n, bucket: n}} from one {mineral: %} dict per asteroid, most often found first."""
+    rows = {}
+    for minerals in asteroids:
+        for name, pct in minerals.items():
+            if pct > 0:
+                row = rows.setdefault(name, dict.fromkeys(('found',) + MINERAL_BUCKETS, 0))
+                row['found'] += 1
+                row[yield_bucket(pct)] += 1
+    return dict(sorted(rows.items(), key=lambda kv: (-kv[1]['found'], kv[0])))
+
+
+def mineral_report_lines(rows, total):
+    lines = [f"Every mineral found, out of {total} asteroids"]
+    for name, row in rows.items():
+        steps = "; ".join(f"{_YIELD_REPORT_LABELS[key]}: {row[key]}" for key in MINERAL_BUCKETS)
+        lines.append(f"{name}: found {row['found']}/{total}; {steps}")
+    return lines
+
+
+def parse_mineral_distribution(content):
+    """(rows, asteroid total) saved in a report, or None for reports made before it was added."""
+    import re
+    section = re.search(rf'^=== {MINERAL_SECTION} ===[ \t]*\n(.*?)(?=^===|\Z)', content or '', re.S | re.M)
+    if not section:
+        return None
+    rows, total = {}, 0
+    for line in section.group(1).splitlines():
+        found = re.match(r'^(.+?): found (\d+)/(\d+); (.*)$', line.strip())
+        if not found:
+            continue
+        total = int(found.group(3))
+        row = {'found': int(found.group(2))}
+        for key in MINERAL_BUCKETS:
+            step = re.search(rf'(?:^|; ){re.escape(_YIELD_REPORT_LABELS[key])}: (\d+)', found.group(4))
+            row[key] = int(step.group(1)) if step else 0
+        rows[found.group(1)] = row
+    return (rows, total) if rows else None
+
 @dataclass
 class MaterialFind:
     """Represents a single material find from prospector analysis"""
@@ -156,7 +262,9 @@ class SessionAnalytics:
         self.total_asteroids_prospected = 0
         self.asteroids_with_materials = 0
         self.core_asteroids_found = 0  # Track core asteroids (motherlode detected)
-        
+        self.asteroid_yields: List[Tuple[float, bool]] = []  # (combined ticked %, ticked motherlode) per asteroid
+        self.asteroid_minerals: List[Dict[str, float]] = []  # every mineral's surface % per asteroid
+
     def start_session(self) -> None:
         """Start a new mining session"""
         self.reset_session()
@@ -176,6 +284,8 @@ class SessionAnalytics:
         self.total_asteroids_prospected = 0
         self.asteroids_with_materials = 0
         self.core_asteroids_found = 0
+        self.asteroid_yields.clear()
+        self.asteroid_minerals.clear()
         self.session_start_time = None
         log.debug("Session statistics reset")
     
@@ -273,6 +383,11 @@ class SessionAnalytics:
         # Track asteroids that had valuable materials meeting thresholds
         if has_valuable_materials:
             self.asteroids_with_materials += 1
+
+        selected = {sel.lower() for sel in selected_materials}
+        ticked = {name: pct for name, pct in materials_found.items() if name.lower() in selected}
+        self.asteroid_yields.append((sum(ticked.values()), any(name in core_materials for name in ticked)))
+        self.asteroid_minerals.append({name: pct for name, pct in materials_found.items() if pct > 0})
 
         log.debug(f"Processed asteroid {self.total_asteroids_prospected}: {len(materials_found)} materials found")
     
@@ -428,6 +543,12 @@ class SessionAnalytics:
             'core_asteroids': self.core_asteroids_found
         }
     
+    def get_yield_distribution(self) -> Dict:
+        return yield_distribution(self.asteroid_yields)
+
+    def get_mineral_distribution(self) -> Dict:
+        return mineral_distribution(self.asteroid_minerals)
+
     def get_total_asteroids(self) -> int:
         """Get total number of asteroids prospected"""
         return self.total_asteroids_prospected

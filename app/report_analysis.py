@@ -464,7 +464,7 @@ def core_asteroids_from_report(content):
 
 
 def find_session_graphs(graphs_dir, session_prefix):
-    """{'timeline': path, 'comparison': path} for this session's saved graphs (missing keys if none).
+    """{'timeline', 'comparison', 'distribution': path} for this session's saved graphs (missing keys if none).
 
     session_prefix is Session_<YYYY-MM-DD_HH-MM-SS>_<System>_<Body> as the graph saver builds it.
     """
@@ -485,7 +485,8 @@ def find_session_graphs(graphs_dir, session_prefix):
                 if len(other) >= 4 and (other[1], other[2].split('-')[:2], other[3:]) == minute:
                     entry = value
                     break
-    for key, field, suffix in (('timeline', 'timeline_graph', 'Timeline'), ('comparison', 'comparison_graph', 'Comparison')):
+    for key, field, suffix in (('timeline', 'timeline_graph', 'Timeline'), ('comparison', 'comparison_graph', 'Comparison'),
+                               ('distribution', 'distribution_graph', 'Distribution')):
         name = (entry or {}).get(field) if isinstance(entry, dict) else None
         path = os.path.join(graphs_dir, name) if name else None
         if not path or not os.path.exists(path):
