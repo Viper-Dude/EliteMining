@@ -1063,7 +1063,7 @@
     "tips_help": "Tipps/Hilfe:",
     "tip_core_mining": "Für Kernbergbau, setze Pulswellenanalysator und Prospektordrohne in die gleiche Feuergruppe mit verschiedenen Feuertasten.",
     "tip_collector": "Setze deine Sammeldrohnen in die gleiche Feuergruppe wie deine Bergbaulaser und MVR.",
-    "tip_surface_scanner": "Setze den Detail-Oberflächenscanner auf Primär und den Discovery-Scanner auf Sekundär, in der gleichen Feuergruppe.",
+    "tip_surface_scanner": "Stelle den Detail-Oberflächenscanner auf Primär und den Discovery-Scanner auf Sekundär, in der gleichen Feuergruppe.",
     "tip_clear_jump": "\"Clear and Jump\" löst die Massesperre, springt dann in den Supercruise, zum ausgewählten System oder verlässt den Supercruise.",
     "tip_stop_all": "Verwende \"Alle Profilbefehle stoppen\" in VoiceAttack, um jede aktive Sequenz zu unterbrechen.",
     "timer_laser_first": "Dauer für das Feuern der Bergbaulaser (erste Periode)",

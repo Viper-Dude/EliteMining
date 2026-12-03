@@ -211,4 +211,7 @@ COMMAND_RENAMES = {
         "What is the continuous prospector sequence status;"
         "Say status for continuous prospector sequence"
     ),
+    "Stop and reset all profile command;Stop all;Reset all;Stop and Reset": (
+        "Stop and reset all profile commands;Stop all;Reset all;Stop and Reset"
+    ),
 }

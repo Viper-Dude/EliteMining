@@ -287,7 +287,7 @@ All FSD Jump Sequence settings above are saved as part of ship presets.
 
 💡 **Tip:** Use "Stop all profile commands" in VoiceAttack to interrupt any active sequence.
 
-💡 **Reset interrupted / out-of-sync sequences:** If a mining sequence is interrupted and a toggle ends up in the wrong state (e.g. lasers won't fire when they should), use the **"Stop and Reset"** command (also recognised: *"Stop all"*, *"Reset all"*) to clear every sequence flag and return the profile to a clean baseline.
+💡 **Reset interrupted / out-of-sync sequences:** If a mining sequence is interrupted and a toggle ends up in the wrong state (e.g. lasers won't fire when they should), use the **"Stop and Reset"** command (also recognised: *"Stop and reset all profile commands"*, *"Stop all"*, *"Reset all"*) to clear every sequence flag and return the profile to a clean baseline.
 
 ### Voice Feedback
 

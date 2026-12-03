@@ -104919,7 +104919,7 @@
       <SingleTapDelayedInvoked>false</SingleTapDelayedInvoked>
       <SleepFlag>0</SleepFlag>
       <Id>0f366074-a38d-415c-9a90-4bbd804823c5</Id>
-      <CommandString>Stop and reset all profile command;Stop all;Reset all;Stop and Reset</CommandString>
+      <CommandString>Stop and reset all profile commands;Stop all;Reset all;Stop and Reset</CommandString>
       <ActionSequence>
         <CommandAction>
           <PairingSet>false</PairingSet>

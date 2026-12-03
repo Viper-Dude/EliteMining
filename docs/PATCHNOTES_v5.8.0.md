@@ -3,10 +3,7 @@
 
 ## New Features & Improvements
 
-- For VoiceAttack users with the EliteMining profile, the Firegroups & Fire Buttons tab now tells you where to put the Detailed Surface Scanner.
-
-## Bug Fixes
-
+- For VoiceAttack users with the EliteMining profile, a new tip in the Firegroups & Fire Buttons tab shows which fire buttons to use for the Discovery scanner and the Detailed Surface Scanner.
 
 
 ### Voiceattack Profile - update to v5.8.0
