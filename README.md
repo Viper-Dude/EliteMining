@@ -591,12 +591,12 @@ Complete [VoiceAttack installation](#voiceattack--installation) first, then conf
 |-----------|----|-------------|-------|
 | Mining Lasers (MVR) | Preset/Command | Primary | – |
 | Discovery Scanner | Preset/Command | Secondary | Recommended, the honk fires it |
-| Detailed Surface Scanner | Same as Discovery Scanner | Primary | Must set manually, fired from your stick (Fire Button 1) |
+| Detailed Surface Scanner | Same as Discovery Scanner | Primary | Must set manually, manual fire (Fire Button 1) |
 | Prospector Limpet Controller | Preset/Command | Secondary | Same firegroup as PWA for core mining |
 | Pulse Wave Analyser | Preset/Command | Primary | – |
-| Seismic Charge Launcher | Preset/Command | Primary | Fired from your stick (Fire Button 1) |
-| Weapons | Preset/Command | – | – |
-| Sub-surface Displ Missile | Preset/Command | Primary | Fired from your stick (Fire Button 1) |
+| Seismic Charge Launcher | Preset/Command | Primary | Manual fire (Fire Button 1) |
+| Weapons | Preset/Command | Primary and Secondary | Manual fire |
+| Sub-surface Displ Missile | Preset/Command | Primary | Manual fire (Fire Button 1) |
 | Collector Limpet Controller | Same as Mining Lasers | – | Must set manually |
 
 > **⚠️ Important for Automated Firegroup Switching:**  
