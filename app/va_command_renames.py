@@ -9,18 +9,6 @@ COMMAND_RENAMES = {
         "Say settings for power;Say power setting;Say power settings;"
         "Check power settings;Check power settings status;What are my power settings"
     ),
-    "Set Toggle for power settings to [0..1];Enable power settings;"
-    "Disable power settings;Turn on power settings;Turn off power settings": (
-        "Set power settings to balanced power;Set power settings to balanced;"
-        "Set power setting to balanced;Set power settings to maximum power;"
-        "Set power settings to max engines;"
-        "Set power settings to maximum power to engines;"
-        "Set power setting to max engines;"
-        "Set power settings to maximum power to shields;"
-        "Set power settings to max shields;"
-        "Set power settings to maximum power to systems;"
-        "Set power setting to max shields"
-    ),
     "Set toggle for deselect prospector to [0..1];"
     "Set toggle for auto deselect prospector to [0..1];Enable prospector deselection;"
     "Disable prospector deselection;Turn on prospector deselection;"
