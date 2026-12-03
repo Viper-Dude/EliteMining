@@ -287,7 +287,7 @@ All FSD Jump Sequence settings above are saved as part of ship presets.
 
 💡 **Tip:** Use "Stop all profile commands" in VoiceAttack to interrupt any active sequence.
 
-💡 **Reset interrupted / out-of-sync sequences:** If a mining sequence is interrupted and a toggle ends up in the wrong state (e.g. lasers won't fire when they should), use the **"Stop and Reset"** command (also recognised: *"Stop and reset all profile commands"*, *"Stop all"*, *"Reset all"*) to clear every sequence flag and return the profile to a clean baseline.
+💡 **Reset interrupted / out-of-sync sequences:** If a mining sequence is interrupted and a toggle ends up in the wrong state (e.g. lasers won't fire when they should), use the **"Stop and Reset"** command (also recognised: *"Stop all"*, *"Reset all"*) to clear every sequence flag and return the profile to a clean baseline.
 
 ### Voice Feedback
 
@@ -590,7 +590,8 @@ Complete [VoiceAttack installation](#voiceattack--installation) first, then conf
 | Component | FG | Fire Button | Notes |
 |-----------|----|-------------|-------|
 | Mining Lasers (MVR) | Preset/Command | Primary | – |
-| Discovery Scanner | Preset/Command | Secondary | – |
+| Discovery Scanner | Preset/Command | Secondary | Recommended, the honk fires it |
+| Detailed Surface Scanner | Same as Discovery Scanner | Primary | Must set manually, fired from your stick |
 | Prospector Limpet Controller | Same as PWA | Secondary | Must set manually |
 | Pulse Wave Analyser | Preset/Command | Primary | – |
 | Seismic Charge Launcher | Preset/Command | – | – |
@@ -619,8 +620,8 @@ Complete [VoiceAttack installation](#voiceattack--installation) first, then conf
 | Deploy seismic charge launcher | Fire seismic charge |
 | Deploy Sub-Surface Displacement Missile | Fire SSDM |
 | Deploy weapons | Deploy hardpoints |
-| Start Pulse wave scanning | Enable PWA scanner |
-| Stop Pulse wave scanning | Disable PWA scanner |
+| Start Scanning for Cores | Enable PWA scanner |
+| Stop Scanning for Cores | Disable PWA scanner |
 | Clear and jump | Retract hardpoints and jump |
 | Toggle Listening | Enable/disable voice recognition |
 | Stop all | Emergency stop all sequences |
@@ -878,9 +879,10 @@ Configure how many times the laser mining extra sequence runs:
 | Start mining sequence | Begin automated mining |
 | Start prospector | Start prospector sequence |
 | Deploy Sub-Surface Displacement Missile | Fire SSDM |
-| Start Pulse wave scanning | Enable PWA scanner |
-| Stop Pulse wave scanning | Disable PWA scanner |
+| Start Scanning for Cores | Enable PWA scanner |
+| Stop Scanning for Cores | Disable PWA scanner |
 | Deploy seismic charge launcher | Fire seismic charge |
+| Discovery scan / Honk | Scan the system without jumping |
 | Clear and jump | Retract hardpoints and jump |
 | Deploy weapons | Deploy hardpoints |
 | Toggle Listening | Enable/disable voice recognition |
@@ -899,6 +901,7 @@ Configure how many times the laser mining extra sequence runs:
 | Swap sidebar panels | Swap Ship Presets and Cargo Monitor while the sidebar is visible |
 | Find best mining system | Show the Where to Mine view on the Hotspots tab |
 | Bookmark this location | Open the bookmark dialog with the current system and body filled in |
+| Plot next waypoint | Plot the next system of your planned route in the Galaxy Map |
 
 ### UI Navigation
 | Voice Command | Action |
@@ -909,11 +912,11 @@ Configure how many times the laser mining extra sequence runs:
 | Show mining missions | Switch to the Mining Missions sub-tab |
 | Show hotspots | Switch to the Hotspots tab |
 | Show market | Switch to the Market tab |
-| Show missions | Switch to Mining Missions tab |
-| Show ring guide | Switch to Ring Mining Reference tab |
+| Show route | Switch to the Route tab |
 | Show systems | Switch to the Systems tab |
+| Show fleet carrier | Switch to the Fleet Carrier tab |
 | Show distance | Switch to the Distance tab |
-| Show voice attack | Switch to VoiceAttack tab |
+| Show voiceattack tab | Switch to VoiceAttack tab |
 | Show bookmarks | Switch to Bookmarks tab |
 | Show settings | Switch to Settings tab |
 
@@ -939,11 +942,11 @@ Configure how many times the laser mining extra sequence runs:
 | Disable standard text overlay | Switch off standard text overlay mode |
 | Enable enhanced text overlay | Switch to enhanced prospector overlay mode |
 | Disable enhanced text overlay | Switch off enhanced prospector overlay mode |
-| Enable cargo text overlay | Turn on the cargo status overlay |
-| Disable cargo text overlay | Turn off the cargo status overlay |
+| Enable cargo monitor text overlay | Turn on the cargo status overlay |
+| Disable cargo monitor text overlay | Turn off the cargo status overlay |
 
 ### Settings Control
-Turn 15 EliteMining settings on or off, or hear how they are set, by voice. "Turn on ..." / "Turn off ..." and "Check ... status" phrases also work.
+Turn 15 EliteMining settings on or off, or hear how they are set, by voice. Most settings also have other phrases, such as "Turn on ..."; the Voice Commands tab lists them all.
 
 | Setting | Turn on | Turn off | Hear the setting |
 |---------|---------|----------|------------------|

@@ -1067,6 +1067,7 @@
     "tips_help": "Tips/help:",
     "tip_core_mining": "For core mining, Set Pulse Wave Analyser and Prospector Limpet to the same firegroup with different Fire Buttons.",
     "tip_collector": "Set your collector limpets to the same firegroup as your mining lasers and MVR.",
+    "tip_surface_scanner": "Put the Detailed Surface Scanner on Primary and the Discovery scanner on Secondary, in the same firegroup.",
     "tip_clear_jump": "\"Clear and Jump\" clears mass lock then enters supercruise, jumps to selected system, or drop from supercruise.",
     "tip_stop_all": "Use \"Stop all profile commands\" in VoiceAttack to interrupt any active sequence.",
     "timer_laser_first": "Duration for firing mining lasers (standard)",

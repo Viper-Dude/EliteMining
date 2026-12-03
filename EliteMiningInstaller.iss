@@ -1,6 +1,6 @@
 [Setup]
 AppName=EliteMining
-AppVersion=v5.7.9
+AppVersion=v5.8.0
 AppPublisher=CMDR ViperDude
 DefaultDirName={code:GetDefaultInstallDir}\EliteMining
 DisableDirPage=no
@@ -17,7 +17,7 @@ CloseApplications=no
 ; VA profile update notice — shown before install as a reminder to keep the profile option ticked.
 ; ENABLE  when this release includes a new VA profile:   remove the leading semicolon below
 ; DISABLE when no VA profile update in this release:     add a semicolon at the start of the line below
-;InfoBeforeFile=Voiceattack Profile\VA_PROFILE_UPDATE_NOTICE.txt
+InfoBeforeFile=Voiceattack Profile\VA_PROFILE_UPDATE_NOTICE.txt
 
 ; Place uninstaller in app folder
 UninstallFilesDir={app}
@@ -35,6 +35,9 @@ Type: files; Name: "{app}\app\bookmarks_debug.log"
 Type: files; Name: "{app}\app\Reports\.v430_wipe_done"
 ; Older installers created an unused Cards folder one level too high; remove it only if empty
 Type: dirifempty; Name: "{app}\app\Reports\Cards"
+; The commands doc dropped its version from the filename in v5.8.0
+Type: files; Name: "{app}\Doc\EliteMining VoiceAttack Commands v5.7.5.docx"
+Type: files; Name: "{app}\Doc\EliteMining VoiceAttack Commands v5.7.5.pdf"
 ; NOTE: Never delete profile files - user's choice what to keep
 ; The app handles profile version detection and keybind preservation
 ; v4.7.6+: Clean EliteAPI folder completely to ensure fresh install of all files (only if user confirmed)
@@ -109,7 +112,7 @@ Source: "NOTICE"; DestDir: "{app}"
 Name: "desktopicon"; Description: "Create a &desktop icon"; GroupDescription: "Additional icons:"
 ; VoiceAttack integration options (only shown if VA detected)
 Name: "installeliteva"; Description: "Install EliteVA v5.0.12 (VoiceAttack plugin)"; GroupDescription: "VoiceAttack Integration:"; Check: IsVADetected
-Name: "installvaprofile"; Description: "Install/Update VoiceAttack profile (v5.7.5)"; GroupDescription: "VoiceAttack Integration:"; Check: IsVADetected
+Name: "installvaprofile"; Description: "Install/Update VoiceAttack profile (v5.8.0)"; GroupDescription: "VoiceAttack Integration:"; Check: IsVADetected
 
 [Icons]
 ; Start Menu shortcut
@@ -493,7 +496,7 @@ begin
     ReleasePage.RichEditViewer.RTFText := AnsiString(BuildNoticeRtf(ReleaseLines, False));
   ExistingEliteAPIPath := '';
   ProfileNeedsUpdate := False;
-  BundledProfileVersion := '5.7.5';
+  BundledProfileVersion := '5.8.0';
   
   { DISABLED - plugin not used }
   { InstallPlugin := VADetected; }

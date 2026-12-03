@@ -7,6 +7,7 @@
 - New reports also show a yield distribution for every mineral found, whatever you selected in Announcements, so you can see what else the ring is good for.
 - The report Analysis page now shows how many different minerals you mined and which ones, for old reports too.
 - The cargo overlay now shows your cargo value, and you can hide it or the cargo-full time in General Settings.
+- You can now turn Auto Prices and Return to Hotspots on or off in General Settings too.
 - A list of all voice commands is now included in the Doc folder, as PDF and Word.
 
 

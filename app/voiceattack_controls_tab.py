@@ -357,6 +357,7 @@ class VoiceAttackControlsTabMixin:
         tips = [
             t('voiceattack.tip_core_mining'),
             t('voiceattack.tip_collector'),
+            t('voiceattack.tip_surface_scanner'),
             t('voiceattack.tip_clear_jump'),
             t('voiceattack.tip_stop_all'),
         ]
