@@ -326,6 +326,12 @@ class VoiceAttackControlsTabMixin:
                 self._ship_diff_widgets.append((fire_btn, "outline", "", (("Firegroups", tool, "btn"),)))
                 # Auto-save on change
                 self.tool_btn[tool].trace_add("write", lambda *args, t=tool: self._save_fire_button(t))
+            elif tool in ("Seismic charge launcher:", "Sub-surface displacement missile:", "Weapons:"):
+                # Fired manually after the profile switches firegroup. Seismic and missiles stay in analysis mode, where
+                # only the in-game Fire Button 1 fires; weapons switch to combat mode, where both buttons fire.
+                key = 'voiceattack.manual_fire_either' if tool == "Weapons:" else 'voiceattack.manual_fire_primary'
+                ttk.Label(frame, text=t(key),
+                          foreground=self.theme_colors["fg_muted"]).grid(row=row, column=2, columnspan=2, sticky="w")
             else:
                 ttk.Label(frame, text="—").grid(row=row, column=2, sticky="w")
             row += 1
@@ -355,11 +361,11 @@ class VoiceAttackControlsTabMixin:
         tip_header.grid(row=1, column=0, sticky="w", padx=8, pady=(10, 2))
 
         tips = [
+            t('voiceattack.tip_stick_fire_buttons'),
+            t('voiceattack.tip_prospector_button'),
             t('voiceattack.tip_core_mining'),
             t('voiceattack.tip_collector'),
             t('voiceattack.tip_surface_scanner'),
-            t('voiceattack.tip_clear_jump'),
-            t('voiceattack.tip_stop_all'),
         ]
         r = 2
         for tip in tips:
@@ -532,7 +538,12 @@ class VoiceAttackControlsTabMixin:
         # ============================================================
         # FSD JUMP SEQUENCE SUB-SECTION
         # ============================================================
-        ttk.Label(scrollable_frame, text=t('voiceattack.section_fsd_jump'), font=self._scaled_font(10, "bold")).grid(row=r, column=0, sticky="w", pady=(10, 2))
+        fsd_header = ttk.Frame(scrollable_frame)
+        fsd_header.grid(row=r, column=0, sticky="ew", pady=(10, 2))
+        fsd_header.columnconfigure(1, weight=1)
+        ttk.Label(fsd_header, text=t('voiceattack.section_fsd_jump'), font=self._scaled_font(10, "bold")).grid(row=0, column=0, sticky="w")
+        tk.Label(fsd_header, text=t('voiceattack.tip_clear_jump'),
+                 fg=_toggle_tip_fg, bg=_toggle_bg, font=self._scaled_font(8, "italic")).grid(row=0, column=1, sticky="")
         r += 1
 
         fsd_section_toggles = ["FSD Jump Sequence"]

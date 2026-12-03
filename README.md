@@ -591,13 +591,13 @@ Complete [VoiceAttack installation](#voiceattack--installation) first, then conf
 |-----------|----|-------------|-------|
 | Mining Lasers (MVR) | Preset/Command | Primary | – |
 | Discovery Scanner | Preset/Command | Secondary | Recommended, the honk fires it |
-| Detailed Surface Scanner | Same as Discovery Scanner | Primary | Must set manually, fired from your stick |
-| Prospector Limpet Controller | Same as PWA | Secondary | Must set manually |
+| Detailed Surface Scanner | Same as Discovery Scanner | Primary | Must set manually, fired from your stick (Fire Button 1) |
+| Prospector Limpet Controller | Preset/Command | Secondary | Same firegroup as PWA for core mining |
 | Pulse Wave Analyser | Preset/Command | Primary | – |
-| Seismic Charge Launcher | Preset/Command | – | – |
+| Seismic Charge Launcher | Preset/Command | Primary | Fired from your stick (Fire Button 1) |
 | Weapons | Preset/Command | – | – |
-| Sub-surface Displ Missile | Preset/Command | – | – |
-| Collector Limpet Controller | Preset/Command | – | Must set manually |
+| Sub-surface Displ Missile | Preset/Command | Primary | Fired from your stick (Fire Button 1) |
+| Collector Limpet Controller | Same as Mining Lasers | – | Must set manually |
 
 > **⚠️ Important for Automated Firegroup Switching:**  
 > For the mining sequence automation to work correctly, **ALL firegroups (A through H) must be populated** in Elite Dangerous, even if you don't actively use them. Not populated firegroups will prevent automatic switching.
@@ -605,11 +605,16 @@ Complete [VoiceAttack installation](#voiceattack--installation) first, then conf
 > <img src="Screenshot/elite_dangerous_firegroups.png" width="900"><br>
 > *Example: All 8 firegroups configured (A-H). Unused groups can have any weapon assigned.*
 
-> **⚠️ Important for Prospector Sequence:**  
-> For the prospector sequence to work correctly, make sure your **joystick or HOTAS fire button is not bound to the same fire button assigned to the Prospector Limpet Controller** in Elite Dangerous. If it is, the joystick will interfere with the automated sequence and prevent it from firing correctly.
+> **⚠️ Recommended setup for fire buttons and the Prospector Sequence:**  
+> - Bind your stick's **Fire Button 1 to Primary Fire** in the Elite Dangerous controls. Seismic charges, displacement missiles and the Detailed Surface Scanner use this button.
+> - Leave **Secondary Fire without a joystick binding** in game, and bind that stick button in the VoiceAttack profile instead.
+> - Bind **"Start prospector sequence"** in VoiceAttack to a **different stick button than Primary Fire**.
+> - Give both Primary Fire and Secondary Fire a **keyboard key** in the game controls. EliteVA reads those keys and the profile presses them (see [Keybind Requirement for EliteVA](#keybind-requirement-for-eliteva)).
+>
+> *Why:* the game reacts to a stick press straight away, in the firegroup you're in at that moment. If "Start prospector sequence" is on your Primary Fire button and you're in your seismic charge firegroup, one press fires a seismic charge and starts the prospector sequence at the same time.
 > 
 > <img src="Screenshot/elite_dangerous_fire_bindings.png" width="700"><br>
-> *Example: JOY 1 is bound to Primary Fire. If your Prospector Limpet Controller is also set to Primary, remove the joystick binding from Primary Fire in the Elite Dangerous controls menu.*
+> *Example: JOY 1 is bound to Primary Fire. Secondary Fire has only a keyboard key.*
 
 ### Key / HOTAS Bindings  
 | Action | Description |
