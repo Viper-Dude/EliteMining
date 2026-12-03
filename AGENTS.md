@@ -64,6 +64,7 @@
 - Code that adds `.vap` elements must insert them in `COMMAND_ELEMENT_ORDER` (`app/va_keybind_applier.py`), and checks must test that order; VoiceAttack silently ignores out-of-order elements.
 - Renaming a player command requires a `COMMAND_RENAMES` entry (`app/va_command_renames.py`), or players lose that command's shortcut.
 - Write all `Variables/*.txt` values with `_atomic_write_text()`; values are NATO phonetic and case-sensitive.
+- After any `.vap` change, check whether the docs still match: the README command tables and setup notes, and `Doc/EliteMining VoiceAttack Commands.docx` plus its PDF (edit via Word COM, then re-export the PDF). Update them when a spoken phrase, category or setup rule changed, and tell the user if they didn't need changes.
 
 ## Git
 
