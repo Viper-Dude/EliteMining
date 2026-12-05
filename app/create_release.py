@@ -238,7 +238,6 @@ class ReleaseBuilder:
                 # The dev Reports folder holds the developer's own sessions, so ship only the empty structure
                 zipf.writestr("EliteMining/app/Reports/Mining Session/", "")
                 zipf.writestr("EliteMining/app/Reports/Mining Session/Cards/", "")
-                zipf.writestr("EliteMining/app/Reports/Mining Session/Detailed Reports/", "")
                 print("✅ Added: EliteMining/app/Reports/ (empty structure)")
                 
                 # Add localization folder (required for UI translations)
