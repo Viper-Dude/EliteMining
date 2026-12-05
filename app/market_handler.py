@@ -26,7 +26,8 @@ class MarketHandler:
         self.last_market_mtime = None
         self.current_system = None
         self.current_station = None
-    
+        self.on_market_data = None
+
     def process_journal_event(self, event: Dict):
         """
         Process journal events to update game state
@@ -88,7 +89,12 @@ class MarketHandler:
             
             # Record mtime only after a successful parse so a partial/empty write doesn't poison it
             self.last_market_mtime = file_mtime
-            
+            if self.on_market_data:
+                try:
+                    self.on_market_data(market_data)
+                except Exception as e:
+                    log.error(f"Market.json listener failed: {e}")
+
             # Convert Elite's format to EDDN format
             eddn_commodities = self._convert_commodities(commodities)
             

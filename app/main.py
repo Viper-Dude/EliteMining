@@ -934,6 +934,10 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         self._ship_presets_ready = True
         self.after_idle(self._handle_ship_info_changed)
 
+        carrier_parser = self.cargo_monitor.journal_parser
+        # Market.json is read on a worker thread; carrier data is only changed on the UI thread
+        self.market_handler.on_market_data = lambda market: self.after(0, carrier_parser.process_carrier_market, market)
+
         # Watch for Market.json changes to send to EDDN
         # Must be AFTER _build_ui() so prospector_panel.journal_dir is available
         from file_watcher import get_file_watcher
@@ -11707,6 +11711,7 @@ Your keybinds will need to be reconfigured manually."""
                         log.info(f"Startup: Regular scan - {len(journals_to_scan)} new journal file(s) since last scan")
                     self.after(0, lambda n=len(journals_to_scan): self._set_journal_scan_status(t('status_bar.journal_scanning_count').format(n=n) if n else t('status_bar.journal_up_to_date'), 0 if n else 3000))
 
+                self.cargo_monitor.journal_parser.backfill_carrier_deliveries(all_journals)
                 scanned_checkpoint = self._process_journals_for_catchup(journals_to_scan, is_full_sync=False, resume_offsets=resume_offsets)
                 if scanned_checkpoint:
                     self._save_journal_scan_checkpoint(*scanned_checkpoint)

@@ -263,6 +263,14 @@ class JournalParser:
             'jump_body': None,
             'jump_history': [],  # list of {timestamp, system} most recent first, max 10
             'last_updated': None,
+            'market_items': [],  # every commodity the own carrier's Market.json lists
+            'market_updated': None,
+            'commodity_names': {},
+            'trade_orders': {},  # commodity key -> {'sale'|'purchase': amount, 'price': price}
+            'deliveries': {},  # local date -> {commodity key: tons moved or sold to the carrier}
+            'deliveries_last_ts': None,
+            'deliveries_backfilled': False,
+            'docked_at_carrier': False,
         }
         self.on_carrier_updated = None  # set externally to receive update notifications
         self.on_carrier_progress = None
@@ -525,11 +533,19 @@ class JournalParser:
         'CarrierJump': 'process_carrier_jump_completed',
     }
 
+    _CARRIER_CARGO_EVENTS = ('Docked', 'Location', 'Undocked', 'LoadGame',
+                             'CargoTransfer', 'MarketSell', 'CarrierTradeOrder')
+    _CARRIER_CARGO_MARKERS = tuple(f'"event":"{kind}"' for kind in _CARRIER_CARGO_EVENTS)
+
     def process_carrier_event(self, event: Dict[str, Any]) -> None:
         kind = event.get('event')
-        handler = self._CARRIER_EVENT_HANDLERS.get(kind)
         # Squadron carrier events share these event names but must not overwrite the player's own carrier
-        if handler and event.get('CarrierType', 'FleetCarrier') == 'FleetCarrier':
+        if event.get('CarrierType', 'FleetCarrier') != 'FleetCarrier':
+            return
+        if kind in self._CARRIER_CARGO_EVENTS and self._apply_carrier_cargo_event(self.carrier_data, event):
+            self._notify_carrier_updated()
+        handler = self._CARRIER_EVENT_HANDLERS.get(kind)
+        if handler:
             if (kind in ('CarrierLocation', 'CarrierJumpRequest', 'CarrierJumpCancelled')
                     and self.carrier_data.get('carrier_id') is not None
                     and event.get('MarketID', event.get('CarrierID')) is not None
@@ -619,6 +635,7 @@ class JournalParser:
             for k, v in saved.items():
                 if k in self.carrier_data:
                     self.carrier_data[k] = v
+            self.carrier_data['jump_history'] = self._clean_jump_history(self.carrier_data['jump_history'])
             log.debug(f"[FC] Loaded saved carrier data for {self.carrier_data.get('name')}")
         except Exception as e:
             log.warning(f"[FC] Could not load saved carrier data: {e}")
@@ -670,9 +687,136 @@ class JournalParser:
         old_system = cd.get('system')
         if new_system and old_system and new_system != old_system:
             history = cd.get('jump_history') or []
+            # A restart rescans journal lines already seen live, so older events must not be added again
+            if history and timestamp and timestamp < (history[0].get('timestamp') or ''):
+                return
             if not history or history[0].get('system') != new_system:
                 entry = {'timestamp': timestamp, 'system': new_system, 'exact': exact}
                 cd['jump_history'] = ([entry] + history)[:10]
+
+    @staticmethod
+    def _clean_jump_history(history):
+        """Drop entries duplicated by earlier rescans, keeping the arrival of each stay."""
+        seen, unique = set(), []
+        for entry in history or []:
+            key = (entry.get('timestamp'), entry.get('system'))
+            if key not in seen:
+                seen.add(key)
+                unique.append(entry)
+        cleaned = []
+        for entry in sorted(unique, key=lambda e: e.get('timestamp') or ''):
+            if not cleaned or cleaned[-1].get('system') != entry.get('system'):
+                cleaned.append(entry)
+        return cleaned[::-1]
+
+    @staticmethod
+    def _commodity_key(name) -> str:
+        return (name or '').replace('$', '').replace('_name;', '').lower()
+
+    def _apply_carrier_cargo_event(self, state: Dict[str, Any], event: Dict[str, Any]) -> bool:
+        """Track docking at the own carrier, deliveries to it and its trade orders.
+
+        Works on carrier_data or a scratch dict with the same keys. Returns True when shown data changed.
+        """
+        kind = event.get('event')
+        if kind in ('Docked', 'Location'):
+            state['docked_at_carrier'] = bool(event.get('Docked', kind == 'Docked')
+                                              and event.get('StationType') == 'FleetCarrier'
+                                              and self._is_own_carrier(event))
+            return False
+        if kind in ('Undocked', 'LoadGame'):
+            state['docked_at_carrier'] = False
+            return False
+        if kind == 'CarrierTradeOrder':
+            if not self._is_own_carrier(event):
+                return False
+            key = self._commodity_key(event.get('Commodity'))
+            if event.get('CancelTrade'):
+                state['trade_orders'].pop(key, None)
+            elif 'PurchaseOrder' in event:
+                state['trade_orders'][key] = {'purchase': event['PurchaseOrder'], 'price': event.get('Price')}
+            elif 'SaleOrder' in event:
+                state['trade_orders'][key] = {'sale': event['SaleOrder'], 'price': event.get('Price')}
+            return True
+        if kind == 'CargoTransfer':
+            if not state['docked_at_carrier']:
+                return False
+            amounts = [(t.get('Type'), t.get('Count', 0), t.get('Type_Localised'))
+                       for t in event.get('Transfers', []) if t.get('Direction') == 'tocarrier']
+        elif kind == 'MarketSell' and self._is_own_carrier(event):
+            amounts = [(event.get('Type'), event.get('Count', 0), event.get('Type_Localised'))]
+        else:
+            return False
+        timestamp = event.get('timestamp') or ''
+        last = state['deliveries_last_ts']
+        if not amounts or not timestamp or (last and timestamp <= last):
+            return False
+        try:
+            day = datetime.fromisoformat(timestamp.replace('Z', '+00:00')).astimezone().date().isoformat()
+        except ValueError:
+            return False
+        # Replaced rather than changed in place: the tab may be reading these while catch-up runs
+        totals = dict(state['deliveries'].get(day, {}))
+        names = state['commodity_names']
+        new_names = {}
+        for name, count, localised in amounts:
+            key = self._commodity_key(name)
+            totals[key] = totals.get(key, 0) + count
+            if localised and key not in names:
+                new_names[key] = localised
+        state['deliveries'] = {**state['deliveries'], day: totals}
+        if new_names:
+            state['commodity_names'] = {**names, **new_names}
+        state['deliveries_last_ts'] = timestamp
+        return True
+
+    def backfill_carrier_deliveries(self, journal_files: List[str]) -> None:
+        """Rebuild delivery totals and trade orders once from every journal; later events arrive live."""
+        cd = self.carrier_data
+        if cd.get('deliveries_backfilled') or cd.get('carrier_id') is None:
+            return
+        state = {'docked_at_carrier': False, 'deliveries': {}, 'deliveries_last_ts': None, 'trade_orders': {},
+                 'commodity_names': {}}
+        for path in journal_files:
+            try:
+                with open(path, 'r', encoding='utf-8', errors='replace') as f:
+                    for line in f:
+                        if not any(marker in line for marker in self._CARRIER_CARGO_MARKERS):
+                            continue
+                        try:
+                            event = json.loads(line)
+                        except ValueError:
+                            continue
+                        if event.get('CarrierType', 'FleetCarrier') == 'FleetCarrier':
+                            self._apply_carrier_cargo_event(state, event)
+            except OSError as e:
+                log.warning(f"[FC] Could not read {path} for carrier deliveries: {e}")
+        # Names from the carrier market win over journal names
+        state['commodity_names'] = {**state['commodity_names'], **cd['commodity_names']}
+        cd.update(state, deliveries_backfilled=True)
+        self._notify_carrier_updated()
+
+    def process_carrier_market(self, market: Dict[str, Any]) -> None:
+        """Store the own carrier's stock and orders from Market.json, written when its market is opened."""
+        try:
+            if market.get('StationType') != 'FleetCarrier' or not self._is_own_carrier(market):
+                return
+            cd = self.carrier_data
+            timestamp = market.get('timestamp') or ''
+            if cd.get('market_updated') and timestamp <= cd['market_updated']:
+                return
+            items = []
+            for item in market.get('Items', []):
+                key = self._commodity_key(item.get('Name'))
+                if item.get('Name_Localised'):
+                    cd['commodity_names'][key] = item['Name_Localised']
+                items.append({'key': key, 'stock': item.get('Stock', 0), 'demand': item.get('Demand', 0),
+                              'sale_price': item.get('BuyPrice', 0), 'buy_price': item.get('SellPrice', 0)})
+            cd['market_items'] = items
+            cd['market_updated'] = timestamp
+            self._notify_carrier_updated()
+        except Exception as e:
+            log.warning(f"Error processing carrier Market.json: {e}")
 
     def process_carrier_location(self, event: Dict[str, Any]) -> None:
         """Process CarrierLocation event — where the carrier is parked."""

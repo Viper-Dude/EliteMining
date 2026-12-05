@@ -41,6 +41,7 @@
 - [Star Systems](#star-systems)
 - [Distance Calculator](#distance-calculator)
 - [Fleet Carrier](#fleet-carrier)
+  - [Carrier Commodities](#carrier-commodities)
 - [Backup & Restore](#backup--restore)
 - [Getting Started](#getting-started)
 - [Mining Session](#mining-session)
@@ -564,6 +565,17 @@ Monitor your fleet carrier status at a glance — populated automatically from y
 
 <img src="https://github.com/Viper-Dude/EliteMining/blob/main/Screenshot/fleet_carrier.png" width="900"><br>
 *Fleet Carrier tab showing live status, finances, services and cargo.*
+
+### Carrier Commodities
+
+Open **Fleet Carrier → Commodities** to see what your carrier is selling and what you have brought to it.
+
+- **Carrier Market** – Every commodity on your carrier's market with category, stock, sale price and value, plus buy orders with demand and price. Open your carrier's market while docked to update it.
+- **Delivered to Carrier** – Tons moved or sold to your carrier today, in the last 7 days and in total, counted from your journals.
+- **Sorting and columns** – Click a column header to sort, and use **Columns** to show, hide or reorder columns.
+
+<img src="Screenshot/fleet_carrier_commodity.png" alt="Fleet Carrier Commodities page showing carrier market stock and value, and cargo delivered to the carrier" width="900"><br>
+*Fleet Carrier Commodities page with market stock, total value and delivered cargo.*
 
 [Back to Top](#top)
 

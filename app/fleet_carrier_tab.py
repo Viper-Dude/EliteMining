@@ -7,21 +7,35 @@ from ui.theme import get_theme_colors
 
 import tkinter as tk
 from tkinter import ttk
+import tkinter.font as tkfont
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from config import scaled_font, scaled_px
 from app_utils import bind_mousewheel_recursive
+from column_visibility_helper import ColumnVisibilityMixin
+from commodity_catalog import COMMODITIES
+from journal_parser import JournalParser
+from ui.sort_indicator import apply_sort_arrow
+from ui.striped_treeview import StripedTreeview
 from copy import deepcopy
 
 log = logging.getLogger("EliteMining.FleetCarrierTab")
 
 try:
-    from localization import t
+    from localization import t, get_material
 except ImportError:
     def t(key, **kwargs):
         val = key.split(".")[-1]
         return val.format(**kwargs) if kwargs else val
+
+    def get_material(name):
+        return name
+
+_MARKET_COLUMNS = {"commodity": 160, "category": 140, "stock": 90, "sale_price": 110, "value": 140,
+                   "buy_order": 90, "needed": 100, "buy_price": 100}
+_DELIVERED_COLUMNS = {"commodity": 160, "category": 140, "today": 90, "week": 100, "total": 100}
+_TEXT_COLUMNS = {"commodity", "category"}
 
 
 # Crew role -> localization key suffix
@@ -62,6 +76,83 @@ def _fmt_ts(ts_str: str) -> str:
         return ts_str
 
 
+def _commodity_name(key: str, names: dict) -> str:
+    if key == "lowtemperaturediamond":
+        return t("fleet_carrier.ltd_short")
+    canonical = JournalParser.MATERIAL_NAME_MAP.get(key)
+    if canonical:
+        return get_material(canonical)
+    return names.get(key) or COMMODITIES.get(key, (key.capitalize(),))[0]
+
+
+def _is_commodity(key: str) -> bool:
+    """False for cargo the game doesn't trade as a commodity, such as limpets."""
+    return not (key in COMMODITIES and COMMODITIES[key][1] is None)
+
+
+def _commodity_category(key: str) -> str:
+    category = COMMODITIES.get(key, (None, None))[1]
+    return t(f"fleet_carrier.cat_{category}") if category else "-"
+
+
+def _fmt_num(value) -> str:
+    return f"{value:,}" if value is not None else "-"
+
+
+def sort_rows(rows: list[tuple], index: int, descending: bool, numeric: bool) -> list[tuple]:
+    """Sort shown rows by one column; rows without a value ("-") stay last either way."""
+    known = [row for row in rows if row[index] != "-"]
+    unknown = [row for row in rows if row[index] == "-"]
+    if numeric:
+        key = lambda row: float(row[index].replace(" cr", "").replace(",", ""))
+    else:
+        key = lambda row: row[index].lower()
+    return sorted(known, key=key, reverse=descending) + unknown
+
+
+def market_rows(cd: dict) -> tuple[list[tuple], int]:
+    """Return the table rows, highest value first, and the total value for sale."""
+    names = cd.get("commodity_names") or {}
+    orders = cd.get("trade_orders") or {}
+    rows = []
+    for item in cd.get("market_items") or []:
+        if not _is_commodity(item["key"]):
+            continue
+        key, stock, demand = item["key"], item["stock"], item["demand"]
+        selling = bool(stock and item["sale_price"])
+        purchase = (orders.get(key) or {}).get("purchase")
+        value = stock * item["sale_price"] if selling else None
+        rows.append((value or 0, _commodity_name(key, names), (
+            _commodity_name(key, names),
+            _commodity_category(key),
+            _fmt_num(stock) if stock else "-",
+            _fmt_credits(item["sale_price"]) if item["sale_price"] else "-",
+            _fmt_credits(value),
+            _fmt_num(purchase) if demand else "-",
+            _fmt_num(demand) if demand else "-",
+            _fmt_credits(item["buy_price"]) if demand else "-",
+        )))
+    rows.sort(key=lambda row: (-row[0], row[1]))
+    return [row[2] for row in rows], sum(row[0] for row in rows)
+
+
+def delivered_rows(cd: dict, today: date | None = None) -> list[tuple]:
+    today = today or date.today()
+    week_start = (today - timedelta(days=6)).isoformat()
+    totals = {}
+    for day, amounts in (cd.get("deliveries") or {}).items():
+        for key, count in amounts.items():
+            sums = totals.setdefault(key, [0, 0, 0])
+            sums[0] += count if day == today.isoformat() else 0
+            sums[1] += count if day >= week_start else 0
+            sums[2] += count
+    names = cd.get("commodity_names") or {}
+    rows = sorted(((_commodity_name(key, names), _commodity_category(key), *sums)
+                   for key, sums in totals.items() if sums[2] and _is_commodity(key)), key=lambda row: (-row[4], row[0]))
+    return [(name, category, _fmt_num(today_n), _fmt_num(week_n), _fmt_num(total_n))
+            for name, category, today_n, week_n, total_n in rows]
+
+
 def pending_jump(cd: dict) -> tuple[str | None, str] | None:
     dep = cd.get('jump_departure_time')
     if not dep:
@@ -93,7 +184,7 @@ def _countdown(departure_str: str) -> str:
         return ""
 
 
-class FleetCarrierTab(tk.Frame):
+class FleetCarrierTab(tk.Frame, ColumnVisibilityMixin):
     """Fleet Carrier information tab widget."""
 
     _COUNTDOWN_INTERVAL = 1000
@@ -120,6 +211,9 @@ class FleetCarrierTab(tk.Frame):
         self._countdown_job = None
         self._sv = {}
         self._history_snapshot = None
+        self._table_rows = {}
+        self._table_source = {}
+        self._table_sort = {}
         self._wheel_remainder = 0
         self._build_ui()
 
@@ -162,6 +256,7 @@ class FleetCarrierTab(tk.Frame):
             from ui.help_link import create_help_link
             create_help_link(hdr, help_anchor, t('fleet_carrier.help_tooltip'), ToolTip,
                               bg=self.hdr_bg, fg=self.fg_bright).pack(side="left", padx=(4, 0))
+        return hdr
 
     def _row(self, parent, label_key, sv_key, default="-", value_fg=None, copyable=False):
         row = tk.Frame(parent, bg=self.sect_bg)
@@ -206,8 +301,13 @@ class FleetCarrierTab(tk.Frame):
     # ------------------------------------------------------------------
 
     def _build_ui(self):
-        outer = tk.Frame(self, bg=self.bg)
-        outer.pack(fill="both", expand=True)
+        notebook = ttk.Notebook(self)
+        notebook.pack(fill="both", expand=True)
+        outer = tk.Frame(notebook, bg=self.bg)
+        cargo_page = tk.Frame(notebook, bg=self.bg)
+        notebook.add(outer, text=t("fleet_carrier.subtab_status"))
+        notebook.add(cargo_page, text=t("fleet_carrier.subtab_cargo"))
+        self._notebook = notebook
 
         canvas = tk.Canvas(outer, bg=self.bg, highlightthickness=0)
         scrollbar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
@@ -257,6 +357,17 @@ class FleetCarrierTab(tk.Frame):
         self._build_history_section(sf)
 
         bind_mousewheel_recursive(canvas, self._on_mousewheel)
+        paned = ttk.PanedWindow(cargo_page, orient=tk.VERTICAL)
+        paned.pack(fill="both", expand=True)
+        market_pane = tk.Frame(paned, bg=self.bg)
+        delivered_pane = tk.Frame(paned, bg=self.bg)
+        paned.add(market_pane, weight=1)
+        paned.add(delivered_pane, weight=1)
+        self._build_market_section(market_pane)
+        self._build_delivered_section(delivered_pane)
+        self._cargo_paned = paned
+        paned.bind("<Map>", self._restore_cargo_split)
+        paned.bind("<ButtonRelease-1>", self._save_cargo_split)
 
     def _build_status_section(self, parent):
         self._section_header(parent, "fleet_carrier.section_status", large=True, help_anchor="fleet-carrier")
@@ -347,6 +458,92 @@ class FleetCarrierTab(tk.Frame):
         self._row(sect, "fleet_carrier.label_free_space",     "cargo_free")
         self._row(sect, "fleet_carrier.label_crew_modules",   "cargo_crew")
         self._row(sect, "fleet_carrier.label_used_total",     "cargo_used_total")
+
+    def _build_market_section(self, parent):
+        header = self._section_header(parent, "fleet_carrier.section_market")
+        self._market_info = tk.Label(parent, text=t("fleet_carrier.market_none"), bg=self.bg, fg=self.fg_dim,
+                                     font=scaled_font(9, family="Helvetica"), justify="left", anchor="w")
+        self._market_info.pack(fill="x", padx=8, pady=(2, 2))
+        self._market_tree = self._table(parent, header, "fleet_carrier_market", _MARKET_COLUMNS)
+
+    def _build_delivered_section(self, parent):
+        header = self._section_header(parent, "fleet_carrier.section_delivered")
+        tk.Label(parent, text=t("fleet_carrier.delivered_help"), bg=self.bg, fg=self.fg_dim,
+                 font=scaled_font(9, family="Helvetica"), justify="left", anchor="w").pack(fill="x", padx=8, pady=(2, 2))
+        self._delivered_tree = self._table(parent, header, "fleet_carrier_delivered", _DELIVERED_COLUMNS)
+
+    def _table(self, parent, header, config_key, widths):
+        box = tk.Frame(parent, bg=self.bg)
+        box.pack(fill="both", expand=True, padx=4, pady=(0, 4))
+        columns = tuple(widths)
+        tree = StripedTreeview(box, columns=columns, show="headings", height=6,
+                               selectmode="browse", style="Marketplace.Treeview")
+        heading_font = tkfont.Font(font=scaled_font(9, "bold"))
+        for col in columns:
+            text = t(f"fleet_carrier.col_{col}")
+            minimum = max(heading_font.measure(text) + scaled_px(24), scaled_px(50))
+            tree.heading(col, text=text, anchor="w", command=lambda c=col: self._sort_table(tree, c))
+            tree.column(col, width=max(scaled_px(widths[col]), minimum), minwidth=minimum,
+                        anchor="w", stretch=False)
+        self.setup_column_visibility(tree, columns, {col: tree.column(col, "width") for col in columns},
+                                     config_key, use_displaycolumns=True, allow_reorder=True, persist_widths=True)
+        self._cv_add_columns_button(header, config_key).pack_configure(padx=(scaled_px(8), scaled_px(6)),
+                                                                       pady=scaled_px(2))
+        y_scroll = ttk.Scrollbar(box, orient="vertical", command=tree.yview)
+        x_scroll = ttk.Scrollbar(box, orient="horizontal", command=tree.xview)
+        tree.configure(yscrollcommand=y_scroll.set, xscrollcommand=x_scroll.set)
+        tree.grid(row=0, column=0, sticky="nsew")
+        y_scroll.grid(row=0, column=1, sticky="ns")
+        x_scroll.grid(row=1, column=0, sticky="ew")
+        box.rowconfigure(0, weight=1)
+        box.columnconfigure(0, weight=1)
+        return tree
+
+    def _restore_cargo_split(self, event=None):
+        self._cargo_paned.unbind("<Map>")
+        from config import _load_cfg
+        split = _load_cfg().get("fleet_carrier_cargo_split")
+        if split:
+            self._cargo_paned.after_idle(lambda: self._cargo_paned.sashpos(
+                0, int(split * self._cargo_paned.winfo_height())))
+
+    def _save_cargo_split(self, event=None):
+        height = self._cargo_paned.winfo_height()
+        if height > 1:
+            from config import update_config_value
+            update_config_value("fleet_carrier_cargo_split", round(self._cargo_paned.sashpos(0) / height, 3))
+
+    def _sort_table(self, tree, col):
+        key = str(tree)
+        current = self._table_sort.get(key)
+        descending = bool(current and current[0] == col and not current[1])
+        self._table_sort[key] = (col, descending)
+        apply_sort_arrow(tree, col, descending)
+        self._fill_table(tree, self._table_source.get(key, []))
+
+    def _fill_table(self, tree, rows):
+        key = str(tree)
+        self._table_source[key] = rows
+        sort = self._table_sort.get(key)
+        if sort:
+            col, descending = sort
+            rows = sort_rows(rows, tree["columns"].index(col), descending, col not in _TEXT_COLUMNS)
+        if self._table_rows.get(key) == rows:
+            return
+        self._table_rows[key] = rows
+        tree.delete(*tree.get_children())
+        for row in rows:
+            tree.insert("", "end", values=row)
+
+    def _refresh_cargo_tables(self, cd):
+        rows, total = market_rows(cd)
+        if cd.get("market_updated"):
+            self._market_info.config(text=t("fleet_carrier.market_as_of", time=_fmt_ts(cd["market_updated"]),
+                                             value=_fmt_credits(total)) + "\n" + t("fleet_carrier.market_hint"))
+        else:
+            self._market_info.config(text=t("fleet_carrier.market_none"))
+        self._fill_table(self._market_tree, rows)
+        self._fill_table(self._delivered_tree, delivered_rows(cd))
 
     def _build_history_section(self, parent):
         self._section_header(parent, "fleet_carrier.section_history")
@@ -453,6 +650,8 @@ class FleetCarrierTab(tk.Frame):
         self._sv["cargo_used_total"].set(
             t("fleet_carrier.used_of_fmt", used=used, total=total)
             if total is not None and used is not None else "-")
+
+        self._refresh_cargo_tables(cd)
 
         # Jump history
         history = cd.get("jump_history") or []

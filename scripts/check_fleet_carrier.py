@@ -55,6 +55,88 @@ class CarrierChecks(unittest.TestCase):
                 self.assertEqual(self.parser.carrier_data['system'], kind)
                 self.assertEqual(self.parser.carrier_data['jump_history'][0]['exact'], kind == 'CarrierJump')
 
+    def test_replayed_location_events_do_not_repeat_history(self):
+        stops = [('2026-11-26T14:00:10Z', 'Praea'), ('2026-11-26T14:22:10Z', 'Swoilz'),
+                 ('2026-11-26T15:00:10Z', 'Parrot')]
+        for timestamp, system in stops[:2] + stops:
+            self.parser.process_carrier_event(dict(event='CarrierLocation', timestamp=timestamp,
+                                                   CarrierID=111, StarSystem=system))
+        history = [entry['system'] for entry in self.parser.carrier_data['jump_history']]
+        self.assertEqual(history, ['Parrot', 'Swoilz', 'Praea'])
+
+    def test_saved_duplicate_history_is_cleaned_on_load(self):
+        entry = lambda timestamp, system: dict(timestamp=timestamp, system=system, exact=False)
+        saved = [entry('2026-11-26T15:00Z', 'Parrot'), entry('2026-11-26T14:22Z', 'Swoilz'),
+                 entry('2026-11-26T14:00Z', 'Praea'), entry('2026-11-26T14:22Z', 'Swoilz'),
+                 entry('2026-11-26T14:00Z', 'Praea'), entry('2026-11-24T06:20Z', 'Wregoe JT'),
+                 entry('2026-11-24T05:27Z', 'Wregoe CS'), entry('2026-11-23T14:45Z', 'Wregoe CS')]
+        Path(self.parser._carrier_save_path).write_text(json.dumps(dict(jump_history=saved)), encoding='utf-8')
+        self.parser._load_carrier_data()
+        self.assertEqual([(e['system'], e['timestamp']) for e in self.parser.carrier_data['jump_history']],
+                         [('Parrot', '2026-11-26T15:00Z'), ('Swoilz', '2026-11-26T14:22Z'),
+                          ('Praea', '2026-11-26T14:00Z'), ('Wregoe JT', '2026-11-24T06:20Z'),
+                          ('Wregoe CS', '2026-11-23T14:45Z')])
+
+    def cargo_events(self):
+        transfer = lambda ts, *items: dict(event='CargoTransfer', timestamp=ts, Transfers=[
+            dict(Type=name, Count=count, Direction=direction) for name, count, direction in items])
+        return [
+            transfer('2026-11-01T10:00:00Z', ('platinum', 50, 'tocarrier')),
+            dict(event='Docked', timestamp='2026-11-01T10:01:00Z', StationType='FleetCarrier', MarketID=222),
+            transfer('2026-11-01T10:02:00Z', ('platinum', 60, 'tocarrier')),
+            dict(event='Docked', timestamp='2026-11-01T11:00:00Z', StationType='FleetCarrier', MarketID=111,
+                 StarSystem='Sol'),
+            transfer('2026-11-01T11:01:00Z', ('platinum', 100, 'tocarrier'), ('drones', 20, 'toship')),
+            dict(event='MarketSell', timestamp='2026-11-01T11:02:00Z', MarketID=111, Type='painite', Count=7,
+                 Type_Localised='Painite Journal'),
+            dict(event='MarketSell', timestamp='2026-11-01T11:03:00Z', MarketID=333, Type='painite', Count=9),
+            dict(event='CarrierTradeOrder', timestamp='2026-11-01T11:04:00Z', CarrierID=111,
+                 CarrierType='FleetCarrier', Commodity='osmium', PurchaseOrder=500, Price=1000),
+            dict(event='CarrierTradeOrder', timestamp='2026-11-01T11:05:00Z', CarrierID=111,
+                 CarrierType='FleetCarrier', Commodity='gold', SaleOrder=10, Price=50),
+            dict(event='CarrierTradeOrder', timestamp='2026-11-01T11:06:00Z', CarrierID=111,
+                 CarrierType='FleetCarrier', Commodity='gold', CancelTrade=True),
+            dict(event='Undocked', timestamp='2026-11-01T12:00:00Z'),
+            transfer('2026-11-01T12:01:00Z', ('platinum', 70, 'tocarrier')),
+        ]
+
+    def test_deliveries_count_only_own_carrier_once(self):
+        events = self.cargo_events()
+        for event in events + events:
+            self.parser.process_carrier_event(event)
+        cd = self.parser.carrier_data
+        self.assertEqual(list(cd['deliveries'].values()), [{'platinum': 100, 'painite': 7}])
+        self.assertEqual(cd['trade_orders'], {'osmium': {'purchase': 500, 'price': 1000}})
+        self.assertFalse(cd['docked_at_carrier'])
+        self.assertEqual(cd['commodity_names'], {'painite': 'Painite Journal'})
+
+    def test_backfill_runs_once_and_matches_live_tracking(self):
+        path = Path(self.folder.name) / 'Journal.2026-11-01T090000.01.log'
+        path.write_text('\n'.join(json.dumps(e, separators=(', ', ':')) for e in self.cargo_events()) + '\n',
+                        encoding='utf-8')
+        self.parser.backfill_carrier_deliveries([str(path)])
+        cd = self.parser.carrier_data
+        self.assertTrue(cd['deliveries_backfilled'])
+        self.assertEqual(list(cd['deliveries'].values()), [{'platinum': 100, 'painite': 7}])
+        self.assertEqual(set(cd['trade_orders']), {'osmium'})
+        self.assertEqual(cd['commodity_names'], {'painite': 'Painite Journal'})
+        cd['deliveries'] = {}
+        self.parser.backfill_carrier_deliveries([str(path)])
+        self.assertEqual(cd['deliveries'], {})
+
+    def test_market_json_stores_own_carrier_stock_only(self):
+        market = dict(timestamp='2026-11-27T00:49:11Z', MarketID=111, StationType='FleetCarrier', Items=[
+            dict(Name='$platinum_name;', Name_Localised='Platinum', Stock=1673, Demand=0, BuyPrice=220895, SellPrice=0),
+            dict(Name='$osmium_name;', Name_Localised='Osmium', Stock=0, Demand=200, BuyPrice=0, SellPrice=5000),
+            dict(Name='$gold_name;', Name_Localised='Gold', Stock=0, Demand=0, BuyPrice=0, SellPrice=0)])
+        self.parser.process_carrier_market(dict(market, MarketID=222))
+        self.assertEqual(self.parser.carrier_data['market_items'], [])
+        self.parser.process_carrier_market(market)
+        items = self.parser.carrier_data['market_items']
+        self.assertEqual([item['key'] for item in items], ['platinum', 'osmium', 'gold'])
+        self.parser.process_carrier_market(dict(market, timestamp='2026-11-26T00:00:00Z', Items=[]))
+        self.assertEqual(len(self.parser.carrier_data['market_items']), 3)
+
     def test_unknown_owner_is_not_inferred_from_docking(self):
         self.parser.carrier_data.update(carrier_id=None, callsign=None)
         self.parser.process_carrier_event(self.event('Location', StationType='FleetCarrier',
@@ -238,6 +320,38 @@ class CarrierUIChecks(unittest.TestCase):
         self.assertEqual(self.tab._sv['status_docking'].get(), 'Mystery')
         self.assertEqual(self.tab._tax_lbl.cget('text'), '-')
 
+    def test_cargo_tables_show_stock_orders_and_deliveries(self):
+        today = datetime.now().date()
+        self.cd.update(
+            market_updated='2026-11-27T00:49:11Z', trade_orders={'osmium': {'purchase': 500, 'price': 5000}},
+            market_items=[dict(key='platinum', stock=10, demand=0, sale_price=1000, buy_price=0),
+                          dict(key='osmium', stock=0, demand=200, sale_price=0, buy_price=5000),
+                          dict(key='metaalloys', stock=0, demand=0, sale_price=900, buy_price=0),
+                          dict(key='drones', stock=50, demand=0, sale_price=100, buy_price=0)],
+            deliveries={today.isoformat(): {'platinum': 5},
+                        (today - timedelta(days=3)).isoformat(): {'platinum': 7, 'drones': 2,
+                                                                  'lowtemperaturediamond': 1},
+                        (today - timedelta(days=30)).isoformat(): {'painite': 9}})
+        self.tab._refresh(self.cd)
+        market = [self.tab._market_tree.item(i, 'values') for i in self.tab._market_tree.get_children()]
+        self.assertEqual(market[0], ('Platinum', 'Metals', '10', '1,000 cr', '10,000 cr', '-', '-', '-'))
+        self.assertEqual(market[1:], [('Meta-Alloys', 'Industrial Materials', '-', '900 cr', '-', '-', '-', '-'),
+                                      ('Osmium', 'Metals', '-', '-', '-', '500', '200', '5,000 cr')])
+        self.assertIn('10,000 cr', self.tab._market_info.cget('text'))
+        delivered = [self.tab._delivered_tree.item(i, 'values') for i in self.tab._delivered_tree.get_children()]
+        self.assertEqual(delivered, [('Platinum', 'Metals', '5', '12', '12'), ('Painite', 'Minerals', '0', '0', '9'),
+                                     ('Low Temp. Diamonds', 'Minerals', '0', '1', '1')])
+
+        names = lambda: [self.tab._market_tree.item(i, 'values')[0] for i in self.tab._market_tree.get_children()]
+        self.tab._sort_table(self.tab._market_tree, 'stock')
+        self.assertEqual(names(), ['Platinum', 'Meta-Alloys', 'Osmium'])
+        self.tab._sort_table(self.tab._market_tree, 'commodity')
+        self.tab._sort_table(self.tab._market_tree, 'commodity')
+        self.assertEqual(names(), ['Platinum', 'Osmium', 'Meta-Alloys'])
+        self.assertTrue(self.tab._market_tree.heading('commodity', 'text').endswith('▼'))
+        self.tab._refresh(self.cd)
+        self.assertEqual(names(), ['Platinum', 'Osmium', 'Meta-Alloys'])
+
     def test_small_wheel_steps_accumulate(self):
         self.tab._canvas.yview_scroll = Mock()
         for _ in range(3):
@@ -248,7 +362,8 @@ class CarrierUIChecks(unittest.TestCase):
         self.tab._refresh(dict(system='Sol'))
         children = self.tab._scroll_frame.pack_slaves()
         self.assertEqual(children.index(self.tab._hint_lbl), children.index(self.tab._help_frame) + 1)
-        fresh = FleetCarrierTab(self.root)
+        with patch('config.load_theme', return_value='dark_gray'):
+            fresh = FleetCarrierTab(self.root)
         children = fresh._scroll_frame.pack_slaves()
         self.assertEqual(children.index(fresh._no_data_lbl), children.index(fresh._help_frame) + 1)
 
