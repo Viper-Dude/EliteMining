@@ -230,7 +230,8 @@ class ServiceStatusChecks(unittest.TestCase):
                         self.assertIs(footer.master, actions)
                         self.assertEqual(int(footer.grid_info()['column']), 1)
                         self.assertEqual(footer.pack_slaves()[-1], label)
-                        self.assertEqual(label.cget('text'), translate('status_bar.services_checking'))
+                        dot = "● " if theme in ('modern', 'modern_slate', 'modern_orange') else ""
+                        self.assertEqual(label.cget('text'), dot + translate('status_bar.services_checking'))
                         market = translate('status_bar.market_api')
                         for statuses, overall, color in (
                                 (('online', 'online', 'online'), 'online', '#4FB87A'),
@@ -239,7 +240,7 @@ class ServiceStatusChecks(unittest.TestCase):
                             app._update_footer_indicator('eddn', statuses[0])
                             app._update_footer_indicator('spansh', statuses[1])
                             scope['_update_market_api_status'](app, statuses[2])
-                            self.assertEqual(label.cget('text'), translate('status_bar.services_' + overall))
+                            self.assertEqual(label.cget('text'), dot + translate('status_bar.services_' + overall))
                             self.assertEqual(label.cget('fg'), color)
                             self.assertEqual(app._footer_services_tip.text.splitlines()[-1],
                                              translate('system_finder.service_' + statuses[2]).format(service=market))
