@@ -210,6 +210,7 @@ class FillTests(unittest.TestCase):
         tree.get_children.return_value = ()
         tree.insert.side_effect = ['r1', 'r2']
         v._mm_tree = tree
+        v._mm_sorter = Mock()
         v._format_pad_size = lambda pad: pad or '-'
         v._format_data_age = lambda ts: ts
         hit = {'mineral': 'Platinum', 'system': 'Fort', 'ring': 'A Ring', 'state': 'Fortified', 'distance': 10.0,
@@ -446,6 +447,7 @@ class PowerPlayRecheckTests(unittest.TestCase):
         v = self.make()
         v._mm.setdefault('outdated', set()).add('Mine A')
         v._mm_tree = Mock()
+        v._mm_sorter = Mock()
         v._mm_tree.get_children.return_value = ()
         MeritMinerMixin._mm_fill(v, [])  # make_view replaces _mm_fill with a Mock
         self.assertEqual(v._mm['outdated'], set())

@@ -1,5 +1,6 @@
 """Whole-hold sale plans using reported market prices and demand."""
 from ui.striped_treeview import StripedTreeview
+from ui.table_sort import TableSorter
 from ui.themed_checkbox import ThemedCheckbutton
 from ui.theme import get_theme_colors, modern_color
 import math
@@ -271,6 +272,9 @@ class CargoSellPlanner(ColumnVisibilityMixin):
         self._context_handlers[config_key] = lambda event: self._system_menu(event, tree)
         tree.bind('<Double-1>', lambda event: self._open_row_system(event, tree))
         add_header_tooltips(tree, lambda column: t('sell_hold.header_tips.' + column))
+        if columns[0] == 'plan':
+            # Stop details stay in travel order, so only the sale options sort
+            self._plan_sorter = TableSorter(tree)
         tree.bind('<ButtonRelease-1>', self._save_layout, add='+')
         y = ttk.Scrollbar(box, orient='vertical', command=tree.yview)
         x = ttk.Scrollbar(box, orient='horizontal', command=tree.xview)
@@ -370,6 +374,7 @@ class CargoSellPlanner(ColumnVisibilityMixin):
                 f"{plan['total']:,.0f}", plan['sold'], plan['unsold'], distance, arrival,
                 f"{plan['total'] - baseline['total']:+,.0f}"))
             self.plans[item] = plan
+        self._plan_sorter.reapply()
         if self.tree.get_children():
             self.tree.selection_set(self.tree.get_children()[0])
 

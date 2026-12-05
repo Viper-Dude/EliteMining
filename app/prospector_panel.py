@@ -1,4 +1,5 @@
 from ui.striped_treeview import StripedTreeview
+from ui.table_sort import TableSorter
 from ui.themed_checkbox import ThemedCheckbutton
 from ui.theme import modern_color
 from ui.tooltip import build_tooltip_label
@@ -2069,6 +2070,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         
         # Double-click on Hits column to edit (for correcting accidental double prospects)
         self.stats_tree.bind("<Double-1>", self._on_stats_tree_double_click)
+        self._stats_sorter = TableSorter(self.stats_tree)
         
         self.stats_tree.grid(row=0, column=0, sticky="ew")
         
@@ -4385,6 +4387,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                     self._apply_stats_rows_full(rows)
             else:
                 self._apply_stats_rows_full(rows)
+            self._stats_sorter.reapply()
 
             # ── summary label & graphs (unchanged) ──────────────────────────────
             summary_data     = self.session_analytics.get_quality_summary(self.min_pct_map)

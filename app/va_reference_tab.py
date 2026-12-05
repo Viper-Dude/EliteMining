@@ -9,6 +9,7 @@ from tkinter import font as tkfont, ttk
 from config import _load_cfg, load_theme, scaled_font, scaled_px, update_config_value
 from localization import t
 from ui.striped_treeview import StripedTreeview
+from ui.table_sort import TableSorter
 from ui.theme import get_theme_colors
 from va_phrase_reference import GROUPS, ReferenceEntry, ReferenceRow, load_reference, reference_rows
 
@@ -68,6 +69,7 @@ class VoiceCommandsTab(ttk.Frame):
             self._tree.heading(column, text=label, anchor="w")
             self._tree.column(column, width=width, minwidth=min_width, anchor="w", stretch=False)
 
+        self._sorter = TableSorter(self._tree)
         vertical = ttk.Scrollbar(table, orient="vertical", command=self._tree.yview)
         horizontal = ttk.Scrollbar(table, orient="horizontal", command=self._tree.xview)
         self._tree.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
@@ -170,6 +172,7 @@ class VoiceCommandsTab(ttk.Frame):
             count = f"+{len(row.other_phrases)}" if row.other_phrases else ""
             item = self._tree.insert("", "end", values=(row.main_phrase, count, self._group_labels[row.group]))
             self._row_details[item] = row
+        self._sorter.reapply()
         self._show_details()
 
         status = self._load_status or ("empty" if not self._row_details else None)

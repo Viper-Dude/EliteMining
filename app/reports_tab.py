@@ -331,7 +331,7 @@ class ReportsTabMixin:
                 items = [(self.reports_tree_tab.set(item, col), item) for item in self.reports_tree_tab.get_children('')]
                 
                 # Smart sorting based on column type  
-                numeric_cols = {"tons", "tph", "tons_per", "hit_rate", "quality", "materials", "asteroids", "prospects", "total_hits", "rank"}
+                numeric_cols = {"tons", "tph", "tons_per", "hit_rate", "quality", "materials", "asteroids", "prospects", "total_hits", "core_hits", "rank"}
                 if col == 'cargo':
                     # Sort by T/hr of the first (primary) material listed in the cargo column
                     import re as _re
@@ -428,6 +428,8 @@ class ReportsTabMixin:
         # Set commands for all tab treeview columns
         self.reports_tree_tab.heading("date", command=lambda: sort_tab_col("date"))
         self.reports_tree_tab.heading("duration", command=lambda: sort_tab_col("duration"))
+        self.reports_tree_tab.heading("session_type", command=lambda: sort_tab_col("session_type"))
+        self.reports_tree_tab.heading("ship", command=lambda: sort_tab_col("ship"))
         self.reports_tree_tab.heading("system", command=lambda: sort_tab_col("system"))
         self.reports_tree_tab.heading("body", command=lambda: sort_tab_col("body"))
         self.reports_tree_tab.heading("ring_type", command=lambda: sort_tab_col("ring_type"))
@@ -436,6 +438,8 @@ class ReportsTabMixin:
         self.reports_tree_tab.heading("tons_per", command=lambda: sort_tab_col("tons_per"))
         self.reports_tree_tab.heading("materials", command=lambda: sort_tab_col("materials"))
         self.reports_tree_tab.heading("asteroids", command=lambda: sort_tab_col("asteroids"))
+        self.reports_tree_tab.heading("total_hits", command=lambda: sort_tab_col("total_hits"))
+        self.reports_tree_tab.heading("core_hits", command=lambda: sort_tab_col("core_hits"))
         self.reports_tree_tab.heading("hit_rate", command=lambda: sort_tab_col("hit_rate"))
         self.reports_tree_tab.heading("quality", command=lambda: sort_tab_col("quality"))
         self.reports_tree_tab.heading("cargo", command=lambda: sort_tab_col("cargo"))

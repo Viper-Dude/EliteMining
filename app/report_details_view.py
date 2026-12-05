@@ -21,6 +21,7 @@ from config import _atomic_write_text, _load_cfg, _save_cfg, load_theme, scaled_
 from mining_statistics import (MINERAL_BUCKETS, YIELD_BUCKETS, parse_mineral_distribution, parse_mineral_performance,
                                parse_yield_distribution, read_session_report)
 from ui.striped_treeview import StripedTreeview
+from ui.table_sort import TableSorter
 from ui.tooltip import add_header_tooltips
 from ui.theme import get_theme_colors
 
@@ -1173,6 +1174,7 @@ class ReportDetailsMixin:
         tree.column("_spacer", width=scaled_px(20), minwidth=scaled_px(20), stretch=True)
         for i, values in enumerate(rows):
             tree.insert("", "end", values=values, tags=('evenrow' if i % 2 == 0 else 'oddrow',))
+        TableSorter(tree)
         tree.pack(fill="x")
         return tree
 
@@ -1340,6 +1342,7 @@ class ReportDetailsMixin:
                 log.warning(f"Could not save report details column widths: {e}")
         tree.bind("<ButtonRelease-1>", save_widths, add='+')
         tree.bind("<Escape>", lambda e: (self._rd_escape(), 'break')[1])
+        TableSorter(tree)
         self._rd_tree = tree
 
         if editing:

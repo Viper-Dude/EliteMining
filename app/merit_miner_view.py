@@ -15,6 +15,7 @@ from column_visibility_helper import displayed_column
 from core.constants import MENU_COLORS
 from ui.search_control import SearchControl
 from ui.striped_treeview import StripedTreeview
+from ui.table_sort import TableSorter
 
 try:
     from localization import t
@@ -107,6 +108,7 @@ class MeritMinerMixin:
         tree = StripedTreeview(tree_frame, columns=columns, show="headings", selectmode="browse",
                                style="RingFinder.Treeview")
         self._mm_tree = tree
+        self._mm_sorter = TableSorter(tree)
         configure_outdated_tag(tree, current_theme)
         column_labels = {
             "Mineral": t('ring_finder.col_mineral'),
@@ -455,6 +457,7 @@ class MeritMinerMixin:
             mm['sell_by_row'][row_id] = hit['sell_system']
             mm['station_by_row'][row_id] = station if station != '-' else ''
             mm['source_by_row'][row_id] = format_market_source(buyer)
+        self._mm_sorter.reapply()
         self._mm_refresh_controls()
 
     # --- row actions ---------------------------------------------------------------

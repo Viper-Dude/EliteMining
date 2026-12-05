@@ -13,6 +13,7 @@ from column_visibility_helper import displayed_column
 from core.constants import MENU_COLORS
 from ui.search_control import SearchControl
 from ui.striped_treeview import StripedTreeview
+from ui.table_sort import TableSorter
 
 try:
     from localization import t
@@ -117,6 +118,7 @@ class AcquisitionMixin:
         tree = StripedTreeview(tree_frame, columns=columns, show="headings", selectmode="browse",
                                style="RingFinder.Treeview")
         self._acq_tree = tree
+        self._acq_sorter = TableSorter(tree)
         configure_outdated_tag(tree, current_theme)
         column_labels = {
             "System": t('ring_finder.acquisition_search_col_system'),
@@ -517,6 +519,7 @@ class AcquisitionMixin:
             acq['system_by_row'][row_id] = sys_name
             acq['station_by_row'][row_id] = station
             acq['source_by_row'][row_id] = format_market_source(buyer_row)
+        self._acq_sorter.reapply()
         self._acq_refresh_controls()
 
     # --- row actions ---------------------------------------------------------------
