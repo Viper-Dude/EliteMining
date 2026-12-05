@@ -162,6 +162,17 @@ class ServiceStatusChecks(unittest.TestCase):
         queued[0]()
         self.callback.assert_called_once_with('offline')
 
+    def test_eddn_server_error_is_offline_other_replies_online(self):
+        check = self.load_method('app/ring_finder.py', '_check_eddn_status')
+        for status, expected in ((503, 'offline'), (404, 'online'), (200, 'online')):
+            callback, queued = Mock(), []
+            ring_finder = SimpleNamespace(parent=SimpleNamespace(after=lambda delay, cb: queued.append(cb)))
+            with patch('requests.get', return_value=self.response(status)), \
+                    patch.object(threading, 'Thread', side_effect=lambda target, daemon: SimpleNamespace(start=target)):
+                check(ring_finder, callback)
+            queued[0]()
+            callback.assert_called_once_with(expected)
+
     def test_ardent_one_shot_does_not_start_a_periodic_timer(self):
         check = self.load_method('app/main.py', '_check_market_api_status')
         publish = Mock()

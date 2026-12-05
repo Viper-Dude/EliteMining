@@ -179,7 +179,9 @@ class EDDNSender:
             # Add station type if provided (supported by commodity v3 schema)
             if station_data and station_data.get('type'):
                 message['message']['stationType'] = station_data['type']
-            
+            if station_data and station_data.get('carrierDockingAccess'):
+                message['message']['carrierDockingAccess'] = station_data['carrierDockingAccess']
+
             # Send to EDDN
             success = self._send_message(message)
             
@@ -306,6 +308,9 @@ class EDDNSender:
             
             if response.status_code == 200:
                 return True
+            elif response.status_code == 426:
+                log.warning(f"EDDN rejected {message.get('$schemaRef')} as outdated (426) - EliteMining needs an update to its EDDN messages")
+                return False
             else:
                 log.warning(f"EDDN upload failed: {response.status_code} - {response.text}")
                 return False
@@ -362,34 +367,3 @@ class EDDNSender:
             'messages_sent': self.messages_sent,
             'commander': self.commander_name
         }
-
-
-# Example usage
-if __name__ == "__main__":
-    # Setup logging
-    logging.basicConfig(level=logging.INFO)
-    
-    # Create sender
-    sender = EDDNSender(commander_name="TestCMDR", app_name="EliteMining", app_version="4.4.1")
-    sender.set_enabled(True)
-    
-    # Example: Send commodity data
-    commodities = [
-        {
-            "name": "Platinum",
-            "buyPrice": 0,
-            "sellPrice": 285000,
-            "demand": 1000,
-            "stock": 0
-        }
-    ]
-    
-    success = sender.send_commodity_data(
-        system_name="Sol",
-        station_name="Abraham Lincoln",
-        market_id=128666762,
-        commodities=commodities
-    )
-    
-    print(f"Send successful: {success}")
-    print(f"Stats: {sender.get_stats()}")

@@ -29,6 +29,7 @@ class MarketHandler:
         self.on_market_data = None
         # (MarketID, timestamp) of the current docking, from live journal events
         self.docked_market = None
+        self._last_sent_market = None
 
     def prime_from_journal(self, journal_dir: str):
         """Restore the current docking from the newest journal, for players docked before launch."""
@@ -130,7 +131,8 @@ class MarketHandler:
             # Get station metadata
             station_data = {
                 'type': market_data.get('StationType'),
-                'distanceToArrival': market_data.get('DistanceToArrival')
+                'distanceToArrival': market_data.get('DistanceToArrival'),
+                'carrierDockingAccess': market_data.get('CarrierDockingAccess')
             }
             
             # Only the market opened during the current live docking: an older file, or one
@@ -138,6 +140,10 @@ class MarketHandler:
             docked = self.docked_market
             if not docked or docked[0] != market_id or (market_data.get('timestamp') or '') < docked[1]:
                 log.info(f"Skipped EDDN market upload for {station_name}: not from the current docking")
+                return
+
+            sent_key = (market_id, eddn_commodities, station_data['carrierDockingAccess'])
+            if sent_key == self._last_sent_market:
                 return
 
             # Send to EDDN — pass Market.json's timestamp so consumers can correlate with the journal stream
@@ -152,6 +158,7 @@ class MarketHandler:
                 )
                 
                 if success:
+                    self._last_sent_market = sent_key
                     log.info(f"✅ Sent market data for {station_name} ({len(eddn_commodities)} commodities)")
                 else:
                     log.warning(f"❌ Failed to send market data for {station_name}")
@@ -180,7 +187,7 @@ class MarketHandler:
         for item in elite_commodities:
             # Skip NonMarketable items (e.g., Limpets)
             category = item.get('Category', '')
-            if 'NonMarketable' in category:
+            if 'nonmarketable' in category.lower():
                 continue
             
             # Skip items with legality string (not normally traded)

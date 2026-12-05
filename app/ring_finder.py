@@ -1921,8 +1921,9 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 except (RuntimeError, tk.TclError):
                     pass
             try:
-                requests.get('https://eddn.edcd.io:4430/', timeout=10)
-                _schedule("online")
+                response = requests.get('https://eddn.edcd.io:4430/', timeout=10)
+                # The host root isn't an API endpoint, so any reply below 500 means the gateway is up
+                _schedule("offline" if response.status_code >= 500 else "online")
             except requests.exceptions.RequestException:
                 _schedule("offline")
         threading.Thread(target=_background_check, daemon=True).start()

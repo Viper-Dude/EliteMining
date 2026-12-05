@@ -296,6 +296,31 @@ class EDDNChecks(unittest.TestCase):
             handler.prime_from_journal(tmp)
             self.assertEqual(handler.docked_market, (7, docked['timestamp']))
 
+    def test_market_skips_limpets_and_unchanged_resends_and_keeps_carrier_access(self):
+        from market_handler import MarketHandler
+        item = {'Name': '$platinum_name;', 'Category': '$MARKET_category_metals;', 'BuyPrice': 0,
+                'SellPrice': 200000, 'MeanPrice': 1, 'Stock': 0, 'Demand': 5,
+                'StockBracket': 0, 'DemandBracket': 2}
+        limpet = dict(item, Name='$drones_name;', Category='$MARKET_category_nonmarketable;', BuyPrice=101)
+        market = {'timestamp': '2026-01-01T10:05:00Z', 'MarketID': 7, 'StationName': 'S',
+                  'StarSystem': 'Sol', 'StationType': 'FleetCarrier', 'CarrierDockingAccess': 'all',
+                  'Items': [item, limpet]}
+        handler = MarketHandler(self.sender)
+        handler.process_journal_event({'event': 'Docked', 'MarketID': 7, 'timestamp': '2026-01-01T10:00:00Z'})
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(self.sender, '_send_message', return_value=True) as send:
+            path = os.path.join(tmp, 'Market.json')
+            for stock in (0, 0, 3):
+                market['Items'][0]['Stock'] = stock
+                with open(path, 'w', encoding='utf-8') as f:
+                    json.dump(market, f)
+                handler.last_market_mtime = None
+                handler.process_market_file(path)
+        self.assertEqual(send.call_count, 2)
+        message = send.call_args.args[0]['message']
+        self.assertEqual([c['name'] for c in message['commodities']], ['platinum'])
+        self.assertEqual(message['carrierDockingAccess'], 'all')
+
 
 class AppChecks(unittest.TestCase):
     def setUp(self):

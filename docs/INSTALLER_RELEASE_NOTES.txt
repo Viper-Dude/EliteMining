@@ -4,3 +4,4 @@ New Features & Improvements
 - Hotspot Finder now shows the count of new hotspots in its search result line instead of a separate line at the top.
 
 Bug Fixes
+- Game data shared with the community is now sent correctly and only when it is current.
