@@ -570,7 +570,7 @@ Monitor your fleet carrier status at a glance — populated automatically from y
 
 Open **Fleet Carrier → Commodities** to see what your carrier is selling and what you have brought to it.
 
-- **Carrier Market** – Every commodity on your carrier's market with category, stock, sale price and value, plus buy orders with demand and price. Open your carrier's market while docked to update it.
+- **Carrier Market** – Every commodity on your carrier's market with category, Sell and Demand, Buy and Supply (the same columns as the game's market and Inara), stock value and your buy order sizes. Open your carrier's market while docked to update it.
 - **Delivered to Carrier** – Tons moved or sold to your carrier today, in the last 7 days and in total, counted from your journals.
 - **Sorting and columns** – Click a column header to sort, and use **Columns** to show, hide or reorder columns.
 

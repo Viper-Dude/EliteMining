@@ -18,6 +18,7 @@ from commodity_catalog import COMMODITIES
 from journal_parser import JournalParser
 from ui.sort_indicator import apply_sort_arrow
 from ui.striped_treeview import StripedTreeview
+from ui.tooltip import add_header_tooltips
 from copy import deepcopy
 
 log = logging.getLogger("EliteMining.FleetCarrierTab")
@@ -32,8 +33,10 @@ except ImportError:
     def get_material(name):
         return name
 
-_MARKET_COLUMNS = {"commodity": 160, "category": 140, "stock": 90, "sale_price": 110, "value": 140,
-                   "buy_order": 90, "needed": 100, "buy_price": 100}
+# Sell/Demand and Buy/Supply follow the game's market and Inara: prices as a visiting pilot sees them
+_MARKET_COLUMNS = {"commodity": 160, "category": 140, "sell": 110, "demand": 100, "buy": 110, "supply": 90,
+                   "value": 140, "buy_order": 90}
+_MARKET_TIPS = ("sell", "demand", "buy", "supply", "value", "buy_order")
 _DELIVERED_COLUMNS = {"commodity": 160, "category": 140, "today": 90, "week": 100, "total": 100}
 _TEXT_COLUMNS = {"commodity", "category"}
 
@@ -125,12 +128,12 @@ def market_rows(cd: dict) -> tuple[list[tuple], int]:
         rows.append((value or 0, _commodity_name(key, names), (
             _commodity_name(key, names),
             _commodity_category(key),
-            _fmt_num(stock) if stock else "-",
+            _fmt_credits(item["buy_price"]) if demand else "-",
+            _fmt_num(demand) if demand else "-",
             _fmt_credits(item["sale_price"]) if item["sale_price"] else "-",
+            _fmt_num(stock) if stock else "-",
             _fmt_credits(value),
             _fmt_num(purchase) if demand else "-",
-            _fmt_num(demand) if demand else "-",
-            _fmt_credits(item["buy_price"]) if demand else "-",
         )))
     rows.sort(key=lambda row: (-row[0], row[1]))
     return [row[2] for row in rows], sum(row[0] for row in rows)
@@ -464,7 +467,7 @@ class FleetCarrierTab(tk.Frame, ColumnVisibilityMixin):
         self._market_info = tk.Label(parent, text=t("fleet_carrier.market_none"), bg=self.bg, fg=self.fg_dim,
                                      font=scaled_font(9, family="Helvetica"), justify="left", anchor="w")
         self._market_info.pack(fill="x", padx=8, pady=(2, 2))
-        self._market_tree = self._table(parent, header, "fleet_carrier_market", _MARKET_COLUMNS)
+        self._market_tree = self._table(parent, header, "fleet_carrier_market", _MARKET_COLUMNS, _MARKET_TIPS)
 
     def _build_delivered_section(self, parent):
         header = self._section_header(parent, "fleet_carrier.section_delivered")
@@ -472,7 +475,7 @@ class FleetCarrierTab(tk.Frame, ColumnVisibilityMixin):
                  font=scaled_font(9, family="Helvetica"), justify="left", anchor="w").pack(fill="x", padx=8, pady=(2, 2))
         self._delivered_tree = self._table(parent, header, "fleet_carrier_delivered", _DELIVERED_COLUMNS)
 
-    def _table(self, parent, header, config_key, widths):
+    def _table(self, parent, header, config_key, widths, tips=()):
         box = tk.Frame(parent, bg=self.bg)
         box.pack(fill="both", expand=True, padx=4, pady=(0, 4))
         columns = tuple(widths)
@@ -497,6 +500,7 @@ class FleetCarrierTab(tk.Frame, ColumnVisibilityMixin):
         x_scroll.grid(row=1, column=0, sticky="ew")
         box.rowconfigure(0, weight=1)
         box.columnconfigure(0, weight=1)
+        add_header_tooltips(tree, lambda col: t(f"fleet_carrier.header_tips.{col}") if col in tips else "")
         return tree
 
     def _restore_cargo_split(self, event=None):

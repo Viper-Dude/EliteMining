@@ -334,16 +334,16 @@ class CarrierUIChecks(unittest.TestCase):
                         (today - timedelta(days=30)).isoformat(): {'painite': 9}})
         self.tab._refresh(self.cd)
         market = [self.tab._market_tree.item(i, 'values') for i in self.tab._market_tree.get_children()]
-        self.assertEqual(market[0], ('Platinum', 'Metals', '10', '1,000 cr', '10,000 cr', '-', '-', '-'))
-        self.assertEqual(market[1:], [('Meta-Alloys', 'Industrial Materials', '-', '900 cr', '-', '-', '-', '-'),
-                                      ('Osmium', 'Metals', '-', '-', '-', '500', '200', '5,000 cr')])
+        self.assertEqual(market[0], ('Platinum', 'Metals', '-', '-', '1,000 cr', '10', '10,000 cr', '-'))
+        self.assertEqual(market[1:], [('Meta-Alloys', 'Industrial Materials', '-', '-', '900 cr', '-', '-', '-'),
+                                      ('Osmium', 'Metals', '5,000 cr', '200', '-', '-', '-', '500')])
         self.assertIn('10,000 cr', self.tab._market_info.cget('text'))
         delivered = [self.tab._delivered_tree.item(i, 'values') for i in self.tab._delivered_tree.get_children()]
         self.assertEqual(delivered, [('Platinum', 'Metals', '5', '12', '12'), ('Painite', 'Minerals', '0', '0', '9'),
                                      ('Low Temp. Diamonds', 'Minerals', '0', '1', '1')])
 
         names = lambda: [self.tab._market_tree.item(i, 'values')[0] for i in self.tab._market_tree.get_children()]
-        self.tab._sort_table(self.tab._market_tree, 'stock')
+        self.tab._sort_table(self.tab._market_tree, 'supply')
         self.assertEqual(names(), ['Platinum', 'Meta-Alloys', 'Osmium'])
         self.tab._sort_table(self.tab._market_tree, 'commodity')
         self.tab._sort_table(self.tab._market_tree, 'commodity')
