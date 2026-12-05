@@ -547,19 +547,14 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                                 font=scaled_font(9), foreground=rf_value_fg, bg=rf_bg)
         distance_info_label.pack(side="left")
         
-        # Database info on same line, right-aligned, with the unsaved-hotspots hint to its left
+        # Database info on same line, right-aligned
         self.db_info_var = tk.StringVar(value=t('ring_finder.total_hotspots_in_systems').format(hotspots="...", systems="..."))
         db_info_label = tk.Label(distance_header, textvariable=self.db_info_var,
                                 font=scaled_font(8, "italic"), foreground="#888888", bg=rf_bg)
-        _new_entries_fg = "#ff8c00" if rf_theme == "elite_orange" else "#e8b84b"
-        self.new_entries_var = tk.StringVar(value="")
-        new_entries_label = tk.Label(distance_header, textvariable=self.new_entries_var,
-                                     font=scaled_font(8, "bold"), foreground=_new_entries_fg, bg=rf_bg)
         if _sh_theme in ("modern", "modern_slate", "modern_orange"):
             create_help_link(distance_header, "hotspot-finder", t('ring_finder.help_tooltip'), ToolTip).pack(
                 side="right", padx=(8, 0))
         db_info_label.pack(side="right")
-        new_entries_label.pack(side="right", padx=(0, 12))
 
         search_frame = ttk.Frame(self.scrollable_frame)
         search_frame.pack(fill="x", padx=10, pady=0)
@@ -2840,8 +2835,6 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             self._stopped_generation = self._search_generation  # Marks this as a user Stop, not a superseding search
             self._search_generation += 1  # Any in-flight worker's generation check now fails
             self._reset_search_button()
-            # Search cleared the hint; the previous rows stay until partial results arrive
-            self._update_new_entries_label()
         else:
             self._show_results_view('hotspots')
             self.search_hotspots()
@@ -3349,8 +3342,8 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 else:
                     status_msg = t('ring_finder.no_rings_found')
 
-        self.status_var.set(status_msg)
-        self._update_new_entries_label()
+        hint = self._new_entries_hint()
+        self.status_var.set(f"{status_msg} · {hint}" if hint else status_msg)
 
         if self.auto_save_var.get() and self.data_source_var.get() in ("spansh", "both"):
             self._save_items_to_database(self.results_tree.get_children(), new_only=True)
@@ -4263,8 +4256,8 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                         return True
         return False
 
-    def _update_new_entries_label(self):
-        """Update the 'N new / M systems not in database' hint next to the results header.
+    def _new_entries_hint(self) -> str:
+        """Return the 'N new / M systems not saved' text for the results status line, or ''.
 
         Hotspot count includes new materials from both globe-only AND "Both"
         rows (matches what _save_to_database_worker actually processes).
@@ -4298,10 +4291,8 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                         new_systems.add(system_name)
 
         if new_hotspots:
-            self.new_entries_var.set(
-                t('ring_finder.new_entries_hint').format(hotspots=new_hotspots, systems=len(new_systems)))
-        else:
-            self.new_entries_var.set("")
+            return t('ring_finder.new_entries_hint').format(hotspots=new_hotspots, systems=len(new_systems))
+        return ""
 
     def _save_to_database(self):
         """Save selected Spansh entries to local database - runs in background thread"""
@@ -4641,7 +4632,6 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
     def _auto_save_complete(self, new_hotspot_count):
         if new_hotspot_count > 0:
             self.status_var.set(t('ring_finder.auto_saved').format(count=new_hotspot_count))
-            self.new_entries_var.set("")
             self._update_database_info()
             if hasattr(self, 'local_db') and hasattr(self.local_db, 'clear_cache'):
                 self.local_db.clear_cache()

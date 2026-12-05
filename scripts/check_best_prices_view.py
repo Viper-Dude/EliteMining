@@ -157,7 +157,6 @@ class ViewSwitchTests(unittest.TestCase):
         finder._search_generation = 1
         finder._show_results_view = Mock()
         finder._reset_search_button = Mock()
-        finder._update_new_entries_label = Mock()
         finder._on_search_btn_clicked()
         finder._show_results_view.assert_not_called()
 

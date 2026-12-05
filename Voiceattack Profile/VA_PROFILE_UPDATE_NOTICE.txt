@@ -5,8 +5,7 @@
 This release includes an updated VoiceAttack profile (v5.8.0).
 
 What's changed:
-- The honk now uses the Discovery scanner Fire Button you chose in the app.
-- Fixed the voice commands for setting the prospector and Discovery scanner to Secondary, and for swapping the prospector's Fire Button, which set the wrong button.
+
 
 Keep the VoiceAttack profile option ticked on the next page to install the updated
 profile. Follow the app's profile update instructions to import it into VoiceAttack.

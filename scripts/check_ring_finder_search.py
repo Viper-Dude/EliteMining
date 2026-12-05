@@ -998,7 +998,7 @@ class StatusAndAutoSearchTests(unittest.TestCase):
     def setUp(self):
         f = self.finder = Display()
         f.status_var = Mock()
-        f._update_new_entries_label = Mock()
+        f._new_entries_hint = Mock(return_value='')
         f.auto_save_var = variable(False)
         f.data_source_var = variable('database')
         f.specific_material_var = variable('ring_finder.all_minerals')

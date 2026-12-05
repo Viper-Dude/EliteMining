@@ -215,6 +215,10 @@ class EDDNSender:
         try:
             # Filter sensitive data
             filtered_data = self._filter_journal_data(event_data)
+            if self.horizons is not None:
+                filtered_data['horizons'] = self.horizons
+            if self.odyssey is not None:
+                filtered_data['odyssey'] = self.odyssey
 
             # Build EDDN message
             message = {
@@ -224,8 +228,7 @@ class EDDNSender:
                     "softwareName": self.app_name,
                     "softwareVersion": self.app_version,
                     "gameversion": self.game_version,
-                    "gamebuild": self.game_build,
-                    "gatewayTimestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                    "gamebuild": self.game_build
                 },
                 "message": filtered_data
             }
@@ -326,15 +329,31 @@ class EDDNSender:
             'Commander', 'FID', 'Name', 'Ship', 'ShipID',
             # FSDJump/CarrierJump — player-specific flight data not in EDDN schema
             'JumpDist', 'FuelUsed', 'FuelLevel', 'BoostUsed',
-            # Location/FSDJump — player status not in EDDN schema
-            'Wanted', 'ActiveFine',
+            # Location/FSDJump/Docked — player status disallowed by the journal schema
+            'Wanted', 'ActiveFine', 'CockpitBreach', 'Latitude', 'Longitude',
         ]
+        faction_fields = ('HappiestSystem', 'HomeSystem', 'MyReputation', 'SquadronFaction')
 
-        filtered = event_data.copy()
+        filtered = self._strip_localised(event_data)
         for field in sensitive_fields:
             filtered.pop(field, None)
+        if isinstance(filtered.get('Factions'), list):
+            filtered['Factions'] = [
+                {k: v for k, v in faction.items() if k not in faction_fields}
+                if isinstance(faction, dict) else faction
+                for faction in filtered['Factions']
+            ]
 
         return filtered
+
+    @classmethod
+    def _strip_localised(cls, value):
+        """Copy value without any *_Localised keys, at every nesting level."""
+        if isinstance(value, dict):
+            return {k: cls._strip_localised(v) for k, v in value.items() if not k.endswith('_Localised')}
+        if isinstance(value, list):
+            return [cls._strip_localised(v) for v in value]
+        return value
     
     def get_stats(self) -> Dict:
         """Get sender statistics"""

@@ -27,6 +27,34 @@ class MarketHandler:
         self.current_system = None
         self.current_station = None
         self.on_market_data = None
+        # (MarketID, timestamp) of the current docking, from live journal events
+        self.docked_market = None
+
+    def prime_from_journal(self, journal_dir: str):
+        """Restore the current docking from the newest journal, for players docked before launch."""
+        try:
+            journal_files = sorted(f for f in os.listdir(journal_dir)
+                                   if f.startswith("Journal.") and f.endswith(".log"))
+            if not journal_files:
+                return
+            with open(os.path.join(journal_dir, journal_files[-1]), 'r', encoding='utf-8') as f:
+                for line in f:
+                    if not any(name in line for name in ('"Docked"', '"Undocked"', '"Location"',
+                                                         '"CarrierJump"', '"LoadGame"', '"Shutdown"')):
+                        continue
+                    try:
+                        self._track_docking(json.loads(line))
+                    except ValueError:
+                        continue
+        except Exception as e:
+            log.error(f"Could not read docking state from journal: {e}")
+
+    def _track_docking(self, event: Dict):
+        event_type = event.get('event')
+        if event_type == 'Docked' or (event_type in ('Location', 'CarrierJump') and event.get('Docked')):
+            self.docked_market = (event.get('MarketID'), event.get('timestamp') or '')
+        elif event_type in ('Undocked', 'Location', 'LoadGame', 'Shutdown'):
+            self.docked_market = None
 
     def process_journal_event(self, event: Dict):
         """
@@ -36,7 +64,8 @@ class MarketHandler:
             event: Journal event dictionary
         """
         event_type = event.get('event')
-        
+        self._track_docking(event)
+
         # Update game info from LoadGame
         if event_type == 'LoadGame':
             self.eddn_sender.update_game_info(event)
@@ -104,6 +133,13 @@ class MarketHandler:
                 'distanceToArrival': market_data.get('DistanceToArrival')
             }
             
+            # Only the market opened during the current live docking: an older file, or one
+            # written by a beta client (whose journals we don't read), never matches
+            docked = self.docked_market
+            if not docked or docked[0] != market_id or (market_data.get('timestamp') or '') < docked[1]:
+                log.info(f"Skipped EDDN market upload for {station_name}: not from the current docking")
+                return
+
             # Send to EDDN — pass Market.json's timestamp so consumers can correlate with the journal stream
             if self.eddn_sender.enabled:
                 success = self.eddn_sender.send_commodity_data(

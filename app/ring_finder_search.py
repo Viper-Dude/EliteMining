@@ -234,7 +234,6 @@ class RingFinderSearchMixin:
         self._search_in_progress = True
         self.search_btn.configure(text=t('ring_finder.stop'))
         self.status_var.set(t('ring_finder.searching'))
-        self.new_entries_var.set("")
         
         # Capture Tkinter vars in main thread (Tkinter is not thread-safe)
         overlaps_only = self.overlaps_only_var.get()

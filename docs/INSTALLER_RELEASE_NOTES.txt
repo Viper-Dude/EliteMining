@@ -1,8 +1,6 @@
-﻿What's new in EliteMining v5.8.0
+﻿What's new in EliteMining v5.8.1
 
 New Features & Improvements
-- See your carrier's market stock and value, buy order progress and what you've delivered to it on the Fleet Carrier tab's new Commodities page.
-- For VoiceAttack users with the EliteMining profile, the Firegroups & Fire Buttons tab now has clearer tips on which fire buttons to use for your stick, the prospector, seismic charges, missiles and the scanners.
+- Hotspot Finder now shows the count of new hotspots in its search result line instead of a separate line at the top.
 
 Bug Fixes
-- Fixed carrier jumps showing twice in the Fleet Carrier tab's Jump History after restarting the app.

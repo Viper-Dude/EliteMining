@@ -172,7 +172,7 @@ from overlays import (
 
 
 APP_TITLE = "EliteMining"
-APP_VERSION = "v5.8.0"
+APP_VERSION = "v5.8.1"
 PRESET_INDENT = "   "  # spaces used to indent preset names
 
 LOG_FILE = os.path.join(os.path.expanduser("~"), "EliteMining.log")
@@ -778,7 +778,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         self.prospector_show_all = tk.IntVar(value=0)  # 0=threshold only, 1=all materials
         
         # EDDN sending enable/disable
-        self.eddn_send_enabled = tk.IntVar(value=1)  # Default enabled to contribute to community
+        self.eddn_send_enabled = tk.IntVar(value=1 if _load_cfg().get("eddn_send_enabled", True) else 0)
         
         # Color options optimized for colorblind accessibility - subdued brightness
         self.color_options = {
@@ -952,6 +952,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
                 print(f"[OK] EDDN sender primed from journal (CMDR={self.eddn_sender.commander_name}, version={self.eddn_sender.game_version})")
             else:
                 print(f"[WARN] EDDN sender could not find LoadGame in recent journals — commodity uploads will be deferred until next LoadGame")
+            self.market_handler.prime_from_journal(journal_dir)
             # Process existing Market.json on startup — covers the case where the player
             # was already docked at a market before EliteMining was launched.
             market_path = os.path.join(journal_dir, 'Market.json')
@@ -7404,6 +7405,8 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
     def _on_eddn_send_toggle(self) -> None:
         """Called when EDDN send checkbox is toggled"""
         enabled = bool(self.eddn_send_enabled.get())
+        from config import update_config_value
+        update_config_value("eddn_send_enabled", enabled)
         if hasattr(self, 'eddn_sender'):
             self.eddn_sender.set_enabled(enabled)
             status_msg = "EDDN sharing enabled - Contributing to community" if enabled else "EDDN sharing disabled"

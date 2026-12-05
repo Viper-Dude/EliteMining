@@ -255,6 +255,47 @@ class EDDNChecks(unittest.TestCase):
         self.assertEqual(self.sender.messages_sent, 1)
         self.assertIsNone(self.sender._journal_worker)
 
+    def test_journal_message_drops_schema_disallowed_data_and_adds_flags(self):
+        self.sender.update_game_info({'gameversion': 'version', 'build': 'build', 'Commander': 'Before',
+                                      'Horizons': True, 'Odyssey': False})
+        event = {'event': 'Location', 'StarSystem': 'Sol', 'SystemEconomy_Localised': 'Refinery',
+                 'Latitude': 1.0, 'Longitude': 2.0,
+                 'Factions': [{'Name': 'A', 'Happiness_Localised': 'Happy', 'MyReputation': 5.0,
+                               'SquadronFaction': True, 'HappiestSystem': True, 'HomeSystem': True}]}
+        with patch.object(self.sender, '_send_message', return_value=True) as send:
+            self.sender.send_journal_event('Location', event)
+        sent = send.call_args.args[0]
+        self.assertNotIn('gatewayTimestamp', sent['header'])
+        self.assertEqual(set(sent['message']), {'event', 'StarSystem', 'Factions', 'horizons', 'odyssey'})
+        self.assertEqual((sent['message']['horizons'], sent['message']['odyssey']), (True, False))
+        self.assertEqual(sent['message']['Factions'], [{'Name': 'A'}])
+        self.assertIn('MyReputation', event['Factions'][0])
+
+    def test_market_upload_only_for_current_docking(self):
+        from market_handler import MarketHandler
+        market = {'timestamp': '2026-01-01T10:05:00Z', 'MarketID': 7, 'StationName': 'S',
+                  'StarSystem': 'Sol', 'Items': []}
+        docked = {'event': 'Docked', 'MarketID': 7, 'timestamp': '2026-01-01T10:00:00Z'}
+        cases = [([], False), ([dict(docked, MarketID=8)], False),
+                 ([dict(docked, timestamp='2026-01-01T10:10:00Z')], False),
+                 ([docked, {'event': 'Undocked'}], False), ([docked], True)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'Market.json')
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump(market, f)
+            for events, expected in cases:
+                handler = MarketHandler(self.sender)
+                for event in events:
+                    handler.process_journal_event(event)
+                with patch.object(self.sender, 'send_commodity_data', return_value=True) as send:
+                    handler.process_market_file(path)
+                self.assertEqual(send.called, expected, events)
+            with open(os.path.join(tmp, 'Journal.2026-01-01T095000.01.log'), 'w', encoding='utf-8') as f:
+                f.write(json.dumps({'event': 'LoadGame'}) + '\n' + json.dumps(docked) + '\n')
+            handler = MarketHandler(self.sender)
+            handler.prime_from_journal(tmp)
+            self.assertEqual(handler.docked_market, (7, docked['timestamp']))
+
 
 class AppChecks(unittest.TestCase):
     def setUp(self):
