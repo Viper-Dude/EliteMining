@@ -44,6 +44,7 @@
 - Focus for new filters and text fields: clear automatic text selection when opening or re-entering a tab and clear lingering highlights on focus loss or after choosing a dropdown value. For nested tabs, handle `<<NotebookTabChanged>>` on their notebook and clear the selection again after 50 ms if Tk restores it. Preserve keyboard navigation and deliberate text selection while editing.
 - There is no status bar; `_set_status()` only logs. Show transient feedback beside the controls with `_show_notice(label, msg)`.
 - UI wording: plain player language with no jargon (rank, query, scope) and no slash labels like "Mine/Sell".
+- When you change a label, header or button (its text or what it shows), check its existing tooltip in both languages and update it to match. Don't add tooltips where none exist.
 - "Enable Text Overlay" is the master switch for every overlay, including Auto Prices. Never resize a live TextOverlay with `geometry()`; rebuild it via `show_message()`/`reinstate()`.
 - Tables: left-align by default, use `stretch=False` on data columns, set the minimum width to the translated header width, and hide columns via `displaycolumns` (not `width=0`). Resolve columns with `displayed_column()`, and persist widths through `config.py`. Every table gets a Columns button (`ColumnVisibilityMixin`, `_cv_add_columns_button`, `allow_reorder=True`) and sorts when a header is clicked (`ui/table_sort.py`), except tables whose row order is the meaning, such as routes.
 

@@ -1,6 +1,7 @@
 ﻿What's new in EliteMining v5.8.2
 
 New Features & Improvements
+- Clearer Session Summary line in the Mining Session tab: it now shows just asteroids scanned and hits.
 
 Bug Fixes
 - No more black box on screen while the app starts, where the cargo overlay normally appears.

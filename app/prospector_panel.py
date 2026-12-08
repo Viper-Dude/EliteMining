@@ -2001,7 +2001,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         # squeezed below what their own label needs, at any UI scale or language.
         import tkinter.font as _tkfont
         _heading_font = _tkfont.Font(font=scaled_font(9, "bold"))
-        _base_widths = {"material": 135, "tons": 65, "tph": 65, "tons_per": 85, "avg_all": 95,
+        _base_widths = {"material": 150,"tons": 65, "tph": 65, "tons_per": 85, "avg_all": 95,
                         "avg_pct": 130, "best_pct": 80, "latest_pct": 80, "count": 100,
                         "core_hits": 80, "all_hits": 95, "quality_rate": 125, "est_value": 110}
         _header_pad = scaled_px(24)  # header cell padding + sort-arrow space
@@ -3693,8 +3693,24 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                 self.stats_summary_label.config(text=summary_text, foreground=normal_fg)
             else:
                 self.stats_summary_label.config(text=t('mining_session.no_data_yet'), foreground=muted_fg)
+            self._refresh_live_tph_cells()
         except Exception:
             log.exception("Live session summary update failed")
+
+    def _refresh_live_tph_cells(self):
+        """The table otherwise refreshes only on new data, so its T/hr would lag the per-second summary"""
+        cargo = getattr(self.main_app, 'cargo_monitor', None)
+        get_materials = getattr(cargo, 'get_live_session_materials', None)
+        elapsed_str = self.session_elapsed.get()
+        if not get_materials or not elapsed_str or elapsed_str == "00:00:00":
+            return
+        tp = elapsed_str.split(":")
+        hours = int(tp[0]) + int(tp[1]) / 60 + int(tp[2]) / 3600
+        if hours <= 0:
+            return
+        for mat, tons in (get_materials() or {}).items():
+            if tons and tons > 0 and self.stats_tree.exists(mat):
+                self.stats_tree.set(mat, "tph", f"{tons / hours:.1f}")
 
     def _summary_colors(self):
         """Normal and muted text colours of the active theme for the session summary line"""
@@ -4499,7 +4515,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             if mat in CORE_ONLY:
                 return display
             thr = self.min_pct_map.get(mat, self.threshold.get())
-            return f"{display} ({thr:.1f}%)"
+            return t('mining_session.mineral_min_label').format(name=display, pct=f"{thr:g}")
 
         # Pass 1 — threshold-meeting materials
         if summary_data:

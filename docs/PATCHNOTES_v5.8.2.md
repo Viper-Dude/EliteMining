@@ -3,16 +3,13 @@
 
 ## New Features & Improvements
 
-
+- Clearer, easier-to-read labels and live mining rates in the Mining Session tab.
 
 ## Bug Fixes
 
 - No more black box on screen while the app starts, where the cargo overlay normally appears.
 
-
 ### Voiceattack Profile - no  update (v5.8.0)
-
-
 
 ### Important Notes 
 
