@@ -3745,6 +3745,12 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             if ev == "FSDJump" and self.main_app:
                 # A hyperspace jump arrives in supercruise without a SupercruiseEntry event
                 self.main_app._in_supercruise = True
+            elif ev in ("Docked", "Resurrect") and self.main_app:
+                # Respawning after death in supercruise writes no SupercruiseExit
+                self.main_app._in_supercruise = False
+            elif ev in ("LoadGame", "Location") and self.main_app:
+                # A new game session can start anywhere without a supercruise event: re-read Status.json on the next cycle
+                self.main_app._sc_seeded = False
 
             if ev in ("Location", "FSDJump"):
                 # Update system from events that contain StarSystem data
@@ -4869,18 +4875,14 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                 overlay = self.main_app.cargo_text_overlay
                 if overlay.overlay_enabled and getattr(self.main_app, 'text_overlay_enabled', None) and self.main_app.text_overlay_enabled.get():
                     overlay._session_hidden = False
-                    overlay._game_hidden = False
                     overlay.update_cargo(self.main_app.cargo_monitor)
             except Exception:
                 log.exception("[OVERLAY] cargo overlay start-of-session refresh failed")
 
-        # Also reset the prospector/announcement overlay's session-hidden gate —
-        # it can get stuck True if session ended while no message was showing
-        # (the periodic loop only clears it reactively based on _is_showing)
+        # Also clear the announcement overlay's session gate now rather than on the next 2 s cycle
         if self.main_app and hasattr(self.main_app, 'text_overlay'):
             try:
                 self.main_app.text_overlay._session_hidden = False
-                self.main_app.text_overlay._game_hidden = False
             except Exception:
                 log.exception("[OVERLAY] resetting text overlay hide flags failed")
         self.live_tph_var.set("")

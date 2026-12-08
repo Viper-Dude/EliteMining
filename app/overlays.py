@@ -20,17 +20,68 @@ def _foreground_window_title() -> str:
         return ""
 
 
+def _window_title(hwnd) -> str:
+    import ctypes
+    length = ctypes.windll.user32.GetWindowTextLengthW(hwnd)
+    if length <= 0:
+        return ""
+    buf = ctypes.create_unicode_buffer(length + 1)
+    ctypes.windll.user32.GetWindowTextW(hwnd, buf, length + 1)
+    return buf.value
+
+
+def _window_process_name(hwnd) -> str:
+    """Executable name of the process that owns hwnd, or "" if Windows won't say."""
+    try:
+        import ctypes
+        import ctypes.wintypes
+        import os
+        # Own kernel32 instance so these prototypes don't change the shared windll ones
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.OpenProcess.restype = ctypes.wintypes.HANDLE
+        kernel32.OpenProcess.argtypes = (ctypes.wintypes.DWORD, ctypes.wintypes.BOOL, ctypes.wintypes.DWORD)
+        kernel32.QueryFullProcessImageNameW.argtypes = (ctypes.wintypes.HANDLE, ctypes.wintypes.DWORD,
+                                                        ctypes.wintypes.LPWSTR, ctypes.POINTER(ctypes.wintypes.DWORD))
+        kernel32.CloseHandle.argtypes = (ctypes.wintypes.HANDLE,)
+        pid = ctypes.wintypes.DWORD()
+        ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        handle = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return ""
+        try:
+            buf = ctypes.create_unicode_buffer(260)
+            size = ctypes.wintypes.DWORD(260)
+            if kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+                return os.path.basename(buf.value)
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        pass
+    return ""
+
+
+def _is_game_window(hwnd) -> bool:
+    """True for the visible Elite Dangerous client window; the title alone also matches browser tabs and videos."""
+    import ctypes
+    if not hwnd or not ctypes.windll.user32.IsWindowVisible(hwnd):
+        return False
+    if "Elite - Dangerous" not in _window_title(hwnd):
+        return False
+    process = _window_process_name(hwnd).lower()
+    # If Windows won't name the process, keep the old title-only match rather than lose the game
+    return not process or process.startswith("elitedangerous")
+
+
 def is_game_focused() -> bool:
     """Check if Elite Dangerous game client is the active foreground window."""
     try:
         import ctypes
-        hwnd = ctypes.windll.user32.GetForegroundWindow()
-        length = ctypes.windll.user32.GetWindowTextLengthW(hwnd)
-        buf = ctypes.create_unicode_buffer(length + 1)
-        ctypes.windll.user32.GetWindowTextW(hwnd, buf, length + 1)
-        return "Elite - Dangerous" in buf.value
+        return _is_game_window(ctypes.windll.user32.GetForegroundWindow())
     except Exception:
         return False
+
+
+_last_game_hwnd = [None]
 
 
 def _find_game_window():
@@ -43,34 +94,39 @@ def _find_game_window():
         result = [None]
 
         def enum_cb(hwnd, _lparam):
-            length = ctypes.windll.user32.GetWindowTextLengthW(hwnd)
-            if length > 0:
-                buf = ctypes.create_unicode_buffer(length + 1)
-                ctypes.windll.user32.GetWindowTextW(hwnd, buf, length + 1)
-                if "Elite - Dangerous" in buf.value:
-                    result[0] = hwnd
-                    return False  # stop enumerating
+            if _is_game_window(hwnd):
+                result[0] = hwnd
+                return False  # stop enumerating
             return True
 
         ctypes.windll.user32.EnumWindows(WNDENUMPROC(enum_cb), 0)
+        if result[0] != _last_game_hwnd[0]:
+            _last_game_hwnd[0] = result[0]
+            if result[0]:
+                logging.info(f"[OVERLAY] game window found: '{_window_title(result[0])}' "
+                             f"({_window_process_name(result[0]) or 'process unknown'})")
+            else:
+                logging.info("[OVERLAY] game window lost")
         return result[0]
     except Exception:
         return None
 
 
 def _find_game_window_rect():
-    """Return the Elite Dangerous window bounds if the window exists."""
+    """Return the Elite Dangerous window bounds if the window exists and isn't minimised."""
     try:
         import ctypes
         import ctypes.wintypes
 
         hwnd = _find_game_window()
-        if hwnd is not None:
+        # A minimised window reports itself at -32000, which would park the overlays off screen
+        if hwnd is not None and not ctypes.windll.user32.IsIconic(hwnd):
             rect = ctypes.wintypes.RECT()
-            ctypes.windll.user32.GetWindowRect(ctypes.wintypes.HWND(hwnd), ctypes.byref(rect))
-            return rect.left, rect.top, rect.right, rect.bottom
+            if ctypes.windll.user32.GetWindowRect(ctypes.wintypes.HWND(hwnd), ctypes.byref(rect)):
+                return rect.left, rect.top, rect.right, rect.bottom
     except Exception:
-        return None
+        pass
+    return None
 
 
 def focus_game_window():
@@ -159,7 +215,7 @@ class TextOverlay:
         self._is_showing = True
         if not self._game_hidden and (ignore_sc_hide or not getattr(self, '_sc_hidden', False)) and (ignore_sc_hide or not getattr(self, '_session_hidden', False)):
             self._show_on_top()
-            logging.info(f"[OVERLAY] show_message: deiconified, duration={self.display_duration}ms, {self._window_diag()}")
+            logging.info(f"[OVERLAY] show_message: deiconified, duration={duration_ms or self.display_duration}ms, {self._window_diag()}")
         else:
             logging.info(f"[OVERLAY] show_message: gated (game_hidden={self._game_hidden}, "
                           f"sc_hidden={getattr(self, '_sc_hidden', False)}, "
@@ -182,9 +238,7 @@ class TextOverlay:
             self._ensure_alive()
             if not self._is_showing:
                 # A long-lived hidden window can stay "visible" to Windows yet draw nothing; start each message on a fresh one
-                flags = (self._game_hidden, getattr(self, '_sc_hidden', False), getattr(self, '_session_hidden', False))
                 self.reinstate()
-                self._game_hidden, self._sc_hidden, self._session_hidden = flags
             if not self.overlay_window:
                 # reinstate() only rebuilds the window while the overlay is enabled
                 self.create_overlay()
@@ -201,9 +255,7 @@ class TextOverlay:
         desired = (max(750, self._fit_size[0]), max(300, self._fit_size[1]))
         if desired != getattr(self, '_base_size', (750, 300)):
             self._base_size = desired
-            flags = (self._game_hidden, getattr(self, '_sc_hidden', False), getattr(self, '_session_hidden', False))
             self.reinstate()
-            self._game_hidden, self._sc_hidden, self._session_hidden = flags
             if not self.overlay_window:
                 self.create_overlay()
             self._draw_text(message)
@@ -319,8 +371,10 @@ class TextOverlay:
             self._hide_window()
 
     def reinstate(self):
-        """Tear down and rebuild the overlay window and clear stuck hide flags (recovers a lost/buried overlay)."""
-        logging.info(f"[OVERLAY] text overlay reinstate (was game_hidden={self._game_hidden}, "
+        """Tear down and rebuild the overlay window (recovers a lost/buried overlay).
+        The hide flags are kept: the 2 s loop in main.py re-derives them every cycle, and clearing them here let
+        a message show while it should be hidden."""
+        logging.info(f"[OVERLAY] text overlay reinstate (game_hidden={self._game_hidden}, "
                      f"sc_hidden={getattr(self, '_sc_hidden', False)}, session_hidden={getattr(self, '_session_hidden', False)}, "
                      f"showing={self._is_showing})")
         if self.overlay_window:
@@ -334,9 +388,6 @@ class TextOverlay:
         self.fade_timer = None
         self._outline_items = []
         self._is_showing = False
-        self._game_hidden = False
-        self._sc_hidden = False
-        self._session_hidden = False
         if self.overlay_enabled:
             self.create_overlay()
 
@@ -619,6 +670,9 @@ class CargoTextOverlay:
         self._drawn_key = None
         self._update_timer = None
         self._game_hidden = False  # Track if hidden due to game focus check
+        self._sc_hidden = False
+        self._session_hidden = False
+        self._placed_rect = None  # game window rect the current window was positioned for
         self.focus_blocked = lambda: False  # set by the app: True while the focus rule says hide
 
     # -- window management --------------------------------------------------
@@ -686,27 +740,7 @@ class CargoTextOverlay:
         return f"#{min(255,max(0,int(r*f))):02x}{min(255,max(0,int(g*f))):02x}{min(255,max(0,int(b*f))):02x}"
 
     # -- public API (mirrors TextOverlay settings) --------------------------
-    def set_enabled(self, enabled: bool):
-        self.overlay_enabled = enabled
-        if enabled:
-            if not self.overlay_window:
-                self.create_overlay()
-            # Don't show here — let update_cargo() show it once data is ready
-        elif self.overlay_window:
-            # Destroy rather than alpha-hide: a hidden leftover window can reappear or render oversized
-            try:
-                self.overlay_window.destroy()
-            except tk.TclError:
-                pass  # window already gone
-            except Exception:
-                logging.exception("[OVERLAY] overlay window destroy failed")
-            self.overlay_window = None
-            self._outline_items = []
-
-    def reinstate(self):
-        """Tear down and rebuild the overlay window from scratch (recovers a lost/buried overlay)."""
-        logging.info(f"[OVERLAY] cargo overlay reinstate (was game_hidden={self._game_hidden}, "
-                     f"sc_hidden={getattr(self, '_sc_hidden', False)}, session_hidden={getattr(self, '_session_hidden', False)})")
+    def _destroy_window(self):
         if self.overlay_window:
             try:
                 self.overlay_window.destroy()
@@ -716,11 +750,27 @@ class CargoTextOverlay:
                 logging.exception("[OVERLAY] overlay window destroy failed")
         self.overlay_window = None
         self._outline_items = []
-        self._game_hidden = False
-        self._sc_hidden = False
-        self._session_hidden = False
-        if self.overlay_enabled:
-            self.create_overlay()
+        self._placed_rect = None
+
+    def hide(self):
+        """Hide by destroying the window: a window kept on screen at alpha 0 gets a black ghost copy from Windows
+        whenever the UI thread stalls for 5 s, and a hidden leftover window can reappear or render oversized."""
+        if self.overlay_window:
+            logging.info("[OVERLAY] cargo overlay hidden")
+            self._destroy_window()
+
+    def set_enabled(self, enabled: bool):
+        self.overlay_enabled = enabled
+        # Enabling creates no window: update_cargo() builds it only when it is about to show
+        if not enabled:
+            self._destroy_window()
+
+    def reinstate(self):
+        """Tear down the overlay window so the next update_cargo() rebuilds it (recovers a lost/buried overlay).
+        The hide flags are kept: the 2 s loop in main.py re-derives them every cycle."""
+        logging.info(f"[OVERLAY] cargo overlay reinstate (game_hidden={self._game_hidden}, "
+                     f"sc_hidden={self._sc_hidden}, session_hidden={self._session_hidden})")
+        self._destroy_window()
 
     def _ensure_alive(self):
         """Rebuild the window if Tk lost it."""
@@ -748,10 +798,20 @@ class CargoTextOverlay:
         """Build text from cargo_monitor data and redraw."""
         if not self.overlay_enabled:
             return
+        if self.overlay_window:
+            self._ensure_alive()
+        game_rect = _find_game_window_rect()
+        if self._game_hidden or self._sc_hidden or self._session_hidden \
+                or game_rect is None or self.focus_blocked():
+            self.hide()
+            return
+        if self.overlay_window and game_rect != self._placed_rect:
+            # The game moved (monitor, resolution, wake from sleep): rebuild at the new spot rather than move the window
+            self._destroy_window()
         if not self.overlay_window:
             self.create_overlay()
-        else:
-            self._ensure_alive()
+            self._placed_rect = game_rect
+            logging.info(f"[OVERLAY] cargo overlay created, game rect={game_rect}")
 
         lines = []
         cargo = cargo_monitor
@@ -806,9 +866,7 @@ class CargoTextOverlay:
 
         message = "\n".join(lines)
         self._draw_text(message)
-        if self.overlay_enabled and not self._game_hidden and not getattr(self, '_sc_hidden', False) and not getattr(self, '_session_hidden', False) \
-                and _find_game_window_rect() is not None and not self.focus_blocked():
-            self.overlay_window.wm_attributes("-alpha", 1)
+        self.overlay_window.wm_attributes("-alpha", 1)
 
     def destroy(self):
         if self._update_timer:
@@ -818,7 +876,4 @@ class CargoTextOverlay:
                 pass  # window already gone
             except Exception:
                 logging.exception("[OVERLAY] cargo overlay timer cancel failed")
-        if self.overlay_window:
-            self.overlay_window.destroy()
-            self.overlay_window = None
-            self._outline_items = []
+        self._destroy_window()

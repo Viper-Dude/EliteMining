@@ -172,7 +172,7 @@ from overlays import (
 
 
 APP_TITLE = "EliteMining"
-APP_VERSION = "v5.8.1"
+APP_VERSION = "v5.8.2"
 PRESET_INDENT = "   "  # spaces used to indent preset names
 
 LOG_FILE = os.path.join(os.path.expanduser("~"), "EliteMining.log")
@@ -995,12 +995,6 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
             self._app_fully_loaded = True
         self.after(5000, mark_loaded)
 
-        # Grace period: prevent game-focus check from hiding overlay during startup
-        self._overlay_startup_grace = True
-        def end_grace():
-            self._overlay_startup_grace = False
-        self.after(7000, end_grace)
-
         # Dismiss splash after a short delay once mainloop starts
         # (splash has been visible since the very start of __init__)
         self.after(2000, self._dismiss_splash)
@@ -1675,11 +1669,8 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         log.info("[OVERLAY] refresh_overlays")
         try:
             if hasattr(self, 'cargo_text_overlay') and self.cargo_text_overlay.overlay_enabled and self.text_overlay_enabled.get():
-                cov = self.cargo_text_overlay
-                sc_hidden, session_hidden = getattr(cov, '_sc_hidden', False), getattr(cov, '_session_hidden', False)
-                cov.reinstate()
-                cov._sc_hidden, cov._session_hidden = sc_hidden, session_hidden
-                cov.update_cargo(self.cargo_monitor)
+                self.cargo_text_overlay.reinstate()
+                self.cargo_text_overlay.update_cargo(self.cargo_monitor)
             if hasattr(self, 'text_overlay') and self.text_overlay.overlay_enabled and not self.text_overlay._is_showing:
                 self.text_overlay.reinstate()
             for ov in (getattr(self, 'cargo_text_overlay', None), getattr(self, 'text_overlay', None)):
@@ -1687,8 +1678,8 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
                     ov.overlay_window.wm_attributes("-topmost", False)
                     ov.overlay_window.wm_attributes("-topmost", True)
                     ov.overlay_window.lift()
-        except Exception as e:
-            log.debug(f"refresh_overlays: {e}")
+        except Exception:
+            log.exception("[OVERLAY] refresh_overlays failed")
 
     def _log_overlay_error_once(self, where):
         """Log a failure in the 2 s overlay loop with its traceback, once per distinct error (the loop would otherwise flood the log)."""
@@ -1707,15 +1698,32 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         except Exception:
             self._log_overlay_error_once("cargo display update")
         
-        # Journal replay misses supercruise if no entry event is in the current session, so seed it once from Status.json
+        # Journal replay misses supercruise if no entry event is in the current session, so seed it from Status.json;
+        # retried until it works, and re-run when a new game session starts (LoadGame/Location clear _sc_seeded)
         if not getattr(self, '_sc_seeded', False):
-            self._sc_seeded = True
             try:
                 with open(self.cargo_monitor.status_json_path, 'r', encoding='utf-8') as f:
                     self._in_supercruise = bool(json.load(f).get("Flags", 0) & 16)
+                self._sc_seeded = True
+                self._sc_seed_failure_logged = False
                 log.info(f"[OVERLAY] supercruise seeded from Status.json: {self._in_supercruise}")
             except Exception as e:
-                log.info(f"[OVERLAY] supercruise seed failed: {e}")
+                if not getattr(self, '_sc_seed_failure_logged', False):
+                    self._sc_seed_failure_logged = True
+                    log.info(f"[OVERLAY] supercruise seed failed, retrying: {e}")
+
+        # The hide flags are re-derived every cycle (whether or not a window exists), so a rebuild or a stale
+        # flag can never let an overlay show against the settings for longer than one cycle.
+        # The cargo overlay shows only from update_cargo() at the end; every hide destroys its window.
+        cov = getattr(self, 'cargo_text_overlay', None)
+        tov = getattr(self, 'text_overlay', None)
+
+        def drop_text_message():
+            # Drop the message rather than re-show it later: re-showing a withdrawn window renders it
+            # oversized/offscreen, and leaving _is_showing set made the next message reuse that broken window
+            if tov and tov._is_showing and tov.overlay_window:
+                tov._hide_window()
+                tov._is_showing = False
 
         # Check game focus FIRST — set _game_hidden flags before any overlay updates
         try:
@@ -1727,104 +1735,49 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
                 if game_active and getattr(self, '_prev_game_active', True) is False:
                     self.after(0, self.refresh_overlays)
                 self._prev_game_active = game_active
-                # Cargo overlay
-                if hasattr(self, 'cargo_text_overlay') and self.cargo_text_overlay.overlay_enabled and self.text_overlay_enabled.get():
-                    if game_active:
-                        if self.cargo_text_overlay._game_hidden:
-                            self.cargo_text_overlay._game_hidden = False
-                        # Always ensure alpha is restored when game is active
-                        if self.cargo_text_overlay.overlay_window and not getattr(self.cargo_text_overlay, '_session_hidden', False) and not getattr(self.cargo_text_overlay, '_sc_hidden', False):
-                            self.cargo_text_overlay.overlay_window.wm_attributes("-alpha", 1)
-                    else:
-                        if not self.cargo_text_overlay._game_hidden and (not getattr(self, '_overlay_startup_grace', False) or _find_game_window_rect() is None):
-                            self.cargo_text_overlay._game_hidden = True
-                            if self.cargo_text_overlay.overlay_window:
-                                self.cargo_text_overlay.overlay_window.wm_attributes("-alpha", 0)
-                # Text overlay — always track game focus, only manage window if showing
-                if hasattr(self, 'text_overlay') and self.text_overlay.overlay_enabled:
-                    if game_active:
-                        self.text_overlay._game_hidden = False
-                    else:
-                        # Drop the message: re-showing a withdrawn window renders it oversized/offscreen, and
-                        # leaving _is_showing set made the next message reuse that broken window
-                        if not self.text_overlay._game_hidden and self.text_overlay._is_showing and self.text_overlay.overlay_window:
-                            self.text_overlay._hide_window()
-                            self.text_overlay._is_showing = False
-                        self.text_overlay._game_hidden = True
+                game_visible = game_active
             else:
                 # Setting disabled — still require the game to be running
-                game_running = _find_game_window_rect() is not None
-                if hasattr(self, 'cargo_text_overlay'):
-                    if game_running:
-                        self.cargo_text_overlay._game_hidden = False
-                    elif not self.cargo_text_overlay._game_hidden:
-                        self.cargo_text_overlay._game_hidden = True
-                        if self.cargo_text_overlay.overlay_window:
-                            self.cargo_text_overlay.overlay_window.wm_attributes("-alpha", 0)
-                if hasattr(self, 'text_overlay'):
-                    if game_running:
-                        self.text_overlay._game_hidden = False
-                    elif not self.text_overlay._game_hidden:
-                        self.text_overlay._game_hidden = True
-                        if self.text_overlay._is_showing and self.text_overlay.overlay_window:
-                            self.text_overlay._hide_window()
-                            self.text_overlay._is_showing = False
+                game_visible = _find_game_window_rect() is not None
+            if cov:
+                cov._game_hidden = not game_visible
+                if not game_visible:
+                    cov.hide()
+            if tov:
+                if not game_visible:
+                    drop_text_message()
+                tov._game_hidden = not game_visible
         except Exception:
             self._log_overlay_error_once("game focus check")
 
         # Hide overlays in supercruise if setting is enabled
         try:
-            if self.hide_overlays_in_supercruise.get() and self._in_supercruise:
-                if hasattr(self, 'cargo_text_overlay') and self.cargo_text_overlay.overlay_window:
-                    if not getattr(self.cargo_text_overlay, '_sc_hidden', False):
-                        self.cargo_text_overlay._sc_hidden = True
-                        log.info("[OVERLAY] cargo hidden for supercruise")
-                        self.cargo_text_overlay.overlay_window.wm_attributes("-alpha", 0)
-                if hasattr(self, 'text_overlay') and self.text_overlay._is_showing and self.text_overlay.overlay_window \
-                        and not getattr(self.text_overlay, '_sc_exempt', False):
-                    if not getattr(self.text_overlay, '_sc_hidden', False):
-                        self.text_overlay._sc_hidden = True
-                        self.text_overlay._hide_window()
-            else:
-                # Restore overlays when leaving supercruise
-                if hasattr(self, 'cargo_text_overlay') and getattr(self.cargo_text_overlay, '_sc_hidden', False):
-                    self.cargo_text_overlay._sc_hidden = False
-                    if self.cargo_text_overlay.overlay_enabled and not self.cargo_text_overlay._game_hidden:
-                        self.cargo_text_overlay.overlay_window.wm_attributes("-alpha", 1)
-                if hasattr(self, 'text_overlay') and getattr(self.text_overlay, '_sc_hidden', False):
-                    self.text_overlay._sc_hidden = False
-                    if self.text_overlay._is_showing and not self.text_overlay._game_hidden:
-                        self.text_overlay._show_on_top()
+            sc_hide = bool(self.hide_overlays_in_supercruise.get() and self._in_supercruise)
+            if cov:
+                if sc_hide and not cov._sc_hidden:
+                    log.info("[OVERLAY] cargo hidden for supercruise")
+                cov._sc_hidden = sc_hide
+                if sc_hide:
+                    cov.hide()
+            if tov:
+                tov._sc_hidden = sc_hide
+                if sc_hide and not getattr(tov, '_sc_exempt', False):
+                    drop_text_message()
         except Exception:
             self._log_overlay_error_once("supercruise hide/restore")
 
         # Hide overlays when no mining session is active (if setting enabled)
         try:
             _session_active = hasattr(self, 'prospector_panel') and self.prospector_panel and getattr(self.prospector_panel, 'session_active', False)
-            if self.overlay_only_mining_session.get() and not _session_active:
-                # Always set the flag regardless of whether the window exists yet
-                if hasattr(self, 'cargo_text_overlay'):
-                    self.cargo_text_overlay._session_hidden = True
-                    if self.cargo_text_overlay.overlay_window:
-                        self.cargo_text_overlay.overlay_window.wm_attributes("-alpha", 0)
-                if hasattr(self, 'text_overlay'):
-                    self.text_overlay._session_hidden = True
-                    if self.text_overlay._is_showing and self.text_overlay.overlay_window \
-                            and not getattr(self.text_overlay, '_sc_exempt', False):
-                        self.text_overlay._hide_window()
-            else:
-                # Session is active (or setting disabled) — restore and keep overlays visible each cycle
-                if hasattr(self, 'cargo_text_overlay'):
-                    self.cargo_text_overlay._session_hidden = False
-                    if self.cargo_text_overlay.overlay_enabled and not self.cargo_text_overlay._game_hidden and not getattr(self.cargo_text_overlay, '_sc_hidden', False) \
-                            and not self.cargo_text_overlay.focus_blocked():
-                        if self.cargo_text_overlay.overlay_window:
-                            self.cargo_text_overlay.overlay_window.wm_attributes("-alpha", 1)
-                if hasattr(self, 'text_overlay') and getattr(self.text_overlay, '_session_hidden', False):
-                    self.text_overlay._session_hidden = False
-                    if self.text_overlay._is_showing and not self.text_overlay._game_hidden and not getattr(self.text_overlay, '_sc_hidden', False):
-                        if self.text_overlay.overlay_window:
-                            self.text_overlay._show_on_top()
+            session_hide = bool(self.overlay_only_mining_session.get() and not _session_active)
+            if cov:
+                cov._session_hidden = session_hide
+                if session_hide:
+                    cov.hide()
+            if tov:
+                tov._session_hidden = session_hide
+                if session_hide and not getattr(tov, '_sc_exempt', False):
+                    drop_text_message()
         except Exception:
             self._log_overlay_error_once("session hide/restore")
 
@@ -8116,6 +8069,9 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         self.cargo_overlay_show_eta.set(cfg.get("cargo_overlay_show_eta", True))
         self.hide_overlays_in_supercruise.set(cfg.get("hide_overlays_in_supercruise", False))
         self.overlay_only_mining_session.set(cfg.get("overlay_only_mining_session", False))
+        # Same rule as the checkbox: "Only during Mining Session" switches "Hide in Supercruise" off
+        if self.overlay_only_mining_session.get():
+            self.hide_overlays_in_supercruise.set(False)
         # Apply saved cargo overlay state
         self.cargo_text_overlay.set_enabled(cfg.get("cargo_show_in_overlay", True))
     
@@ -8237,12 +8193,9 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
                     if not session_active:
                         return
                 self.cargo_text_overlay.set_enabled(True)
-                # Reset _game_hidden so the next periodic cycle re-evaluates
-                self.cargo_text_overlay._game_hidden = False
-                self.cargo_text_overlay._session_hidden = False
                 self.cargo_text_overlay.update_cargo(self.cargo_monitor)
-        except Exception as e:
-            log.debug(f"_reapply_cargo_overlay_state: {e}")
+        except Exception:
+            log.exception("[OVERLAY] re-applying the cargo overlay state failed")
 
     # ---------- Window geometry save/restore ----------
     def _restore_window_geometry(self) -> None:

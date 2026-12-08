@@ -1095,4 +1095,7 @@ class BestMineralsMixin:
         if text_overlay is not None and text_overlay.overlay_enabled and getattr(self, '_in_sc_since_jump', False):
             self._prices_overlay_active = True
             text_overlay.show_message(self._build_prices_overlay_text(system_name, results), duration_ms=duration_ms, ignore_sc_hide=True, wrap_width=1300)
-            self.parent.after(duration_ms, lambda: setattr(self, '_prices_overlay_active', False))
+            # Only the newest prices message may clear the flag: an older jump's timer let the next drop leave it on screen
+            if getattr(self, '_prices_overlay_timer', None):
+                self.parent.after_cancel(self._prices_overlay_timer)
+            self._prices_overlay_timer = self.parent.after(duration_ms, lambda: setattr(self, '_prices_overlay_active', False))

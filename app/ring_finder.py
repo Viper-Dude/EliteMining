@@ -5181,25 +5181,29 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
 
     def _check_journal_event_for_auto_search(self, event: dict):
         """Check journal events for FSD jumps and trigger auto-search / price prefetch"""
+        event_type = event.get("event", "")
+
+        # Track supercruise from the jump arrival until the next drop - FSDJump has no
+        # SupercruiseEntry event, and the Auto Prices overlay is only meant for that window.
+        # Runs even with Auto-Search and Auto Prices off, so prices still showing from before are cleared on the drop.
+        if event_type == "FSDJump":
+            self._in_sc_since_jump = True
+        elif event_type in ("SupercruiseExit", "Location"):
+            self._in_sc_since_jump = False
+            if getattr(self, '_prices_overlay_active', False):
+                try:
+                    self._hide_prices_overlay()
+                except Exception:
+                    log.exception("[OVERLAY] hiding the Auto Prices overlay failed")
+
         if not self.auto_search_var.get() and not self.prefetch_prices_var.get():
             return
 
         try:
-            event_type = event.get("event", "")
-
             # Log ALL events that contain StarSystem for debugging
             if 'StarSystem' in event:
                 current_system = event.get("StarSystem")
                 print(f"[AUTO-SEARCH DEBUG] Event '{event_type}' has StarSystem: {current_system}, Last Monitored: {self.last_monitored_system}")
-
-            # Track supercruise from the jump arrival until the next drop - FSDJump has no
-            # SupercruiseEntry event, and the Auto Prices overlay is only meant for that window
-            if event_type == "FSDJump":
-                self._in_sc_since_jump = True
-            elif event_type in ("SupercruiseExit", "Location"):
-                self._in_sc_since_jump = False
-                if getattr(self, '_prices_overlay_active', False):
-                    self._hide_prices_overlay()
 
             # Price lookups are the slow part of Auto Prices, so start them while the FSD charges;
             # a cancelled jump only wastes one lookup
@@ -5279,6 +5283,16 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         self._last_prefetched_system = system_name
 
         try:
+            from config import load_also_check_minerals
+            always_check = set(load_also_check_minerals())
+        except Exception:
+            always_check = set()
+        # The hotspot read runs off the UI thread: a locked database can wait up to 30 s, freezing the app and its overlays
+        threading.Thread(target=self._prefetch_prices_lookup, args=(system_name, always_check), daemon=True).start()
+
+    def _prefetch_prices_lookup(self, system_name: str, always_check: set):
+        """Background: read the new system's hotspot minerals, then fetch their prices on this same thread."""
+        try:
             hotspot_rows = self.user_db.get_system_hotspots(system_name)
         except Exception:
             hotspot_rows = []
@@ -5317,15 +5331,10 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         # Minerals the user previously ticked in "Also check" - fetch them upfront on
         # every jump too, so they're already in the ranked table without reopening the
         # picker each time.
-        try:
-            from config import load_also_check_minerals
-            always_check = set(load_also_check_minerals())
-        except Exception:
-            always_check = set()
         preselected_extras = [mat for mat in extra_candidates if mat in always_check]
         fetch_materials = materials + preselected_extras
 
-        threading.Thread(target=self._prefetch_prices_worker, args=(system_name, fetch_materials, extra_candidates, mineral_ring_types), daemon=True).start()
+        self._prefetch_prices_worker(system_name, fetch_materials, extra_candidates, mineral_ring_types)
 
     def _prefetch_prices_worker(self, system_name: str, materials: List[str], extra_candidates: List[str] = None, mineral_ring_types: Dict[str, set] = None):
         """Background worker: fetch and cache best sell price per mineral for a prefetched system."""
@@ -5376,8 +5385,12 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                       selectcolor="#ff9a32")
         menu = tk.Menu(self.parent, tearoff=0, font=scaled_font(9), **colors)
         sub = tk.Menu(menu, tearoff=0, font=scaled_font(9), **colors)
+        # Enable Text Overlay is the master switch, as in Settings
+        main_app = getattr(getattr(self, 'prospector_panel', None), 'main_app', None)
+        master_var = getattr(main_app, 'text_overlay_enabled', None)
+        overlay_state = "normal" if master_var is None or master_var.get() else "disabled"
         sub.add_checkbutton(label=t('ring_finder.prices_overlay'), variable=self.prices_overlay_var,
-                            command=self._save_prices_overlay_state)
+                            command=self._save_prices_overlay_state, state=overlay_state)
         sub.add_checkbutton(label=t('settings.overlay_auto_prices_in_system'), variable=in_system_var,
                             command=on_in_system_toggle)
         sub.add_checkbutton(label=t('ring_finder.prices_return_to_hotspots'), variable=self.prices_return_var,
@@ -5444,7 +5457,8 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         self._prices_overlay_active = False
         main_app = getattr(getattr(self, 'prospector_panel', None), 'main_app', None)
         text_overlay = getattr(main_app, 'text_overlay', None)
-        if text_overlay is not None:
+        # Only Auto Prices messages are supercruise-exempt; leave a newer message (e.g. a settings preview) alone
+        if text_overlay is not None and getattr(text_overlay, '_sc_exempt', False):
             text_overlay.hide_overlay()
 
     def _load_prices_overlay_state(self) -> bool:
