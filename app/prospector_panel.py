@@ -5,6 +5,7 @@ from ui.theme import modern_color
 from ui.tooltip import build_tooltip_label
 from session_tab import SessionTabMixin
 from ring_refill import REFILL_LABEL_EVENTS
+import asteroid_log
 # ================================================================
 # Mining Analytics Panel - Final Baseline Version
 # Stable with the following fixes:
@@ -4988,6 +4989,8 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             
             # Update CSV index with new session data (pass timestamp for consistency)
             self._update_csv_with_session(sysname, body, elapsed_txt, total_tons, overall_tph, cargo_session_data, session_comment, session_timestamp)
+            asteroid_log.queue_link_session(session_timestamp, sysname, body,
+                                            self.session_start, dt.datetime.utcnow())
             
             # Auto-save graphs if data exists
             if CHARTS_AVAILABLE and self.charts_panel:

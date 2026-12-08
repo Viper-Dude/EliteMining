@@ -193,6 +193,13 @@ class JournalParser:
         'Osmium': 'Osmium',
         'осмий': 'Osmium',  # Russian
         'Осмий': 'Osmium',  # Russian
+
+        # Icy ring minerals (internal journal names)
+        'liquidoxygen': 'Liquid Oxygen',
+        'methanolmonohydratecrystals': 'Methanol Monohydrate Crystals',
+        'hydrogenperoxide': 'Hydrogen Peroxide',
+        'methaneclathrate': 'Methane Clathrate',
+        'lithiumhydroxide': 'Lithium Hydroxide',
     }
     
     def __init__(self, journal_dir: str, user_db: Optional[UserDatabase] = None, on_hotspot_added: Optional[callable] = None, on_game_start: Optional[callable] = None, on_reserve_updated: Optional[callable] = None, eddn_cache_path: Optional[str] = None):

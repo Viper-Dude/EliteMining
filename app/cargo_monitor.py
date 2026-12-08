@@ -10,6 +10,7 @@ import threading
 import time
 import tkinter as tk
 
+import asteroid_log
 import carrier_names
 from config import _load_cfg
 from journal_parser import JournalParser
@@ -1370,6 +1371,10 @@ class CargoMonitor:
 
         self.add_journal_listener(collect)
         self.backfill_carrier_names(db_path, self.journal_dir)
+
+    def start_asteroid_log(self, db_path, csv_path):
+        asteroid_log.start(db_path, self.journal_dir, csv_path)
+        self.add_journal_listener(asteroid_log.on_journal_events)
 
     @staticmethod
     def backfill_carrier_names(db_path, folder):

@@ -10,6 +10,7 @@ import sys
 import tkinter as tk
 from tkinter import filedialog, ttk
 
+import asteroid_log
 from app_utils import get_reports_dir
 from column_visibility_helper import displayed_column
 from config import _atomic_write_text, _load_cfg, _save_cfg, scaled_font, scaled_px
@@ -985,6 +986,7 @@ class ReportsTabMixin:
                             log.exception("Could not remove selected sessions from the CSV")
                             self._set_status(f"Error deleting session: {e}")
                             return
+                    asteroid_log.queue_unlink_sessions(timestamps)
 
                     deleted_files = []
                     

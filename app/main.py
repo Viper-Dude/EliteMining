@@ -869,6 +869,8 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         os.makedirs(os.path.dirname(eddn_cache_path), exist_ok=True)
         self.eddn_listener = EDDNListener(eddn_cache_path)
         self.cargo_monitor.start_carrier_names(eddn_cache_path)
+        self.cargo_monitor.start_asteroid_log(self.cargo_monitor.user_db.db_path,
+                                              os.path.join(get_reports_dir(), "sessions_index.csv"))
         self.eddn_listener.start()
         print(f"[OK] EDDN listener started (real-time market data) -> {eddn_cache_path}")
         
@@ -6770,6 +6772,8 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
             if new_dir and os.path.isdir(new_dir):
                 watcher.add_watch(new_dir, self._on_journal_file_change)
                 self.cargo_monitor.backfill_carrier_names(self.eddn_listener.database_path, new_dir)
+                import asteroid_log
+                asteroid_log.set_folder(new_dir)
         except Exception as e:
             log.error(f"Could not move journal folder watch: {e}")
 
