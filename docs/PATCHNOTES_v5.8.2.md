@@ -17,5 +17,6 @@
 ### Important Notes 
 
 - Remember to always check all your key and joystick bindings after every profile update.
+- EliteMining now stores every asteroid you prospect in its database, so on the first start after updating it reads your past mining from your game journals in the background and the database grows by a few MB (more for very active miners).
 
 [![Discord](https://img.shields.io/badge/Discord%20Community-Join%20Server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/5dsF3UshRR)

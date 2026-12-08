@@ -3,6 +3,7 @@
 New Features & Improvements
 - Clearer, easier-to-read labels and live mining rates in the Mining Session tab.
 - "Cargo full in" now shows when your hold will be full of minerals, so limpets you carry don't count.
+- New respawn timer next to Planet/Ring shows when the asteroids you mined and the cores you cracked in that ring respawn (times adjustable in General Settings).
 
 Bug Fixes
 - No more black box on screen while the app starts, where the cargo overlay normally appears.
