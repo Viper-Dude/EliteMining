@@ -1,6 +1,6 @@
 # Step 0: Asteroid log — handoff
 
-Status (8 Dec 2026): implemented, not committed; app test pending. Open question settled: hook only, no move.
+Status (8 Dec 2026): implemented and pushed (0180c9d); app startup verified, in-game test pending. Open question settled: hook only, no move.
 
 Results: `check_asteroid_log` 15 OK; `check_journal_reading`, `check_mining_tab` and `check_carrier_names` OK; `check_session_location` has the same 5 errors as HEAD. Timing run on the real journals with a temp DB: first catch-up 13.4 s for 2,672 files, giving 76,005 asteroids, 182,497 mineral rows and 744 rings; a repeat run takes 0.3 s; the one-time past-session link takes 5.8 s and links 14,416 rocks to 437 of 444 sessions (the CSV counted 15,596); the DB grows by about 12.5 MB with the compact layout (ring names in `asteroid_rings`), down from 24-26 MB with ring names repeated per rock. The dev DB's first-layout tables were dropped (backup in the session scratchpad), so the next app start rebuilds them in about 10 s.
 
@@ -14,7 +14,6 @@ Recommended: Opus with high effort. Planning is done, so no Plan mode is needed.
 3. Stop a mining session that saves a report and run the command again: those rocks should now show the session time in the last column.
 4. Optional: delete that report in the Reports tab; its rocks' last column goes back to None.
 
-After the test passes: commit and push (`git add -A`).
 
 ## Context
 
