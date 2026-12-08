@@ -15,6 +15,13 @@ Recommended: Opus with high effort. Planning is done, so no Plan mode is needed.
 4. Optional: delete that report in the Reports tab; its rocks' last column goes back to None.
 
 
+## Next steps after Step 0 (suggested 8 Dec 2026, not started)
+
+1. **Ring history (next).** Per ring: rocks prospected, hit rate per mineral, median and best %, core rate, and recent sessions next to lifetime numbers (cracked cores stay gone for 6 days). Count Remaining < 100 rocks as repeats. It's the base the advisor and ring-relative announcements compare against. Open decision, settle in Plan mode: where it shows (a new view, a Bookmarks/Ring Finder column, or a line on the Session tab for the current ring). Recommended: Opus, high effort for planning.
+2. **Best minimum % advisor:** suggest a minimum % per mineral from the ring's hit rates.
+3. **Credits and tons per rock:** tons are already stored (approximate when the next rock is prospected before the last is finished); add mineral prices for credits.
+4. **Announcements relative to the ring** (e.g. "top 10% for this ring"): last, since it touches announcement settings and VoiceAttack.
+
 ## Context
 
 Every prospector report (minerals and %, Content, Remaining, core mineral, time) is shown live and then thrown away. Session reports keep only totals: the yield and mineral distributions in `mining_statistics.py` and the `sessions_index.csv` row. Most ideas from the 8 Dec 2026 brainstorm need the per-asteroid history:
