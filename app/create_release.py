@@ -315,6 +315,7 @@ class ReleaseBuilder:
         patchnotes = self.project_root / "docs" / f"PATCHNOTES_v{get_version()}.md"
         highlights = []
         profile_highlights = []
+        important = []
         section = highlights
         sections = []
         for line in patchnotes.read_text(encoding="utf-8").splitlines():
@@ -327,7 +328,7 @@ class ReleaseBuilder:
                 if heading.startswith("voiceattack profile"):
                     section = profile_highlights
                 elif heading.startswith("important notes"):
-                    section = None
+                    section = important
                 elif section is highlights and level > 1:
                     if highlights:
                         section.append("")
@@ -336,10 +337,15 @@ class ReleaseBuilder:
             elif section is not None:
                 item = re.match(r"^\s*(?:[-*+]|\d+[.)])\s+(.+)", line)
                 if item:
+                    # The template's standing bindings reminder only matters for profile updates.
+                    if section is important and "joystick bindings" in item.group(1):
+                        continue
                     section.append("- " + item.group(1))
                 elif line.strip() and not line.lstrip().startswith(("[", "<", "**Release Date:")):
                     section.append(line.strip())
-        release_notice = self.project_root / "docs" / "INSTALLER_RELEASE_NOTES.txt"
+        if important:
+            highlights += ["", "Important Notes"] + important
+        release_notice =self.project_root / "docs" / "INSTALLER_RELEASE_NOTES.txt"
         release_notice.write_text(
             f"What's new in EliteMining v{get_version()}\n\n"
             + re.sub(r"\*\*(.+?)\*\*", r"\1", "\n".join(highlights)) + "\n",
