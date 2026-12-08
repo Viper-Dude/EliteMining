@@ -22,6 +22,14 @@ from user_database import UserDatabase
 
 log = logging.getLogger("EliteMining")
 
+# The game's translated limpet name (e.g. "Drohne" in German) matches none of the
+# "limpet"/"drone" text checks, so limpets always get this key, found via the internal name.
+LIMPET_KEY = "Limpet"
+
+
+def _is_limpet_type(internal_name: str) -> bool:
+    return internal_name.replace("$", "").replace("_name;", "").strip().lower() == "drones"
+
 
 class CargoMonitor:
     """
@@ -554,6 +562,8 @@ class CargoMonitor:
                 # tracking doesn't split the same material into two dict keys
                 if display_name.lower() in ('low temp. diamonds', 'low temp diamonds'):
                     display_name = 'Low Temperature Diamonds'
+                if _is_limpet_type(name):
+                    display_name = LIMPET_KEY
 
                 if display_name and item_count > 0:
                     new_cargo[display_name] = item_count
@@ -670,6 +680,8 @@ class CargoMonitor:
                             name = item.get("Name", "").replace("$", "").replace("_name;", "")
                             name_localized = item.get("Name_Localised", name)
                             item_name = name_localized if name_localized else name.replace("_", " ").title()
+                            if _is_limpet_type(name):
+                                item_name = LIMPET_KEY
                             item_count = item.get("Count", 0)
                             if item_name and item_count > 0:
                                 self.cargo_items[item_name] = item_count
@@ -1573,6 +1585,8 @@ class CargoMonitor:
                         # tracking doesn't split the same material into two dict keys
                         if item_name.lower() in ('low temp. diamonds', 'low temp diamonds'):
                             item_name = 'Low Temperature Diamonds'
+                        if _is_limpet_type(name):
+                            item_name = LIMPET_KEY
 
                         item_count = item.get("Count", 0)
                         if item_name and item_count > 0:
@@ -1603,8 +1617,10 @@ class CargoMonitor:
                 type_name = event.get("Type", "").replace("$", "").replace("_name;", "")
                 type_localized = event.get("Type_Localised", type_name)
                 item_name = type_localized if type_localized else type_name.replace("_", " ").title()
+                if _is_limpet_type(type_name):
+                    item_name = LIMPET_KEY
                 count = event.get("Count", 0)
-                
+
                 if item_name in self.cargo_items:
                     new_qty = max(0, self.cargo_items[item_name] - count)
                     if new_qty > 0:
@@ -1648,7 +1664,7 @@ class CargoMonitor:
                 for transfer in transfers:
                     direction = transfer.get("Direction", "")
                     type_name = transfer.get("Type", "").replace("$", "").replace("_name;", "")
-                    item_name = type_name.replace("_", " ").title()
+                    item_name = LIMPET_KEY if _is_limpet_type(type_name) else type_name.replace("_", " ").title()
                     count = transfer.get("Count", 0)
                     
                     if direction == "toship":
@@ -1715,8 +1731,10 @@ class CargoMonitor:
                 type_name = event.get("Type", "").replace("$", "").replace("_name;", "")
                 type_localized = event.get("Type_Localised", type_name)
                 item_name = type_localized if type_localized else type_name.replace("_", " ").title()
+                if _is_limpet_type(type_name):
+                    item_name = LIMPET_KEY
                 count = event.get("Count", 0)
-                
+
                 # Try to find the item in cargo (exact match or case-insensitive)
                 found_key = None
                 if item_name in self.cargo_items:

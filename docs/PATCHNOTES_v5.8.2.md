@@ -4,10 +4,12 @@
 ## New Features & Improvements
 
 - Clearer, easier-to-read labels and live mining rates in the Mining Session tab.
+- "Cargo full in" now shows when your hold will be full of minerals, so limpets you carry don't count.
 
 ## Bug Fixes
 
 - No more black box on screen while the app starts, where the cargo overlay normally appears.
+- Limpets are now recognised when the game runs in German or another language, so mined tons, "Cargo full in" and the full-cargo prompt are correct.
 
 ### Voiceattack Profile - no  update (v5.8.0)
 

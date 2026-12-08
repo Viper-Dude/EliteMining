@@ -36,6 +36,7 @@
 - Config loads and saves go through the rate-limited `_load_cfg()` in `config.py`. Never bypass it.
 - `PP_FETCH_MAX_BATCH` and `PP_FETCH_DELAY_SECS` exist in both `ring_finder.py` and `main.py`, so keep them in sync.
 - Cargo Monitor display changes go in `EliteMiningApp._update_integrated_cargo_display()` in `app/main.py`.
+- Recognise journal items by their internal name, never the translated `_Localised` text (German limpets are "Drohne"). Limpets are internal `drones` and are stored as `LIMPET_KEY` in `cargo_monitor.py`.
 
 ## UI Rules (details: [docs/UI_RULES.md](docs/UI_RULES.md))
 

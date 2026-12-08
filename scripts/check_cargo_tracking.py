@@ -21,6 +21,9 @@ TREE = ast.parse(SOURCE)
 CARGO_TREE = ast.parse((ROOT / 'app/cargo_monitor.py').read_text(encoding='utf-8-sig'))
 CARGO = next(n for n in CARGO_TREE.body if isinstance(n, ast.ClassDef) and n.name == 'CargoMonitor')
 APP = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == 'App')
+HELPERS = [n for n in CARGO_TREE.body
+           if (isinstance(n, ast.FunctionDef) and n.name == '_is_limpet_type')
+           or (isinstance(n, ast.Assign) and any(getattr(t, 'id', None) == 'LIMPET_KEY' for t in n.targets))]
 NAMES = {
     'read_cargo_json', '_finish_read_cargo_json', '_process_journal_event_impl',
     '_check_status_for_ship_changes', '_update_limpet_count_in_cargo_json',
@@ -37,7 +40,7 @@ class CargoTrackingChecks(unittest.TestCase):
         self.output.__enter__()
         self.addCleanup(self.output.__exit__, None, None, None)
         ns = dict(json=json, os=os, time=time, threading=threading, logging=logging)
-        module = ast.Module(body=[ast.ClassDef(name='Monitor', bases=[], keywords=[], decorator_list=[],
+        module = ast.Module(body=HELPERS + [ast.ClassDef(name='Monitor', bases=[], keywords=[], decorator_list=[],
             body=[n for n in CARGO.body if isinstance(n, ast.FunctionDef) and n.name in NAMES])], type_ignores=[])
         ast.fix_missing_locations(module)
         exec(compile(module, str(ROOT / 'app/cargo_monitor.py'), 'exec'), ns)
@@ -77,6 +80,25 @@ class CargoTrackingChecks(unittest.TestCase):
         m.update_callback.assert_called_once_with()
         self.assertFalse(m.read_cargo_json())
         m.update_callback.assert_called_once()
+
+    def test_translated_limpet_name_keeps_limpet_key(self):
+        m = self.monitor
+        data = {'Count': 14, 'Inventory': [
+            {'Name': 'platinum', 'Name_Localised': 'Platin', 'Count': 10},
+            {'Name': 'drones', 'Name_Localised': 'Drohne', 'Count': 4},
+        ]}
+        Path(m.cargo_json_path).write_text(json.dumps(data), encoding='utf-8')
+        self.assertTrue(m.read_cargo_json())
+        self.assertEqual(m.cargo_items, {'Platin': 10, 'Limpet': 4})
+        self.assertEqual(m.session_minerals_mined, {'Platin': 10})
+        self.assertEqual(m._get_prospector_count(), 4)
+        self.event('Cargo', Vessel='Ship', Count=12, Inventory=[
+            {'Name': 'platinum', 'Name_Localised': 'Platin', 'Count': 10},
+            {'Name': 'drones', 'Name_Localised': 'Drohne', 'Count': 2},
+        ])
+        self.assertEqual(m.cargo_items, {'Platin': 10, 'Limpet': 2})
+        self.event('EjectCargo', Type='drones', Type_Localised='Drohne', Count=1)
+        self.assertEqual(m.cargo_items['Limpet'], 1)
 
     def test_background_cargo_read_marshals_callback_to_main_thread(self):
         m = self.monitor
@@ -169,6 +191,7 @@ class CargoTrackingChecks(unittest.TestCase):
         values = {name: Mock(get=Mock(return_value=value)) for name, value in {
             'cargo_max_capacity': 256, 'cargo_show_in_overlay': True, 'overlay_only_game_focused': False,
             'hide_overlays_in_supercruise': True, 'overlay_only_mining_session': False,
+            'cargo_overlay_show_value': False, 'cargo_overlay_show_eta': True,
         }.items()}
         a = types.SimpleNamespace(**values, cargo_text_overlay=types.SimpleNamespace(set_enabled=Mock()))
         cfg = {name: value.get() for name, value in values.items()}
@@ -177,6 +200,7 @@ class CargoTrackingChecks(unittest.TestCase):
         exec(compile(ast.Module(body=methods, type_ignores=[]), 'cargo_preferences', 'exec'), ns)
         ns['_load_cargo_preferences'](a)
         a.cargo_max_capacity.set.assert_called_once_with(256)
+        a.cargo_overlay_show_value.set.assert_called_once_with(False)
         a.cargo_text_overlay.set_enabled.assert_called_once_with(True)
         config = types.ModuleType('config'); config.update_config_values = Mock()
         with patch.dict('sys.modules', {'config': config}):

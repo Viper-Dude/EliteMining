@@ -535,7 +535,7 @@
     "end": "End",
     "pause": "Pause",
     "resume": "Resume",
-    "cancel": "Don't Save",
+    "cancel": "Discard",
     "auto_start": "Auto-start",
     "prompt_when_full": "Prompt when full",
     "multi_session": "Multi-Session",

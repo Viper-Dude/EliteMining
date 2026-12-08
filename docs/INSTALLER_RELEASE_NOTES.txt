@@ -1,7 +1,8 @@
 ﻿What's new in EliteMining v5.8.2
 
 New Features & Improvements
-- Clearer Session Summary line in the Mining Session tab: it now shows just asteroids scanned and hits.
+- Clearer, easier-to-read labels and live mining rates in the Mining Session tab.
+- "Cargo full in" is more accurate because it now counts the space freed by the limpets you use.
 
 Bug Fixes
 - No more black box on screen while the app starts, where the cargo overlay normally appears.

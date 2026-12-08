@@ -655,7 +655,7 @@ Complete [VoiceAttack installation](#voiceattack--installation) first, then conf
 
 #### Mining Session  
 
-Open **Mining → Session** to track prospector scans, mineral quality, cargo collected, and mining rate. Use **Start**, **Resume**, **End**, or **Don't Save** to control the session, or enable the automatic options below. **End** saves the session for Reports and Statistics; **Don't Save** discards it.
+Open **Mining → Session** to track prospector scans, mineral quality, cargo collected, and mining rate. Use **Start**, **Resume**, **End**, or **Discard** to control the session, or enable the automatic options below. **End** saves the session for Reports and Statistics; **Discard** throws it away.
 
 <img src="Screenshot/mining_session.png" width="900"><br>
 *Tracks time, prospector reports, minerals, and progress.*

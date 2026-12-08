@@ -4729,7 +4729,8 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         cargo = getattr(self.main_app, 'cargo_monitor', None)
         if not cargo:
             return None
-        free = cargo.max_cargo - cargo.current_cargo
+        # Limpets count as free room: players launch or dump them to fit more minerals
+        free = cargo.max_cargo - (cargo.current_cargo - cargo._get_prospector_count())
         seconds = self._active_seconds()
         tons = cargo.get_live_session_tons()
         # Early rates swing too much to be worth showing
