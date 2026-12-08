@@ -22,6 +22,9 @@ ROOT = Path(__file__).resolve().parents[1]
 TREE = ast.parse((ROOT / 'app/main.py').read_text(encoding='utf-8-sig'))
 APP = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == 'App')
 METHODS = {n.name: n for n in APP.body if isinstance(n, ast.FunctionDef)}
+GS_TREE = ast.parse((ROOT / 'app/general_settings_tab.py').read_text(encoding='utf-8-sig'))
+GS_METHODS = {n.name: n for n in next(n for n in GS_TREE.body if isinstance(n, ast.ClassDef)).body
+              if isinstance(n, ast.FunctionDef)}
 
 
 class Var:
@@ -89,7 +92,7 @@ class SettingsChecks(unittest.TestCase):
         return self.compile(METHODS[name])
 
     def nested(self, name, extra):
-        node = next(n for n in ast.walk(METHODS['_build_interface_options_tab'])
+        node = next(n for n in ast.walk(GS_METHODS['_build_interface_options_tab'])
                     if isinstance(n, ast.FunctionDef) and n.name == name)
         return self.compile(node, extra)
 

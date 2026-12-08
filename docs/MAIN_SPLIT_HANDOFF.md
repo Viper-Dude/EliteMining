@@ -29,12 +29,14 @@ Make `app/main.py` (and later `prospector_panel.py` and `ring_finder.py`) smalle
 | 3b | Commodity Market tab into `commodity_market_tab.py` | Done 22 Nov 2026; checks OK, user-tested | 14,275 (−2,363) |
 | 3c | Distance Calculator tab into `distance_calculator_tab.py` | Done 23 Nov 2026 (`6719590`); checks OK | 13,831 (−444 from the move) |
 | 3d | Star Systems tab into `star_systems_tab.py` | Done 26 Nov 2026, checks OK, user-tested | 12,740 (−1,160 from the move) |
+| 3e | General Settings builder (`_build_interface_options_tab`) into `general_settings_tab.py` (`GeneralSettingsTabMixin`) | Done 8 Dec 2026; checks OK, app test pending | 12,089 (−745 from the move) |
 | 4 | `prospector_panel.py`, `ring_finder.py` | Later | — |
 | 4a | Best Minerals to Mine and Auto Prices into `best_minerals_view.py` (`BestMineralsMixin`) | Done 23 Nov 2026; checks OK | ring_finder.py 8,181 (−1,015) |
 | 4b | Find Acquisition Systems into `acquisition_view.py` (`AcquisitionMixin`) | Done 23 Nov 2026; checks OK | ring_finder.py 7,749 (−456) |
 | 4c | Find Best Mining System into `best_mining_view.py` (`BestMiningMixin`) | Done 23 Nov 2026; checks OK | ring_finder.py 7,015 (−753) |
 | 4d | Reports tab (builder, filters, refresh, comment/ring edits) into `reports_tab.py` (`ReportsTabMixin`); new Details view in `report_details_view.py` | Done 29 Nov 2026; checks OK, app test pending | prospector_panel.py 9,624 (−2,763 from the move); 8,056 after the HTML report removal |
 | 4e | Reports rebuild and export methods into `app/reports_tab.py` | Done 29 Nov 2026, checks OK, app test pending | prospector_panel.py 7,525 |
+| 4f | Session tab builder (the Session block of `_build_ui`) into `app/session_tab.py` (`SessionTabMixin._build_session_tab(nb)`) | Done 8 Dec 2026; checks OK, app test pending | prospector_panel.py 6,949 (−664 from the move) |
 
 Line counts are physical lines, including blank lines.
 
@@ -60,7 +62,9 @@ Line counts are physical lines, including blank lines.
 
 ## Step 3 — Candidates in App (move when touched)
 
-The largest builder methods, by size: `_build_interface_options_tab` (710), `_build_announcements_tab` (530), `_create_main_sidebar` (450), `_build_system_finder_tab` (375), `_build_mining_commodities_tab` (305), `_build_trade_commodities_tab` (285), and backup/restore (`_create_backup`, `_show_restore_options_dialog`, about 500 together).
+Step 3e moved the General Settings builder; `check_settings.py` reads its nested functions from `general_settings_tab.py`.
+
+The largest builder methods, by size: `_build_announcements_tab` (530), `_create_main_sidebar` (450), `_build_system_finder_tab` (375), `_build_mining_commodities_tab` (305), `_build_trade_commodities_tab` (285), and backup/restore (`_create_backup`, `_show_restore_options_dialog`, about 500 together).
 
 Step 3d covers the 42 Star Systems methods in `StarSystemsTabMixin`. Shared pledge handling and the Powerplay batch limits stay in `main.py`. `check_star_systems.py` and `check_search_stop.py` load the moved methods from the new module.
 
