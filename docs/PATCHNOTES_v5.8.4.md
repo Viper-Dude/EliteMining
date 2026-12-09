@@ -1,6 +1,10 @@
 # <img src="https://github.com/Viper-Dude/EliteMining/blob/main/app/Images/logo_multi.ico" width="32" height="32"> EliteMining
 **Release Date:** 2026-December-09
 
+**HOTFIX**
+
+[Previous version: v5.8.3 patch notes](https://github.com/Viper-Dude/EliteMining/blob/main/docs/PATCHNOTES_v5.8.3.md)
+
 ## New Features & Improvements
 
 - Open Mining Report in Hotspots and Open Session Report in Statistics now show the report in the Reports tab instead of a text file.
@@ -13,6 +17,5 @@
 
 
 ### Voiceattack Profile - no  update (v5.8.0)
-
 
 [![Discord](https://img.shields.io/badge/Discord%20Community-Join%20Server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/5dsF3UshRR)
