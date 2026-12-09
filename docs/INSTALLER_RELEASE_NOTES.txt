@@ -1,13 +1,13 @@
-﻿What's new in EliteMining v5.8.2
+﻿What's new in EliteMining v5.8.3
 
 New Features & Improvements
-- Clearer, easier-to-read labels and live mining rates in the Mining Session tab.
-- "Cargo full in" now shows when your hold will be full of minerals, so limpets you carry don't count.
-- New respawn timer next to Planet/Ring shows when the asteroids you mined and the cores you cracked in that ring respawn (times adjustable in General Settings).
+- New Prospector Log page in Report Details lists every asteroid you prospected in that session, and older reports now show the two Yield Distribution tables too.
+- Multi-Session mode is removed so every cargo load gets its own accurate report, and Auto-end and Prompt when full are always available; your old Multi-Session reports still open as before.
+- Reports remembers your filters after a restart.
+- Support for the new Copperhead ship.
+- Ship Presets can be moved under a specific ship by its ship ID, so each copy of the same ship type can auto-load its own preset.
 
 Bug Fixes
-- No more black box on screen while the app starts, where the cargo overlay normally appears.
-- Limpets are now recognised when the game runs in German or another language, so mined tons, "Cargo full in" and the full-cargo prompt are correct.
-
-Important Notes
-- EliteMining now stores every asteroid you prospect in its database, so on the first start after updating it reads your past mining from your game journals in the background and the database grows by a few MB (more for very active miners).
+- Deleting, rebuilding and correcting reports is more reliable, and your sessions and screenshots stay intact.
+- Report filters, the summary and German text are fixed, and mining rates now leave out paused time and work with German game clients.
+- Lynx Highliner is now in the Ship Presets ship list, and Eagle and Sidewinder are now picked automatically when saving a new preset.

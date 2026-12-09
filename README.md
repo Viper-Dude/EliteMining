@@ -704,6 +704,10 @@ A session's details open inside the app. Use **Previous** and **Next** to step t
 
 <img src="Screenshot/mining_report_Analysis.png" alt="Report analysis with ring rating, tons per asteroid and session comparison" width="900"><br>
 
+**Prospector Log** – Every asteroid you prospected in the session, with its yield, content, remaining amount and minerals, plus a summary of how often each mineral was found and its average, lowest and best percentages.
+
+<img src="Screenshot/prospector_log.png" alt="Prospector Log page with a Minerals Found summary and a list of every prospected asteroid" width="900"><br>
+
 **Mineral Prices** – Estimate your credits per hour. **Update from Market** fetches the best sell price across the whole galaxy or near your system, or type your own price to use instead.
 
 <img src="Screenshot/mining_report_prices.png" alt="Mineral Prices window with market prices, update dates and your own price for each mineral" width="900"><br>

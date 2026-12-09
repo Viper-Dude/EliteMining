@@ -3,12 +3,11 @@
 
 ## New Features & Improvements
 
+- Added support for the new ship Copperhead.
 - New Prospector Log page in Report Details lists every asteroid you prospected in that session, and older reports now show the two Yield Distribution tables too.
 - Multi-Session mode is removed so every cargo load gets its own accurate report, and Auto-end and Prompt when full are always available; your old Multi-Session reports still open as before.
 - Reports remembers your filters after a restart.
-- Support for the new Copperhead ship.
-- Ship Presets can be moved under a specific ship by its ship ID, so each copy of the same ship type can auto-load its own preset.
-
+- Ship Presets can be moved under a specific ship by its ship ID, so each copy of the same ship type can auto-load its own preset (for commanders who have multiple copies of the same ship or multiple accounts).
 
 ## Bug Fixes
 
