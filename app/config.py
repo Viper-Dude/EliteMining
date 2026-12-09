@@ -999,6 +999,15 @@ def load_ship_preset_auto_load() -> dict:
 def save_ship_preset_auto_load(assignments: dict) -> None:
     update_config_value("ship_preset_auto_load", assignments)
 
+def load_ship_preset_ships() -> dict:
+    """Per-ship presets, keyed by '<commander FID>:<ShipID>' (ship IDs repeat across commanders)."""
+    data = _load_cfg().get("ship_preset_ships", {})
+    data = data if isinstance(data, dict) else {}
+    return {key: dict(data.get(key) or {}) for key in ("presets", "auto_load", "labels")}
+
+def save_ship_preset_ships(data: dict) -> None:
+    update_config_value("ship_preset_ships", data)
+
 # Layout version for migration - increment when layout changes require reset
 LAYOUT_VERSION = 3  # v4.6.4 - fixed sash initialization timing
 

@@ -30,6 +30,7 @@ Make `app/main.py` (and later `prospector_panel.py` and `ring_finder.py`) smalle
 | 3c | Distance Calculator tab into `distance_calculator_tab.py` | Done 23 Nov 2026 (`6719590`); checks OK | 13,831 (−444 from the move) |
 | 3d | Star Systems tab into `star_systems_tab.py` | Done 26 Nov 2026, checks OK, user-tested | 12,740 (−1,160 from the move) |
 | 3e | General Settings builder (`_build_interface_options_tab`) into `general_settings_tab.py` (`GeneralSettingsTabMixin`) | Done 8 Dec 2026; checks OK, app test pending | 12,089 (−745 from the move) |
+| 3f | Ship Presets (list, files, menu actions, auto-load) and `SHIP_TYPES` into `ship_presets.py` (`ShipPresetsMixin`); the sidebar builder and `_current_mapping`/`_apply_mapping` stay in `main.py` | Done 9 Dec 2026; moved methods AST-identical, checks OK, app test pending | 11,109 (−982 from the move) |
 | 4 | `prospector_panel.py`, `ring_finder.py` | Later | — |
 | 4a | Best Minerals to Mine and Auto Prices into `best_minerals_view.py` (`BestMineralsMixin`) | Done 23 Nov 2026; checks OK | ring_finder.py 8,181 (−1,015) |
 | 4b | Find Acquisition Systems into `acquisition_view.py` (`AcquisitionMixin`) | Done 23 Nov 2026; checks OK | ring_finder.py 7,749 (−456) |
