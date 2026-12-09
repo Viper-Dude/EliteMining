@@ -23,7 +23,7 @@ from report_details_view import (
 from ui.dialogs import centered_info_dialog
 from ui.striped_treeview import StripedTreeview
 from ui.tooltip import build_tooltip_label
-from ui.theme import modern_color
+from ui.theme import get_theme_colors, modern_color
 
 try:
     from localization import t, get_material, get_abbr, to_english
@@ -73,6 +73,84 @@ class ReportsTabMixin:
             self._set_status(t('reports.status_open_error', error=e))
             self._open_path(self.reports_dir)
             return False
+
+    def open_report_details_by_timestamp(self, system: str, body: str, timestamp_raw: str) -> None:
+        """Show one report in Mining > Reports > Report Details (used by Hotspots and Statistics).
+
+        Report Details steps through the tree rows, so a report hidden by the
+        saved filters gets the filters reset to All instead of a detached view.
+        """
+        if not self._rd_confirm_discard():
+            return
+
+        def find_item():
+            return next((item for item, session in getattr(self, 'reports_tab_session_lookup', {}).items()
+                         if session.get('timestamp_raw') == timestamp_raw), None)
+
+        def load_all_if_filtered():
+            if any(s.get('timestamp_raw') == timestamp_raw for s in getattr(self, '_reports_filtered_sessions', ())):
+                self._reports_limit = None
+                self._refresh_reports_tab()
+            return find_item()
+
+        try:
+            self.main_app.switch_to_tab('mining_session')
+            self.nb.select(self._reports_tab_frame)
+            item = find_item()
+            if item is None:
+                self._refresh_reports_tab()
+                item = find_item() or load_all_if_filtered()
+            reset = False
+            if item is None:
+                self._reset_report_filters(clear_search=True)
+                reset = True
+                item = find_item() or load_all_if_filtered()
+            if item is None:
+                self.open_report_file_by_timestamp(system, body, timestamp_raw)
+                return
+            self._show_report_details(item)
+            if reset:
+                self._rd_show_notice(t('reports.filters_reset_for_report'))
+        except Exception:
+            log.exception("Opening report details failed")
+            self.open_report_file_by_timestamp(system, body, timestamp_raw)
+
+    def _reset_report_filters(self, clear_search: bool = False) -> None:
+        for var, options in ((self._time_filter_var, self._time_filter_options),
+                             (self._perf_filter_var, self._perf_filter_options),
+                             (self._source_filter_var, self._source_filter_options)):
+            var.set(options[0][1])
+        if clear_search:
+            self._search_var.set('')
+        self._on_filter_changed()
+
+    def _update_reports_empty_message(self, message: str, show_all: bool) -> None:
+        """Explain an empty table inside it; Show all resets the filters and keeps the search."""
+        frame = getattr(self, '_reports_empty_frame', None)
+        if not message:
+            if frame is not None:
+                frame.place_forget()
+            return
+        from config import load_theme
+        colors = get_theme_colors(load_theme())
+        bg = ttk.Style().lookup('ReportsTab.Treeview', 'fieldbackground') or colors['bg']
+        muted = colors.get('fg_muted', '#888888')
+        if frame is None:
+            frame = self._reports_empty_frame = tk.Frame(self.reports_tree_tab)
+            self._reports_empty_label = tk.Label(frame, font=scaled_font(10), justify='center')
+            self._reports_empty_label.pack()
+            self._reports_show_all = tk.Label(frame, text=t('reports.show_all'), cursor='hand2',
+                                              font=scaled_font(10, 'underline'))
+            self._reports_show_all.bind('<Button-1>', lambda e: self._reset_report_filters())
+        frame.configure(bg=bg)
+        self._reports_empty_label.configure(text=message, bg=bg, wraplength=scaled_px(500),
+                                            fg='#888888' if muted == 'gray' else muted)
+        self._reports_show_all.configure(bg=bg, fg=colors.get('value', '#ffcc00'))
+        if show_all:
+            self._reports_show_all.pack(pady=(scaled_px(6), 0))
+        else:
+            self._reports_show_all.pack_forget()
+        frame.place(relx=0.5, rely=0.3, anchor='center')
 
     def _create_reports_panel(self, parent: ttk.Widget) -> None:
         """Create the reports panel interface within the provided parent widget."""
@@ -1874,6 +1952,7 @@ class ReportsTabMixin:
                     session['_ship_file_path'] = file_path or ''
             # Report Details compares T/hr with your other sessions in the same ship
             self._reports_ship_by_ts = {s['timestamp_raw']: s.get('_ship_display', '') for s in sessions_data}
+            all_sessions = sessions_data
 
             # Apply 3 independent filters (Time, Performance, Source) — they stack
             from datetime import datetime, timedelta
@@ -1977,25 +2056,44 @@ class ReportsTabMixin:
                 sessions_data = filtered
             
             from ring_finder import translate_ring_type
-            ring_types = {}
-            try:
-                ring_types = self.main_app.cargo_monitor.user_db.bulk_get_ring_types(
-                    list({(sess.get('system', ''), sess.get('body', '')) for sess in sessions_data}))
-            except Exception:
-                pass
 
-            # --- SEARCH filter (date, system, ring, ring type, ship, type, minerals, eng. materials, comment) ---
-            search_text = self._search_var.get().strip().lower() if hasattr(self, '_search_var') else ''
-            if search_text:
-                sessions_data = [
-                    s for s in sessions_data
+            def get_ring_types(sessions):
+                try:
+                    return self.main_app.cargo_monitor.user_db.bulk_get_ring_types(
+                        list({(sess.get('system', ''), sess.get('body', '')) for sess in sessions}))
+                except Exception:
+                    return {}
+
+            ring_types = get_ring_types(sessions_data)
+
+            def search_matches(sessions, types):
+                return [
+                    s for s in sessions
                     if search_text in ' '.join((
                         s.get('date', ''), s.get('system', ''), s.get('body', ''), s.get('_ship_display', ''),
                         s.get('cargo_raw', ''), s.get('engineering_materials', ''), s.get('comment', ''),
                         'Multi' if 'Multi' in self._extract_session_type_from_data(
                             {**s, 'file_path': s.get('_ship_file_path', '')}) else 'Single',
-                        translate_ring_type(ring_types.get((s.get('system', ''), s.get('body', '')), '')),
+                        translate_ring_type(types.get((s.get('system', ''), s.get('body', '')), '')),
                     )).lower()]
+
+            # --- SEARCH filter (date, system, ring, ring type, ship, type, minerals, eng. materials, comment) ---
+            search_raw = self._search_var.get().strip() if hasattr(self, '_search_var') else ''
+            search_text = search_raw.lower()
+            if search_text:
+                sessions_data = search_matches(sessions_data, ring_types)
+
+            # An empty table says whether the filters hide reports the search would find
+            empty_message, show_all = '', False
+            if not sessions_data:
+                hidden = search_matches(all_sessions, get_ring_types(all_sessions)) if search_text else all_sessions
+                if hidden and (time_key != 'all_time' or perf_key != 'all' or source_key != 'all'):
+                    show_all = True
+                    empty_message = (t('reports.empty_filtered_search', search=search_raw, count=len(hidden))
+                                     if search_text else t('reports.empty_filtered'))
+                elif search_text:
+                    empty_message = t('reports.empty_no_match', search=search_raw)
+            self._update_reports_empty_message(empty_message, show_all)
 
             # Totals cover every filtered row; only the newest N are shown in the tree
             self._reports_filtered_sessions = sessions_data

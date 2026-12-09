@@ -231,6 +231,8 @@ class ReleaseBuilder:
                                             "Discord-Symbol-Blurple.png", "Logo no version.png", "logo256.png",
                                             "EliteMining_main_logo.png"):
                                         continue
+                                    if item == "Ship Presets" and not file_path.name.endswith(" (default).json"):
+                                        continue
                                     arc_name = f"EliteMining/app/{item}/{file_path.relative_to(item_path)}"
                                     zipf.write(file_path, arc_name)
                             print(f"✅ Added: EliteMining/app/{item}/ (directory)")

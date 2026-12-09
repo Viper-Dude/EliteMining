@@ -254,7 +254,18 @@ class RingFinderSearchMixin:
 
         # Favourites Only: favourites live in the local DB; show all regardless of distance/result limits
         self._favourites_search = self.favourites_only_var.get()
-        if self.favourites_only_var.get():
+        # Mined Only works the same way, over the systems you have mining reports or manual dates for
+        self._mined_search_systems = None
+        if self.mined_only_var.get():
+            mined = set()
+            try:
+                if self.prospector_panel and hasattr(self.prospector_panel, 'get_last_mined_lookup'):
+                    mined = {system for system, _ring in self.prospector_panel.get_last_mined_lookup(None)}
+                mined |= {system for system, _ring in self.user_db.bulk_get_ring_last_mined()}
+            except Exception:
+                log.exception("Collecting mined systems failed")
+            self._mined_search_systems = sorted(mined)
+        if self.favourites_only_var.get() or self.mined_only_var.get():
             max_distance = 200000.0
             max_results = None
             data_source = "database"
@@ -1537,6 +1548,13 @@ class RingFinderSearchMixin:
                 if favourites_search:
                     cursor.execute('SELECT DISTINCT system_name FROM hotspot_data WHERE favourite = 1')
                     systems_in_range = [row[0] for row in cursor.fetchall()]
+                    if not systems_in_range:
+                        return []
+                mined_systems = getattr(self, '_mined_search_systems', None)
+                if mined_systems is not None:
+                    mined_set = set(mined_systems)
+                    systems_in_range = ([s for s in systems_in_range if s in mined_set]
+                                        if favourites_search else list(mined_systems))
                     if not systems_in_range:
                         return []
 

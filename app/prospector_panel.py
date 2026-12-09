@@ -1340,18 +1340,19 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         """Get the consistent path to sessions_index.csv"""
         return os.path.join(self.reports_dir, "sessions_index.csv")
 
-    def get_last_mined_lookup(self, system_names: list) -> dict:
+    def get_last_mined_lookup(self, system_names) -> dict:
         """Bulk lookup of the most recent mining report per (system, body) ring.
 
         Returns {(system, body): (display_date, timestamp_raw)} using the same
         system/body strings and date formatting as the Reports tab, so callers
         can match against Ring Finder's System / Planet-Ring columns and pass
         the result straight to open_report_by_system_body_timestamp().
+        system_names=None returns every mined ring.
         """
         result = {}
-        if not system_names:
+        if system_names is not None and not system_names:
             return result
-        wanted = {s.lower() for s in system_names if s}
+        wanted = None if system_names is None else {s.lower() for s in system_names if s}
         csv_path = self._get_csv_path()
         if not os.path.exists(csv_path):
             return result
@@ -1360,7 +1361,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                 reader = csv.DictReader(f)
                 for row in reader:
                     system = row.get('system', '')
-                    if not system or system.lower() not in wanted:
+                    if not system or (wanted is not None and system.lower() not in wanted):
                         continue
                     body = row.get('body', '')
                     timestamp_raw = row.get('timestamp_utc', '')

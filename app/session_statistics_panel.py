@@ -763,10 +763,10 @@ class SessionStatisticsPanel(ColumnVisibilityMixin):
             else:
                 self._open_report(row)
 
-    @staticmethod
-    def _open_report(row):
+    def _open_report(self, row):
         if row.get('_report') and os.path.exists(row['_report']):
-            os.startfile(row['_report'])
+            self.owner.open_report_details_by_timestamp(row.get('system', ''), row.get('body', ''),
+                                                        row.get('timestamp_utc', ''))
 
     def _menu(self, event, tree):
         item = tree.identify_row(event.y)

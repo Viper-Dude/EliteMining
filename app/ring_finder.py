@@ -784,6 +784,17 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         self.favourites_only_cb.pack(side="left", padx=(5, 30))
         ToolTip(self.favourites_only_cb, t('ring_finder.tooltip_favourites'))
 
+        ttk.Label(_flag_parent, text=t('ring_finder.mined_only') + ":", foreground=unvisited_fg).pack(side="left")
+        self.mined_only_var = tk.BooleanVar(value=False)
+        self.mined_only_cb = ThemedCheckbutton(_flag_parent,
+                                               variable=self.mined_only_var,
+                                               command=self._on_mined_only_changed,
+                                               bg=_cb_bg,
+                                               activebackground="#2e2e2e",
+                                               selectcolor=_cb_select, relief="flat")
+        self.mined_only_cb.pack(side="left", padx=(5, 30))
+        ToolTip(self.mined_only_cb, t('ring_finder.tooltip_mined_only'))
+
         # Max Distance stacks directly above Max Results (same column) like before
         right_filters_frame_row1 = ttk.Frame(search_frame)
         _filters_row_padx = 22  # flat, for measurement
@@ -1617,10 +1628,12 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             # Enable "Ring Type Only" checkbox for specific ring types
             if hasattr(self, 'ring_type_only_cb'):
                 self.ring_type_only_cb.configure(state="normal")
-    
+        if getattr(self, 'mined_only_var', None) is not None and self.mined_only_var.get():
+            self._update_mined_only_controls()
+
     def _update_favourites_only_controls(self):
-        """Max Distance / Max Results are ignored in Favourites Only mode, so grey them out."""
-        if self.favourites_only_var.get():
+        """Max Distance / Max Results are ignored in Favourites Only and Mined Only modes, so grey them out."""
+        if self.favourites_only_var.get() or self.mined_only_var.get():
             self.distance_combo.configure(state="disabled")
             self.max_results_combo.configure(state="disabled")
             return
@@ -1631,6 +1644,41 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
 
     def _on_favourites_only_changed(self):
         self._update_favourites_only_controls()
+        self._save_filter_settings()
+
+    def _update_mined_only_controls(self):
+        """Mined Only searches local data only, so Spansh, Both and Ring Search are greyed out."""
+        if not hasattr(self, 'mined_only_var'):
+            return
+        if self.mined_only_var.get():
+            if self.ring_type_only_var.get():
+                self.ring_type_only_var.set(False)
+                self._on_ring_type_only_changed()
+            if self.data_source_var.get() != 'database':
+                self.data_source_var.set('database')
+                self._on_data_source_changed()
+            for widget in (self.data_source_spansh_rb, self.data_source_both_rb, self.ring_type_only_cb):
+                widget.configure(state="disabled")
+        else:
+            self.data_source_spansh_rb.configure(state="normal")
+            if not self.ring_type_only_var.get():
+                self.data_source_both_rb.configure(state="normal")
+            ring_type = self._ring_type_rev_map.get(self.material_var.get(), self.material_var.get())
+            self.ring_type_only_cb.configure(state="disabled" if ring_type == 'All' else "normal")
+        self._update_favourites_only_controls()
+
+    def _on_mined_only_changed(self):
+        if self.mined_only_var.get():
+            source = self.data_source_var.get()
+            self._mined_only_stashed_source = source if source != 'database' else None
+            self._update_mined_only_controls()
+        else:
+            self._update_mined_only_controls()
+            stashed = getattr(self, '_mined_only_stashed_source', None)
+            self._mined_only_stashed_source = None
+            if stashed and self.data_source_var.get() == 'database':
+                self.data_source_var.set(stashed)
+                self._on_data_source_changed()
         self._save_filter_settings()
 
     def _show_search_overlay(self, system_name: str):
@@ -2252,7 +2300,9 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         # Favourites Only
         if hasattr(self, 'favourites_only_var'):
             self.favourites_only_var.set(False)
-            self._update_favourites_only_controls()
+            self.mined_only_var.set(False)
+            self._mined_only_stashed_source = None
+            self._update_mined_only_controls()
 
         # Overlaps Only
         if hasattr(self, 'overlaps_only_var'):
@@ -2326,6 +2376,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 "data_source": self.data_source_var.get(),  # Save data source preference
                 "unvisited_only": self.unvisited_only_var.get(),  # Save unvisited filter
                 "favourites_only": self.favourites_only_var.get(),  # Save favourites filter
+                "mined_only": self.mined_only_var.get(),
                 "reserve": reserve_english,  # Save reserve filter
                 "reference_system": self.system_var.get(),  # Save last reference system
                 "pp_power": self.pp_power_var.get() if hasattr(self, 'pp_power_var') else 'Any',
@@ -2387,9 +2438,10 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 self._on_data_source_changed()
             if "unvisited_only" in settings:
                 self.unvisited_only_var.set(settings.get("unvisited_only", False))
-            if "favourites_only" in settings:
+            if "favourites_only" in settings or "mined_only" in settings:
                 self.favourites_only_var.set(settings.get("favourites_only", False))
-                self._update_favourites_only_controls()
+                self.mined_only_var.set(settings.get("mined_only", False))
+                self._update_mined_only_controls()
             if "reserve" in settings:
                 # Convert English reserve level back to localized display
                 reserve_map_to_localized = {
@@ -2786,7 +2838,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         rf2.grid(in_=more, row=2, column=0, columnspan=5, sticky="w", pady=3)
 
         for var in (self.reserve_var, self.pp_power_var, self.pp_state_var, self.unvisited_only_var,
-                    self.favourites_only_var, self.overlaps_only_var, self.res_only_var,
+                    self.favourites_only_var, self.mined_only_var, self.overlaps_only_var, self.res_only_var,
                     self.ring_type_only_var, self.max_results_var):
             var.trace_add("write", self._refresh_more_btn)
         self._refresh_more_btn()
@@ -2799,6 +2851,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             self.pp_state_var.get() != 'Any',
             bool(self.unvisited_only_var.get()),
             bool(self.favourites_only_var.get()),
+            bool(self.mined_only_var.get()),
             bool(self.overlaps_only_var.get()),
             bool(self.res_only_var.get()),
             bool(self.ring_type_only_var.get()),
@@ -2840,6 +2893,16 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             self._show_results_view('hotspots')
             self.search_hotspots()
 
+    @staticmethod
+    def _ring_location_display(system_name: str, ring_name: str) -> str:
+        """Ring name without the system prefix, as shown in the Planet/Ring column."""
+        location = ring_name
+        if location.lower().startswith(system_name.lower()):
+            location = location[len(system_name):].strip()
+            if location and location[0] in ['-', ' ']:
+                location = location[1:].strip()
+        return location
+
     def _update_results(self, hotspots: List[Dict]):
         """Update results treeview with hotspot data"""
         generation = (self._search_generation, object())
@@ -2871,6 +2934,21 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 return _early_favourites.get((sys_name, norm_ring), False)
             hotspots = [h for h in hotspots if _is_favourite_hotspot(h)]
             print(f"[FILTER] Favourites Only: {len(hotspots)} favourite rings")
+
+        # Mined Only: rings with a Last Mined date (mining report or manual date)
+        if self.mined_only_var.get():
+            mined = {}
+            if _all_systems_early and self.prospector_panel and hasattr(self.prospector_panel, 'get_last_mined_lookup'):
+                mined = self.prospector_panel.get_last_mined_lookup(_all_systems_early)
+            manual = self.user_db.bulk_get_ring_last_mined() if _all_systems_early else {}
+
+            def _is_mined_hotspot(h):
+                sys_name = h.get('system', h.get('systemName', ''))
+                ring_name = h.get('ring', h.get('bodyName', ''))
+                norm_ring = self.user_db._normalize_body_name(ring_name, sys_name) if hasattr(self.user_db, '_normalize_body_name') else ring_name
+                return ((sys_name, self._ring_location_display(sys_name, ring_name)) in mined
+                        or bool(manual.get((sys_name, norm_ring))))
+            hotspots = [h for h in hotspots if _is_mined_hotspot(h)]
 
         # Filter by Reserve level if not "All"
         reserve_filter = self.reserve_var.get()
@@ -3183,15 +3261,8 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             else:
                 source_display = "🗄️"  # Default to Local
             
-            # Clean ring name - remove system prefix for Location column
-            location_display = ring_name
-            if location_display.lower().startswith(system_name.lower()):
-                # Strip system name prefix
-                location_display = location_display[len(system_name):].strip()
-                # Remove leading separator if present
-                if location_display and location_display[0] in ['-', ' ']:
-                    location_display = location_display[1:].strip()
-            
+            location_display = self._ring_location_display(system_name, ring_name)
+
             # Calculate distance to Sol from coords (Sol = 0,0,0)
             sol_dist_display = "-"
             coords = hotspot.get('coords')
@@ -5060,11 +5131,11 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 return
 
             _, timestamp_raw = entry
-            if not self.prospector_panel or not hasattr(self.prospector_panel, 'open_report_file_by_timestamp'):
+            if not self.prospector_panel or not hasattr(self.prospector_panel, 'open_report_details_by_timestamp'):
                 self.status_var.set("Mining report viewer not available")
                 return
 
-            self.prospector_panel.open_report_file_by_timestamp(system_name, ring_name, timestamp_raw)
+            self.prospector_panel.open_report_details_by_timestamp(system_name, ring_name, timestamp_raw)
 
         except Exception as e:
             log.error(f"Error opening mining report: {e}")

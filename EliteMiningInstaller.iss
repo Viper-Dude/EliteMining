@@ -1,6 +1,6 @@
 [Setup]
 AppName=EliteMining
-AppVersion=v5.8.3
+AppVersion=v5.8.4
 AppPublisher=CMDR ViperDude
 DefaultDirName={code:GetDefaultInstallDir}\EliteMining
 DisableDirPage=no
@@ -38,6 +38,9 @@ Type: dirifempty; Name: "{app}\app\Reports\Cards"
 ; The commands doc dropped its version from the filename in v5.8.0
 Type: files; Name: "{app}\Doc\EliteMining VoiceAttack Commands v5.7.5.docx"
 Type: files; Name: "{app}\Doc\EliteMining VoiceAttack Commands v5.7.5.pdf"
+; Test presets shipped by mistake in v5.8.3
+Type: files; Name: "{app}\app\Ship Presets\Copperhead TEst.json"
+Type: files; Name: "{app}\app\Ship Presets\Copperhead Test build.json"
 ; NOTE: Never delete profile files - user's choice what to keep
 ; The app handles profile version detection and keybind preservation
 ; v4.7.6+: Clean EliteAPI folder completely to ensure fresh install of all files (only if user confirmed)
@@ -52,7 +55,8 @@ Source: "app\Images\*";    DestDir: "{app}\app\Images";    Flags: recursesubdirs
 ; Localization files (v4.6.7+) - required for UI translations
 Source: "app\localization\*.json";  DestDir: "{app}\app\localization";  Flags: ignoreversion
 ; VoiceAttack-specific files (only installed if VA detected)
-Source: "app\Ship Presets\*";  DestDir: "{app}\app\Ship Presets";  Flags: recursesubdirs createallsubdirs onlyifdoesntexist; Excludes: "*.py,*.pyc,__pycache__"; Check: IsVADetected
+; Only the shipped (default) presets; anything else in the dev folder is a test preset
+Source: "app\Ship Presets\* (default).json";  DestDir: "{app}\app\Ship Presets";  Flags: onlyifdoesntexist; Check: IsVADetected
 Source: "app\Sound_Packs\Sound_packs_For_install\*";  DestDir: "{app}\app\Sound_Packs";  Flags: recursesubdirs createallsubdirs ignoreversion; Check: IsVADetected and SoundsNeedUpdate
 ; Reports folder intentionally excluded - users must earn their reports by mining! 😉
 

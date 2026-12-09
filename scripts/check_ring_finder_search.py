@@ -36,7 +36,7 @@ def load_methods(filename, class_name, names):
 Finder = type('RingFinder', (
     load_methods('app/ring_finder.py', 'RingFinder', {
         '_insert_row_batch', '_sort_column', '_update_results', '_powerplay_display', '_searched_mineral_rank',
-        '_results_stripe_group',
+        '_results_stripe_group', '_ring_location_display',
     }),
     load_methods('app/ring_finder_search.py', 'RingFinderSearchMixin', {
         '_limit_results_by_unique_rings', '_combine_mineral_results', '_impossible_mineral_search',
@@ -397,6 +397,7 @@ class RingFinderSearchTests(unittest.TestCase):
             getattr(db, name).return_value = {}
         f.unvisited_only_var = variable(True)
         f.favourites_only_var = variable(False)
+        f.mined_only_var = variable(False)
         f.reserve_var = variable('Pristine')
         f.material_var = variable('All')
         f.system_var = variable('Sol')
