@@ -8,3 +8,6 @@ New Features & Improvements
 Bug Fixes
 - No more black box on screen while the app starts, where the cargo overlay normally appears.
 - Limpets are now recognised when the game runs in German or another language, so mined tons, "Cargo full in" and the full-cargo prompt are correct.
+
+Important Notes
+- EliteMining now stores every asteroid you prospect in its database, so on the first start after updating it reads your past mining from your game journals in the background and the database grows by a few MB (more for very active miners).

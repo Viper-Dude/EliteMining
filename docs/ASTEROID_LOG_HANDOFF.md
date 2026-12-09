@@ -15,6 +15,15 @@ Recommended: Opus with high effort. Planning is done, so no Plan mode is needed.
 4. Optional: delete that report in the Reports tab; its rocks' last column goes back to None.
 
 
+## Done after Step 0: Report Details (9 Dec 2026, v5.8.3)
+
+- New Prospector Log page (between Analysis and Graphs & Screenshots): Minerals Found (found in, average, lowest, best %) above the Asteroids list (time, Yield %, content, remaining, minerals), header tooltips, Columns button and saved widths on the Asteroids list.
+- Yield % adds up the minerals mined plus those under Mineral Performance; tick settings were never saved, so this stands in for them.
+- Only depleted rocks (Remaining < 0.01, shown "0% (Depleted)") are greyed and not counted. Duplicate prospects count, as in a live session; duplicate marking was tried and dropped (one-mineral % values recur on different rocks, and counts must match the report tiles).
+- Analysis: reports without saved Yield Distribution sections get both tables worked out from the log, with a note; All Minerals has Average % and Best % columns from the log. Report files are never rewritten.
+- Per-rock tons are not shown: MiningRefined lands on the wrong rock when prospecting back to back, and discarded minerals count too.
+- User decided: keep the Prospector Log separate from Analysis, and keep Minerals Found above Asteroids.
+
 ## Ideas after Step 0 (not agreed, nothing planned)
 
 1. **Ring history.** Per ring: rocks prospected, hit rate per mineral, median and best %, core rate, and recent sessions next to lifetime numbers (cracked cores stay gone for 6 days). Count Remaining < 100 rocks as repeats. It's the base the advisor and ring-relative announcements compare against. Open decision, settle in Plan mode: where it shows (a new view, a Bookmarks/Ring Finder column, or a line on the Session tab for the current ring).

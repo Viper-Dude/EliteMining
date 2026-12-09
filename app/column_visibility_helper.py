@@ -524,6 +524,9 @@ class ColumnVisibilityMixin:
         
         tree = tree_data['tree']
         visible = tree_data['visible']
+        # Report Details rebuilds its tables on every page change, so the tree may be gone
+        if not tree.winfo_exists():
+            return
 
         if tree_data.get('use_displaycolumns'):
             self._cv_apply_displaycolumns(config_key)

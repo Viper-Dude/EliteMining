@@ -15,11 +15,13 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
 
+import asteroid_log
 import report_analysis as ra
 from app_utils import bind_mousewheel_recursive, get_reports_dir
 from config import _atomic_write_text, _load_cfg, _save_cfg, load_theme, scaled_font, scaled_px
-from mining_statistics import (MINERAL_BUCKETS, YIELD_BUCKETS, parse_mineral_distribution, parse_mineral_performance,
-                               parse_yield_distribution, read_session_report)
+from mining_statistics import (MINERAL_BUCKETS, YIELD_BUCKETS, mineral_distribution, parse_mineral_distribution,
+                               parse_mineral_performance, parse_yield_distribution, read_session_report,
+                               yield_distribution)
 from ui.striped_treeview import StripedTreeview
 from ui.table_sort import TableSorter
 from ui.tooltip import add_header_tooltips
@@ -468,6 +470,58 @@ def file_stamp_of(timestamp_raw):
     return dt.datetime.fromisoformat(timestamp_raw.replace('Z', '')).strftime("%Y-%m-%d_%H-%M-%S")
 
 
+def selected_minerals(minerals, perf):
+    """Full names of the minerals mined or tracked in the session, most tons first. The ticked list
+    itself isn't saved in reports, so this stands in for it."""
+    names = [n for n, q in sorted((minerals or {}).items(), key=lambda kv: -(kv[1] or 0)) if q and q > 0]
+    names += list(perf or {})
+    result = []
+    for name in names:
+        full = ra.expand_material_name(name)
+        if full and full.lower() not in {n.lower() for n in result}:
+            result.append(full)
+    return result
+
+
+def rock_selected_pct(rock, selected):
+    """Surface % of the selected minerals on one rock, added together; selected is a lower-case set."""
+    return sum(pct for name, pct in rock['minerals'] if name.lower() in selected)
+
+
+def rock_flags(rocks):
+    """Per rock: 'mined_out' when nothing is left, else None. Mined-out rocks don't count, as during a
+    live session; a rock prospected twice counts twice there too, so it isn't singled out here."""
+    return ['mined_out' if rock['remaining'] is not None and rock['remaining'] < 0.01 else None
+            for rock in rocks or ()]
+
+
+def rock_distributions(rocks, selected):
+    """(yield distribution, (mineral rows, total)) worked out from logged rocks, as a report saves them.
+    Mined-out rocks are left out. Either part is None without data."""
+    live = [r for r, flag in zip(rocks or (), rock_flags(rocks)) if flag is None]
+    if not live:
+        return None, None
+    yields = [(rock_selected_pct(r, selected), bool(r['motherlode']) and r['motherlode'].lower() in selected)
+              for r in live]
+    rows = mineral_distribution([{name: pct for name, pct in r['minerals'] if pct > 0} for r in live])
+    return yield_distribution(yields), ((rows, len(live)) if rows else None)
+
+
+def rock_mineral_stats(rocks):
+    """{lower-case mineral: {'name', 'found', 'avg', 'low', 'best'}} over the rocks it was found in,
+    most often found first; mined-out rocks left out."""
+    found, names = {}, {}
+    for rock, flag in zip(rocks or (), rock_flags(rocks)):
+        if flag is None:
+            for name, pct in rock['minerals']:
+                if pct > 0:
+                    found.setdefault(name.lower(), []).append(pct)
+                    names.setdefault(name.lower(), name)
+    stats = {key: {'name': names[key], 'found': len(pcts), 'avg': sum(pcts) / len(pcts), 'low': min(pcts),
+                   'best': max(pcts)} for key, pcts in found.items()}
+    return dict(sorted(stats.items(), key=lambda kv: (-kv[1]['found'], kv[1]['name'])))
+
+
 def load_report_details_column_widths():
     return dict(_load_cfg().get("report_details_column_widths", {}) or {})
 
@@ -553,6 +607,7 @@ class ReportDetailsMixin:
             'core_asteroids': ra.core_asteroids_from_report(content),
             'yield_dist': parse_yield_distribution(content),
             'mineral_dist': parse_mineral_distribution(content),
+            'rocks': asteroid_log.session_asteroids(session.get('timestamp_raw', '')),
             'has_backup': bool(file_path) and has_backup(self.reports_dir, file_path),
         }
 
@@ -743,6 +798,7 @@ class ReportDetailsMixin:
             switch = SegmentedSelector(
                 frame, [('overview', t('report_details.page_overview')),
                         ('analysis', t('report_details.page_analysis')),
+                        ('asteroids', t('report_details.page_asteroids')),
                         ('media', t('report_details.page_media'))],
                 page_var, bg=c['bg'], **view_switch_style(load_theme(), scaled_font, scaled_px),
                 scale=scaled_px(100) / 100, gap=scaled_px(4))
@@ -846,6 +902,8 @@ class ReportDetailsMixin:
         page = getattr(self, '_rd_page', 'overview')
         if page == 'analysis' and not editing:
             self._rd_build_analysis(body)
+        elif page == 'asteroids' and not editing:
+            self._rd_build_asteroids(body)
         elif page == 'media' and not editing:
             self._rd_build_media(body)
         else:
@@ -1099,8 +1157,22 @@ class ReportDetailsMixin:
                                   ('tpa', t('report_details.col_tpa'), 90)], rows)
 
         dist = self._rd_data.get('yield_dist')
+        found = self._rd_data.get('mineral_dist')
+        names = selected_minerals(minerals, self._rd_data['perf'])
+        # Reports from before these sections existed get them from the asteroid log
+        log_dist, log_found = (rock_distributions(self._rd_data.get('rocks'), {n.lower() for n in names})
+                               if not (dist and dist['total']) or not found else (None, None))
+        dist_from_log = not (dist and dist['total']) and bool(log_dist)
+        if dist_from_log:
+            dist = log_dist
+        found_from_log = not found and bool(log_found)
+        if found_from_log:
+            found = log_found
         if dist and dist['total']:
             self._rd_section_title(body, t('report_details.yield_distribution'))
+            if dist_from_log:
+                self._rd_label(body, t('report_details.from_log_selected', minerals=", ".join(
+                    self._rd_display_name(n) for n in names) or "—"), 9, 'muted').pack(anchor="w")
             if dist['median'] is not None and dist['best'] is not None:
                 self._rd_label(body, t('graphs.distribution_summary', median=f"{dist['median']:.1f}",
                                        best=f"{dist['best']:.1f}", count=dist['total']), 9, 'muted').pack(
@@ -1114,16 +1186,26 @@ class ReportDetailsMixin:
             tips = {'bucket': 'tip_combined_yield', 'asteroids': 'tip_asteroids', 'share': 'tip_share'}
             add_header_tooltips(tree, lambda col: t(f'report_details.{tips[col]}') if col in tips else '')
 
-        found = self._rd_data.get('mineral_dist')
         if found:
             mineral_rows, total = found
             self._rd_section_title(body, t('report_details.all_minerals_found'))
-            rows = [(self._rd_display_name(name), t('report_details.found_in_value', found=row['found'], total=total),
-                     *(str(row[key]) for key in MINERAL_BUCKETS))
-                    for name, row in mineral_rows.items()]
+            if found_from_log:
+                self._rd_label(body, t('report_details.from_log'), 9, 'muted').pack(
+                    anchor="w", pady=(0, scaled_px(4)))
+            stats = rock_mineral_stats(self._rd_data.get('rocks'))
+            rows = []
+            for name, row in mineral_rows.items():
+                stat = stats.get(name.lower(), {})
+                avg, best = stat.get('avg'), stat.get('best')
+                rows.append((self._rd_display_name(name),
+                             t('report_details.found_in_value', found=row['found'], total=total),
+                             f"{avg:.1f}%" if avg is not None else "—", f"{best:.1f}%" if best is not None else "—",
+                             *(str(row[key]) for key in MINERAL_BUCKETS)))
             # Every mineral gets a row; this table has no scrollbar and a capped height would hide some
             self._rd_table(body, [('mineral', t('report_details.col_mineral'), 190),
                                   ('found', t('report_details.col_found_in'), 90),
+                                  ('avg', t('report_details.col_avg'), 90),
+                                  ('best', t('report_details.col_best'), 80),
                                   *((key, t(f'graphs.yield_bucket_{key}'), 80) for key in MINERAL_BUCKETS)],
                            rows, height=len(rows))
 
@@ -1160,8 +1242,9 @@ class ReportDetailsMixin:
                             t('report_details.est_value_no_prices') if key == 'value' and not a['has_prices'] else scope)
                     self._rd_tile(ranks_row, col, caption, "—", note=note)
 
-    def _rd_table(self, body, columns, rows, height=None):
-        """Read-only striped table; columns are (id, heading, width) and never shrink below their heading."""
+    def _rd_table(self, body, columns, rows, height=None, columns_key=None, row_tags=None):
+        """Read-only striped table; columns are (id, heading, width) and never shrink below their heading.
+        With columns_key the player can hide and reorder columns (Columns button) and widths are saved."""
         ids = tuple(col for col, _label, _width in columns)
         tree = StripedTreeview(body, columns=ids + ("_spacer",), show="headings",
                                height=height or min(len(rows), 8), selectmode="none", style="ReportsTab.Treeview")
@@ -1172,11 +1255,87 @@ class ReportDetailsMixin:
             tree.column(col, width=max(scaled_px(width), minwidth), minwidth=minwidth, stretch=False, anchor="w")
         tree.heading("_spacer", text="")
         tree.column("_spacer", width=scaled_px(20), minwidth=scaled_px(20), stretch=True)
+        tree.tag_configure('muted', foreground=self._rd_colors()['muted'])
         for i, values in enumerate(rows):
-            tree.insert("", "end", values=values, tags=('evenrow' if i % 2 == 0 else 'oddrow',))
+            extra = tuple(row_tags[i]) if row_tags else ()
+            tree.insert("", "end", values=values, tags=('evenrow' if i % 2 == 0 else 'oddrow',) + extra)
         TableSorter(tree)
+        if columns_key:
+            self.setup_column_visibility(tree, ids, {col: tree.column(col, "width") for col in ids}, columns_key,
+                                         use_displaycolumns=True, allow_reorder=True, persist_widths=True)
         tree.pack(fill="x")
         return tree
+
+    # ---- asteroids page
+
+    def _rd_build_asteroids(self, body):
+        """Every rock prospected in the session, in the order prospected."""
+        d = self._rd_data
+        rocks = d.get('rocks') or []
+        if not rocks:
+            self._rd_label(body, t('report_details.no_asteroids'), 9, 'muted').pack(anchor="w")
+            return
+        names = selected_minerals(d['minerals'], d['perf'])
+        selected = {n.lower() for n in names}
+        flags = rock_flags(rocks)
+        skipped = sum(1 for flag in flags if flag)
+        counted = len(rocks) - skipped
+        listed = ", ".join(self._rd_display_name(n) for n in names) or "—"
+        text = t('report_details.asteroids_summary', count=counted, minerals=listed)
+        if skipped:
+            text += " " + (t('report_details.asteroids_skipped_one') if skipped == 1
+                           else t('report_details.asteroids_skipped', count=skipped))
+        self._rd_label(body, text, 9, 'muted', wraplength=scaled_px(900), justify="left").pack(anchor="w")
+
+        stats = rock_mineral_stats(rocks)
+        if stats:
+            self._rd_section_title(body, t('report_details.log_minerals_found'))
+            pct = lambda v: f"{v:.1f}%"
+            tree = self._rd_table(body, [('mineral', t('report_details.col_mineral'), 190),
+                                         ('found', t('report_details.col_found_in'), 90),
+                                         ('avg', t('report_details.col_avg'), 90),
+                                         ('low', t('report_details.col_lowest'), 90),
+                                         ('best', t('report_details.col_best'), 80)],
+                                  [(self._rd_display_name(s['name']),
+                                    t('report_details.found_in_value', found=s['found'], total=counted),
+                                    pct(s['avg']), pct(s['low']), pct(s['best'])) for s in stats.values()],
+                                  height=len(stats))
+            mineral_tips = {'found': t('report_details.tip_log_found'), 'avg': t('report_details.tip_log_avg'),
+                            'low': t('report_details.tip_log_low'), 'best': t('report_details.tip_log_best')}
+            add_header_tooltips(tree, lambda col: mineral_tips.get(col, ''))
+
+        head = tk.Frame(body, bg=self._rd_colors()['bg'])
+        head.pack(fill="x", pady=(scaled_px(8), scaled_px(2)))
+        self._rd_label(head, t('report_details.log_asteroids'), 10, 'fg', bold=True).pack(side="left")
+        self._cv_add_columns_button(head, 'report_asteroids')
+        rows = []
+        for rock, flag in zip(rocks, flags):
+            level = rock['content'] or ''
+            content = t(f'report_details.content_{level.lower()}') if level else "—"
+            if rock['motherlode']:
+                content = t('report_details.content_core', content=content,
+                            mineral=self._rd_display_name(rock['motherlode']))
+            remaining = rock['remaining']
+            remaining = (t(f'report_details.rock_{flag}') if flag else
+                         f"{remaining:.0f}%" if remaining is not None else "—")
+            rows.append((asteroid_log.local_time(rock['timestamp']),
+                         f"{rock_selected_pct(rock, selected):.1f}%", content, remaining,
+                         ", ".join(f"{self._rd_display_name(n)} {p:.1f}%" for n, p in rock['minerals'] if p > 0)
+                         or "—"))
+        # Every rock gets a row; this table has no scrollbar and a capped height would hide some
+        tree = self._rd_table(body, [('time', t('report_details.col_time'), 80),
+                              ('selected', t('report_details.col_selected'), 120),
+                              ('content', t('report_details.col_content'), 150),
+                              ('remaining', t('report_details.col_remaining'), 90),
+                              ('minerals', t('report_details.col_minerals'), 420)],
+                       rows, height=len(rows), columns_key='report_asteroids',
+                       row_tags=[('muted',) if flag else () for flag in flags])
+        tips = {'time': t('report_details.tip_log_time'),
+                'selected': t('report_details.tip_log_yield', minerals=listed),
+                'content': t('report_details.tip_log_content'),
+                'remaining': t('report_details.tip_log_remaining'),
+                'minerals': t('report_details.tip_log_minerals')}
+        add_header_tooltips(tree, lambda col: tips.get(col, ''))
 
     # ---- graphs and screenshots page
 

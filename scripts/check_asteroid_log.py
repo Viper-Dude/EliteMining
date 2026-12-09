@@ -188,6 +188,21 @@ class SessionLinkChecks(Base):
         self.assertEqual(unlink_sessions(self.db, ['S2', 'other']), 2)
         self.assertEqual([r[7] for r in self.asteroids()], [None] * 4)
 
+    def test_session_asteroids(self):
+        self.feed([drop(30), prospect(31, materials=(('Osmium', 12.0), ('Platinum', 40.0)), remaining=50.0,
+                                      motherlode='Painite'), simple(32, 'AsteroidCracked')])
+        link_session(self.db, 'S1', SYSTEM, RING, (T0 + timedelta(minutes=15)).replace(tzinfo=None),
+                     (T0 + timedelta(minutes=35)).replace(tzinfo=None))
+        rocks = asteroid_log.session_asteroids('S1', self.db)
+        self.assertEqual([r['timestamp'] for r in rocks], [at(20), at(31)])
+        self.assertEqual(rocks[1], {'timestamp': at(31), 'content': 'High', 'remaining': 50.0,
+                                    'motherlode': 'Painite', 'cracked': True,
+                                    'minerals': [('Platinum', 40.0), ('Osmium', 12.0)]})
+        self.assertEqual(asteroid_log.session_asteroids('other', self.db), [])
+        self.assertEqual(asteroid_log.session_asteroids('S1', os.path.join(self.tmp.name, 'none.db')), [])
+        self.assertEqual(asteroid_log.local_time(at(31)),
+                         (T0 + timedelta(minutes=31)).astimezone().strftime('%H:%M:%S'))
+
     def test_session_key_from_report_stamp(self):
         self.assertEqual(asteroid_log.session_key('2026-12-08_14-30-05'), '2026-12-08T14:30:05')
 

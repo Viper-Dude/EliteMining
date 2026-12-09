@@ -515,6 +515,32 @@ class AnalysisChecks(unittest.TestCase):
         self.assertEqual([ms.yield_bucket(p) for p in (0, 0.1, 9.99, 10, 19.9, 20, 39.9, 40, 80)],
                          ['none', 'under_10', 'under_10', '10_20', '10_20', '20_30', '30_40', '40_up', '40_up'])
 
+    def test_logged_rocks_give_the_same_distributions(self):
+        self.assertEqual(rd.selected_minerals({'Plat': 10.0, 'Osmium': 30.0, 'Gold': 0.0}, {'Painite': {}, 'Platinum': {}}),
+                         ['Osmium', 'Platinum', 'Painite'])
+        rock = lambda minerals, motherlode=None, remaining=100.0: {
+            'timestamp': '', 'content': 'High', 'remaining': remaining, 'motherlode': motherlode,
+            'cracked': False, 'minerals': list(minerals.items())}
+        rocks = [rock({'Platinum': 22.0, 'Painite': 14.0, 'Osmium': 30.0}), rock({'Osmium': 25.0}),
+                 rock({'Platinum': 5.0}), rock({'Platinum': 45.0}), rock({'Bauxite': 10.0}, 'Void Opals'),
+                 rock({'Bauxite': 10.0}, 'Bromellite'), rock({'Platinum': 50.0}, remaining=0.0),
+                 rock({'Osmium': 30.0, 'Platinum': 22.0, 'Painite': 14.0})]
+        # A rock prospected twice counts twice, as during a live session; only mined-out rocks are left out
+        self.assertEqual(rd.rock_flags(rocks), [None] * 6 + ['mined_out', None])
+        rocks.pop()
+        dist, (rows, total) = rd.rock_distributions(rocks, {'platinum', 'painite', 'void opals'})
+        # Same rocks as test_yield_distribution_counts_ticked_minerals_per_asteroid, same result
+        self.assertEqual(dist['counts'], {'none': 2, 'under_10': 1, '10_20': 0, '20_30': 0, '30_40': 1,
+                                          '40_up': 1, 'core': 1})
+        self.assertEqual((dist['median'], dist['best'], total), (5.0, 45.0, 6))
+        self.assertEqual(list(rows), ['Platinum', 'Bauxite', 'Osmium', 'Painite'])
+        self.assertEqual(rd.rock_distributions([], {'platinum'}), (None, None))
+        stats = rd.rock_mineral_stats(rocks)
+        # 22, 5, 45; the mined-out 50% left out
+        self.assertEqual(stats['platinum'], {'name': 'Platinum', 'found': 3, 'avg': 24.0, 'low': 5.0, 'best': 45.0})
+        self.assertEqual((stats['osmium']['avg'], stats['osmium']['low'], stats['osmium']['best']), (27.5, 25.0, 30.0))
+        self.assertEqual(list(stats), ['platinum', 'bauxite', 'osmium', 'painite'])
+
     def test_remove_screenshot_only_deletes_copies(self):
         with tempfile.TemporaryDirectory() as folder:
             shots = Path(folder) / 'Detailed Reports' / 'Screenshots'
@@ -781,6 +807,62 @@ class ViewChecks(unittest.TestCase):
             self.assertIn('Old Detailed Report', buttons)
             p._rd_start_edit()
             self.assertEqual(p._rd_page, 'overview')
+
+    def test_asteroids_page_and_old_report_tables(self):
+        import mining_statistics as ms
+        old = rd._remove_section(rd._remove_section(REPORT, ms.YIELD_SECTION), ms.MINERAL_SECTION)
+        (self.dir / FILE).write_text(old, encoding='utf-8')
+        _read_session_report.cache_clear()
+        rocks = [{'timestamp': '2026-11-16T11:10:00Z', 'content': 'Low', 'remaining': 100.0, 'motherlode': None,
+                  'cracked': False, 'minerals': [('Platinum', 42.0), ('Gold', 8.5)]},
+                 {'timestamp': '2026-11-16T11:12:00Z', 'content': 'High', 'remaining': 40.0,
+                  'motherlode': 'Void Opals', 'cracked': True, 'minerals': [('Bauxite', 10.0)]},
+                 {'timestamp': '2026-11-16T11:14:00Z', 'content': 'Low', 'remaining': 0.0, 'motherlode': None,
+                  'cracked': False, 'minerals': [('Platinum', 30.0)]}]
+        p = self.panel
+        with patch.object(rd.asteroid_log, 'session_asteroids', return_value=rocks) as lookup:
+            p._show_report_details(self.item)
+        lookup.assert_called_once_with(STAMP)
+        p._rd_set_page('analysis')
+        texts = self._texts(p._rd_page_body)
+        self.assertIn('Yield Distribution – Selected Minerals', texts)
+        self.assertIn(t('report_details.from_log_selected', minerals='Platinum, Painite'), texts)
+        self.assertIn(t('report_details.from_log'), texts)
+        minerals = [w for w in self._widgets(p._rd_page_body) if isinstance(w, ttk.Treeview)][-1]
+        self.assertEqual([minerals.item(i, 'values')[:4] for i in minerals.get_children()],
+                         [('Bauxite', '1 of 2', '10.0%', '10.0%'), ('Gold', '1 of 2', '8.5%', '8.5%'),
+                          ('Platinum', '1 of 2', '42.0%', '42.0%')])
+        with patch('config._load_cfg', return_value={}), patch('config.update_config_value') as save:
+            p._rd_set_page('asteroids')
+            per_mineral, tree = [w for w in self._widgets(p._rd_page_body) if isinstance(w, ttk.Treeview)]
+            self.assertEqual([per_mineral.item(i, 'values') for i in per_mineral.get_children()],
+                             [('Bauxite', '1 of 2', '10.0%', '10.0%', '10.0%'),
+                              ('Gold', '1 of 2', '8.5%', '8.5%', '8.5%'),
+                              ('Platinum', '1 of 2', '42.0%', '42.0%', '42.0%')])
+            self.assertIn(t('ring_finder.columns_button'), self._texts(p._rd_page_body))
+            self.assertEqual(tuple(tree['displaycolumns']),
+                             ('time', 'selected', 'content', 'remaining', 'minerals', '_spacer'))
+            tree.column('minerals', width=tree.column('minerals', 'width') + 40)
+            tree.event_generate('<ButtonRelease-1>')
+            self.assertEqual(save.call_args.args[0], 'report_asteroids_column_widths')
+        self.assertEqual([tree.item(i, 'values')[1:] for i in tree.get_children()],
+                         [('42.0%', 'Low', '100%', 'Platinum 42.0%, Gold 8.5%'),
+                          ('0.0%', 'High · Core: Void Opals', '40%', 'Bauxite 10.0%'),
+                          ('30.0%', 'Low', '0% (Depleted)', 'Platinum 30.0%')])
+        from ui.table_sort import sorted_items
+        cells = [(tree.set(i, 'remaining'), i) for i in tree.get_children()]
+        self.assertEqual(sorted_items(cells, False), [tree.get_children()[2], *tree.get_children()[1::-1]])
+        self.assertEqual(['muted' in tree.item(i, 'tags') for i in tree.get_children()], [False, False, True])
+        self.assertIn(t('report_details.asteroids_summary', count=2, minerals='Platinum, Painite') + ' '
+                      + t('report_details.asteroids_skipped_one'), self._texts(p._rd_page_body))
+        p.reports_tab_session_lookup[self.item]['timestamp_raw'] = 'none'
+        p._show_report_details(self.item)
+        self.assertIn(t('report_details.no_asteroids'), self._texts(p._rd_page_body))
+
+    def _widgets(self, widget):
+        for child in widget.winfo_children():
+            yield child
+            yield from self._widgets(child)
 
     def _texts(self, widget):
         out = []

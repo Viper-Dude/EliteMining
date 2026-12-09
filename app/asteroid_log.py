@@ -253,6 +253,38 @@ def unlink_sessions(db_path, keys):
             WHERE session_key IN ({",".join("?" * len(keys))})''', keys).rowcount
 
 
+def session_asteroids(key, db_path=None):
+    """Rocks linked to one saved session, oldest first, as dicts: timestamp (UTC text), content,
+    remaining, motherlode, cracked and minerals [(name, %), highest first]. Empty when there are none."""
+    db_path = db_path or _config['db_path']
+    if not key or not db_path or not os.path.exists(db_path):
+        return []
+    try:
+        with _connect(db_path) as conn:
+            rows = conn.execute('''SELECT a.id, a.timestamp, a.content, a.remaining, a.motherlode, a.cracked,
+                    m.mineral, m.pct
+                FROM prospected_asteroids a LEFT JOIN asteroid_minerals m ON m.asteroid_id = a.id
+                WHERE a.session_key = ? ORDER BY a.timestamp, a.id, m.pct DESC''', (key,)).fetchall()
+    except sqlite3.Error:
+        log.exception('Could not read the asteroids of session %s', key)
+        return []
+    rocks = {}
+    for rock_id, when, content, remaining, motherlode, cracked, mineral, pct in rows:
+        rock = rocks.setdefault(rock_id, {'timestamp': when, 'content': content, 'remaining': remaining,
+                                          'motherlode': motherlode, 'cracked': bool(cracked), 'minerals': []})
+        if mineral:
+            rock['minerals'].append((mineral, pct))
+    return list(rocks.values())
+
+
+def local_time(utc_text):
+    """'HH:MM:SS' in local time for a stored journal timestamp."""
+    try:
+        return datetime.strptime(utc_text, _TIME_FMT).replace(tzinfo=timezone.utc).astimezone().strftime('%H:%M:%S')
+    except (TypeError, ValueError, OSError):
+        return utc_text or ''
+
+
 def _elapsed(text):
     hours, minutes, seconds = (int(float(part)) for part in text.split(':'))
     return timedelta(hours=hours, minutes=minutes, seconds=seconds)
