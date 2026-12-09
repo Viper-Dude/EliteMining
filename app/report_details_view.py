@@ -1297,8 +1297,9 @@ class ReportDetailsMixin:
         """Read-only striped table; columns are (id, heading, width) and never shrink below their heading.
         With columns_key the player can hide and reorder columns (Columns button) and widths are saved."""
         ids = tuple(col for col, _label, _width in columns)
-        tree = StripedTreeview(body, columns=ids + ("_spacer",), show="headings",
-                               height=height or min(len(rows), 8), selectmode="none", style="ReportsTab.Treeview")
+        holder = tk.Frame(body, bg=self._rd_colors()['bg'])
+        tree = StripedTreeview(holder, columns=ids + ("_spacer",), show="headings",
+                               height=height or max(len(rows), 1), selectmode="none", style="ReportsTab.Treeview")
         heading_font = tkfont.Font(font=scaled_font(9, "bold"))
         for col, label, width in columns:
             minwidth = heading_font.measure(label) + scaled_px(24)
@@ -1314,7 +1315,18 @@ class ReportDetailsMixin:
         if columns_key:
             self.setup_column_visibility(tree, ids, {col: tree.column(col, "width") for col in ids}, columns_key,
                                          use_displaycolumns=True, allow_reorder=True, persist_widths=True)
+        # The bar appears only when the columns are wider than the window
+        hbar = ttk.Scrollbar(holder, orient="horizontal", command=tree.xview)
+
+        def on_xscroll(first, last):
+            hbar.set(first, last)
+            if float(first) <= 0.0 and float(last) >= 1.0:
+                hbar.pack_forget()
+            elif not hbar.winfo_ismapped():
+                hbar.pack(fill="x")
+        tree.configure(xscrollcommand=on_xscroll)
         tree.pack(fill="x")
+        holder.pack(fill="x")
         return tree
 
     # ---- asteroids page

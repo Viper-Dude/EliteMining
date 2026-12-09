@@ -4548,10 +4548,12 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         dialog = tk.Toplevel(parent_window)
         dialog.withdraw()  # Hide immediately to prevent blinking on wrong monitor
         dialog.title(title)
-        dialog_height = 220 if use_textbox else 150
-        dialog.geometry(f"400x{dialog_height}")
         dialog.resizable(False, False)
-        dialog.configure(bg="#2d2d2d")
+        from config import load_theme
+        from ui.theme import get_theme_colors
+        from ui.dialogs import center_window
+        colors = get_theme_colors(load_theme())
+        dialog.configure(bg=colors['bg'])
         
         # Set app icon
         try:
@@ -4563,49 +4565,20 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         except:
             pass  # Continue without icon if there's an issue
         
-        # Position dialog centered on parent window
-        parent_window.update_idletasks()
-        dialog.update_idletasks()
-        
-        # Get parent window geometry
-        parent_x = parent_window.winfo_x()
-        parent_y = parent_window.winfo_y()
-        parent_width = parent_window.winfo_width()
-        parent_height = parent_window.winfo_height()
-        
-        # Get dialog dimensions
-        dialog_width = 400  # Fixed from geometry setting
-
-        # Calculate center position
-        x = parent_x + (parent_width - dialog_width) // 2
-        y = parent_y + (parent_height - dialog_height) // 2
-        y = max(0, y)
-        
-        dialog.geometry(f"{dialog_width}x{dialog_height}+{x}+{y}")
-        
-        # Show dialog after centering, then set focus
-        dialog.deiconify()
-        dialog.attributes('-topmost', True)
-        dialog.lift()
-        dialog.focus_force()
-        try:
-            dialog.grab_set()
-        except:
-            pass
-        
         result = [None]  # Use list to store result for closure
         
         # Create dialog content
-        main_frame = ttk.Frame(dialog)
+        main_frame = tk.Frame(dialog, bg=colors['bg'])
         main_frame.pack(fill="both", expand=True, padx=10, pady=10)
         
         # Prompt label
-        prompt_label = ttk.Label(main_frame, text=prompt, foreground="#ffffff", background="#2d2d2d")
+        prompt_label = tk.Label(main_frame, text=prompt, fg=colors['fg'], bg=colors['bg'])
         prompt_label.pack(pady=(0, 10))
         
         # Entry field - multi-line textbox or single-line entry
         if use_textbox:
-            entry_field = tk.Text(main_frame, width=35, height=4, insertbackground="#ffffff")
+            entry_field = tk.Text(main_frame, width=48, height=4, bg=colors['tree_bg'], fg=colors['fg'],
+                                  insertbackground=colors['fg'])
             entry_field.pack(pady=(0, 10), fill="x")
             if initial_value:
                 entry_field.insert("1.0", initial_value)
@@ -4619,7 +4592,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             entry_field.select_range(0, tk.END)
 
         # Button frame
-        button_frame = ttk.Frame(main_frame)
+        button_frame = tk.Frame(main_frame, bg=colors['bg'])
         button_frame.pack(fill="x")
 
         def on_ok():
@@ -4634,16 +4607,16 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             dialog.destroy()
         
         # OK button
-        ok_button = tk.Button(button_frame, text="OK", command=on_ok,
-                             bg="#444444", fg="#ffffff", 
-                             activebackground="#555555", activeforeground="#ffffff",
+        ok_button = tk.Button(button_frame, text=t('common.ok'), command=on_ok,
+                             bg=colors['btn_bg'], fg=colors['btn_fg'],
+                             activebackground=colors['btn_bg_hover'], activeforeground=colors['btn_fg'],
                              relief="solid", bd=1, width=10)
         ok_button.pack(side="right", padx=(5, 0))
         
         # Cancel button
-        cancel_button = tk.Button(button_frame, text="Cancel", command=on_cancel,
-                                 bg="#444444", fg="#ffffff", 
-                                 activebackground="#555555", activeforeground="#ffffff",
+        cancel_button = tk.Button(button_frame, text=t('common.cancel'), command=on_cancel,
+                                 bg=colors['btn_bg'], fg=colors['btn_fg'],
+                                 activebackground=colors['btn_bg_hover'], activeforeground=colors['btn_fg'],
                                  relief="solid", bd=1, width=10)
         cancel_button.pack(side="right")
         
@@ -4670,6 +4643,15 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                     dialog.after(100, keep_on_top)
             except:
                 pass
+        center_window(dialog, parent_window)
+        dialog.deiconify()
+        dialog.attributes('-topmost', True)
+        dialog.lift()
+        dialog.focus_force()
+        try:
+            dialog.grab_set()
+        except Exception:
+            pass
         dialog.after(100, keep_on_top)
         
         # Wait for dialog to close
@@ -6838,8 +6820,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                 from app_utils import centered_message
                 centered_message(self.winfo_toplevel(), t('context_menu.no_detailed_report_title'),
                                  f"{t('context_menu.no_detailed_report_msg')}\n\n"
-                                 f"{t('context_menu.session_info', date=display_date, system=system, body=body)}\n\n"
-                                 f"{t('context_menu.create_report_hint')}")
+                                 f"{t('context_menu.session_info', date=display_date, system=system, body=body)}")
                 
         except Exception as e:
             log.error(f"Error opening detailed report: {e}")

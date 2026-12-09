@@ -277,6 +277,21 @@ def session_asteroids(key, db_path=None):
     return list(rocks.values())
 
 
+def cracked_session_keys(db_path=None):
+    """Keys of saved sessions that have at least one cracked rock; empty when unreadable."""
+    db_path = db_path or _config['db_path']
+    if not db_path or not os.path.exists(db_path):
+        return set()
+    try:
+        with _connect(db_path) as conn:
+            return {row[0] for row in conn.execute(
+                'SELECT DISTINCT session_key FROM prospected_asteroids '
+                'WHERE cracked = 1 AND session_key IS NOT NULL')}
+    except sqlite3.Error:
+        log.exception('Could not read the cracked sessions')
+        return set()
+
+
 def local_time(utc_text):
     """'HH:MM:SS' in local time for a stored journal timestamp."""
     try:
@@ -310,7 +325,7 @@ def link_past_sessions(db_path, csv_path):
         with open(csv_path, newline='', encoding='utf-8') as f:
             rows = list(csv.DictReader(f))
     except OSError:
-        return 0, 0
+        return None
     for row in rows:
         try:
             key = row['timestamp_utc']
@@ -332,7 +347,10 @@ def _startup(db_path, folder, csv_path):
         if (not csv_path or load_state(conn).get('past_sessions_linked')
                 or conn.execute('SELECT 1 FROM asteroid_log_offsets LIMIT 1').fetchone() is None):
             return
-    sessions, linked = link_past_sessions(db_path, csv_path)
+    result = link_past_sessions(db_path, csv_path)
+    if result is None:
+        return
+    sessions, linked = result
     with _connect(db_path) as conn, conn:
         state = load_state(conn)
         state['past_sessions_linked'] = True

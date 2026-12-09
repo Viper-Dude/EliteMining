@@ -218,6 +218,23 @@ class SessionLinkChecks(Base):
         self.assertEqual(link_past_sessions(self.db, csv_path), (1, 2))
         self.assertEqual([r[7] for r in self.asteroids()], [None, key, key, None])
 
+    def test_unreadable_csv_keeps_past_sessions_unlinked_for_next_start(self):
+        missing = os.path.join(self.tmp.name, 'missing.csv')
+        self.assertIsNone(link_past_sessions(self.db, missing))
+        self.write('Journal.2026-12-08T120000.01.log', [drop(30), prospect(31)])
+        asteroid_log._startup(self.db, self.journals, missing)
+        with closing(sqlite3.connect(self.db)) as conn:
+            self.assertFalse(asteroid_log.load_state(conn).get('past_sessions_linked'))
+
+    def test_cracked_session_keys(self):
+        self.feed([drop(30), prospect(31), prospect(32)])
+        rows = self.asteroids()
+        with closing(sqlite3.connect(self.db)) as conn, conn:
+            conn.execute("UPDATE prospected_asteroids SET session_key = 'S1', cracked = 1 WHERE timestamp = ?", (rows[-2][0],))
+            conn.execute("UPDATE prospected_asteroids SET session_key = 'S2', cracked = 0 WHERE timestamp = ?", (rows[-1][0],))
+        self.assertEqual(asteroid_log.cracked_session_keys(self.db), {'S1'})
+        self.assertEqual(asteroid_log.cracked_session_keys(os.path.join(self.tmp.name, 'none.db')), set())
+
     def test_relink_moves_rocks_to_the_corrected_ring(self):
         end = T0 + timedelta(minutes=20)
         key = end.astimezone().strftime('%Y-%m-%dT%H:%M:%S')

@@ -699,6 +699,91 @@ class ViewChecks(unittest.TestCase):
         (self.dir / filename).write_text(REPORT, encoding='utf-8')
         return csv_row(stamp), self.dir / filename
 
+    def _show(self, perf='all', source='all', rows=()):
+        """Run the real refresh over temp CSV rows with the given filters; returns the session stamps shown."""
+        p = self.panel
+        write_csv(self.dir, list(rows))
+        p._perf_filter_var.set(dict(p._perf_filter_options)[perf])
+        p._source_filter_var.set(dict(p._source_filter_options)[source])
+        ProspectorPanel._refresh_reports_tab(p)
+        return [s['timestamp_raw'] for s in p._reports_filtered_sessions]
+
+    def _row(self, day, tph='300', hit='50', breakdown='Platinum: 110.0t (30.0%)'):
+        row = csv_row(f'2026-11-{day}T12:00:00', breakdown=breakdown)
+        row.update(overall_tph=tph, hit_rate_percent=hit)
+        return row
+
+    def test_summary_average_skips_sessions_without_a_duration(self):
+        p = self.panel
+        p._reports_summary_label = ttk.Label(p)
+        p._reports_filtered_sessions = [dict(tons='100', duration='01:00:00', tph='100'),
+                                        dict(tons='50', duration='00:00:00', tph='0')]
+        p._update_reports_summary()
+        text = p._reports_summary_label.cget('text')
+        self.assertIn('150 t', text)
+        self.assertIn('avg 100 t/hr', text)
+        p._reports_filtered_sessions = p._reports_filtered_sessions[:1]
+        p._update_reports_summary()
+        self.assertTrue(p._reports_summary_label.cget('text').startswith('1 session  |'))
+
+    def test_performance_filter_bands(self):
+        rows = [self._row('10', tph='50'), self._row('11', tph='500'), self._row('12', tph='900')]
+        self.assertEqual(self._show('low_yield', rows=rows), ['2026-11-10T12:00:00'])
+        rows = [self._row('10', hit='0'), self._row('11', hit='15'), self._row('12', hit='')]
+        self.assertEqual(sorted(self._show('low_hit_rate', rows=rows)),
+                         ['2026-11-10T12:00:00', '2026-11-11T12:00:00'])
+        self.assertEqual(self.panel.reports_tree_tab.set(self.panel.reports_tree_tab.get_children()[-1], 'hit_rate'), '0.0')
+
+    def test_core_mining_matches_core_cargo_or_a_cracked_rock(self):
+        rows = [self._row('10', breakdown='Alexandrite: 5.0t (20.0%)'),
+                self._row('11', breakdown='Low Temperature Diamonds: 5.0t (20.0%)'),
+                self._row('12'), self._row('13', breakdown='Void Opals: 4.0t (10.0%)')]
+        with patch('asteroid_log.cracked_session_keys', return_value={'2026-11-12T12:00:00'}):
+            shown = self._show('core_mining', rows=rows)
+        self.assertEqual(sorted(shown), ['2026-11-10T12:00:00', '2026-11-12T12:00:00', '2026-11-13T12:00:00'])
+
+    def test_commodity_list_comes_from_the_shared_order(self):
+        from core.constants import MINING_COMMODITY_ORDER
+        self.assertEqual(self.panel._mining_commodities_english, list(MINING_COMMODITY_ORDER))
+
+    def test_saved_filters_are_restored(self):
+        saved = {'reports_time_filter_key': 'last_7_days', 'reports_perf_filter_key': 'core_mining',
+                 'reports_source_filter_key': 'by_commodity', 'reports_sub_filter_value': 'Platinum'}
+        with patch('reports_tab._load_cfg', return_value=saved):
+            self.panel._create_reports_panel(ttk.Frame(self.panel))
+        p = self.panel
+        self.assertEqual(p._time_filter_var.get(), t('reports.last_7_days'))
+        self.assertEqual(p._perf_filter_var.get(), t('reports.core_mining'))
+        self.assertEqual(p._selected_commodity(), 'Platinum')
+        with patch('reports_tab._load_cfg', return_value={'reports_perf_filter_key': 'nonsense'}):
+            self.panel._create_reports_panel(ttk.Frame(self.panel))
+        self.assertEqual(p._perf_filter_var.get(), t('reports.all'))
+        self.assertEqual(p._sub_filter_var.get(), '')
+
+    def test_rows_without_a_value_sort_last_both_ways(self):
+        tree = self.panel.reports_tree_tab
+        for item in tree.get_children():
+            tree.delete(item)
+        columns = list(tree['columns'])
+        for value in ('5.0', '—', '9.0', ''):
+            tree.insert('', 'end', values=[value if c == 'tons' else '' for c in columns])
+        command = tree.heading('tons', 'command')
+        for expected in (['5.0', '9.0'], ['9.0', '5.0']):
+            self.root.tk.call(command)
+            shown = [tree.set(i, 'tons') for i in tree.get_children()]
+            self.assertEqual(shown[:2], expected)
+            self.assertCountEqual(shown[2:], ['—', ''])
+
+    def test_details_table_shows_every_row(self):
+        frame = ttk.Frame(self.panel)
+        tree = self.panel._rd_table(frame, [('a', 'Name', 80)], [(str(i),) for i in range(12)])
+        self.assertEqual(int(tree['height']), 12)
+
+    def test_german_date_format_key(self):
+        with open(Path(rd.__file__).parent / 'localization' / 'strings_de.json', encoding='utf-8') as f:
+            self.assertEqual(json.load(f)['reports']['date_format'], '%d.%m.%y %H:%M')
+        self.assertEqual(t('reports.date_format'), '%m/%d/%y %H:%M')
+
     def test_table_comment_survives_rebuild_with_backslashes_and_paragraphs(self):
         p = self.panel
         txt = self.dir / FILE

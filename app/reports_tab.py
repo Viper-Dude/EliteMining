@@ -13,6 +13,7 @@ from tkinter import filedialog, ttk
 import asteroid_log
 from app_utils import get_reports_dir
 from column_visibility_helper import displayed_column
+from core.constants import MINING_COMMODITY_ORDER
 from config import _atomic_write_text, _load_cfg, _save_cfg, scaled_font, scaled_px
 from mining_statistics import read_session_report, session_date
 from report_details_view import (
@@ -36,6 +37,10 @@ except Exception:
 
 log = logging.getLogger("prospector_panel")
 
+# Only cracked cores yield these; laser-mined minerals such as Low Temperature Diamonds are left out
+CORE_ONLY_MINERALS = ('Alexandrite', 'Benitoite', 'Grandidierite', 'Monazite', 'Musgravite',
+                      'Rhodplumsite', 'Serendibite', 'Void Opals')
+
 
 class ReportsTabMixin:
     def open_report_file_by_timestamp(self, system: str, body: str, timestamp_raw: str) -> bool:
@@ -45,7 +50,7 @@ class ReportsTabMixin:
         "Open Mining Report" context menu item so both use identical
         file-lookup/open behavior.
         """
-        self._set_status(f"Looking for report: {system} - {body}")
+        self._set_status(t('reports.status_looking', system=system, body=body))
         try:
             from datetime import datetime
             timestamp = datetime.fromisoformat(timestamp_raw.replace('Z', ''))
@@ -57,15 +62,15 @@ class ReportsTabMixin:
                             filename.endswith('.txt') and
                             filename_timestamp in filename):
                         fpath = os.path.join(self.reports_dir, filename)
-                        self._set_status(f"Opening report: {filename}")
+                        self._set_status(t('reports.status_opening', filename=filename))
                         self._open_path(fpath)
                         return True
 
-            self._set_status(f"Report file not found for {system} - {body}")
+            self._set_status(t('reports.status_not_found', system=system, body=body))
             self._open_path(self.reports_dir)
             return False
         except Exception as e:
-            self._set_status(f"Error opening report: {e}")
+            self._set_status(t('reports.status_open_error', error=e))
             self._open_path(self.reports_dir)
             return False
 
@@ -144,13 +149,7 @@ class ReportsTabMixin:
             ("by_ship", t('reports.by_ship')),
         ]
         # All minable commodities for the By Commodity sub-filter (English keys)
-        self._mining_commodities_english = [
-            'Alexandrite', 'Bauxite', 'Benitoite', 'Bertrandite', 'Bromellite',
-            'Coltan', 'Gallite', 'Gold', 'Grandidierite', 'Indite',
-            'Lepidolite', 'Low Temperature Diamonds', 'Monazite', 'Musgravite',
-            'Osmium', 'Painite', 'Palladium', 'Platinum', 'Rhodplumsite',
-            'Rutile', 'Serendibite', 'Silver', 'Tritium', 'Uraninite', 'Void Opals',
-        ]
+        self._mining_commodities_english = list(MINING_COMMODITY_ORDER)
         # Localized display names for dropdown (abbreviate long names like LTD)
         def _display_name(m):
             if m == 'Low Temperature Diamonds':
@@ -198,6 +197,21 @@ class ReportsTabMixin:
         search_entry.pack(side="left")
         search_entry.bind("<KeyRelease>", self._on_search_changed)
         self.ToolTip(search_entry, t('reports.tooltip_search'))
+
+        # Bring back the filters from last time; an unknown saved key means All
+        saved_cfg = _load_cfg()
+        for cfg_key, var, options in (('reports_time_filter_key', self._time_filter_var, self._time_filter_options),
+                                      ('reports_perf_filter_key', self._perf_filter_var, self._perf_filter_options),
+                                      ('reports_source_filter_key', self._source_filter_var, self._source_filter_options)):
+            var.set(dict(options).get(saved_cfg.get(cfg_key), options[0][1]))
+        self._sync_sub_filter()
+        saved_sub = saved_cfg.get('reports_sub_filter_value')
+        if isinstance(saved_sub, str) and saved_sub:
+            if self._source_display_to_key.get(self._source_filter_var.get()) == 'by_commodity':
+                saved_sub = dict(zip(self._mining_commodities_english, self._mining_commodities_display)).get(saved_sub, saved_sub)
+            if saved_sub in self._sub_filter_all:
+                self._sub_filter_var.set(saved_sub)
+                self._sub_filter_last = saved_sub
 
         # Hint text on a new line below filters
         hint_frame = ttk.Frame(main_frame)
@@ -353,14 +367,11 @@ class ReportsTabMixin:
                             return float(val) if val else 0.0
                         except:
                             return 0.0
-                    if col == 'rank':
-                        # Unranked sessions stay below the ranked ones in both directions
-                        unranked = [x for x in items if str(x[0]).strip() in ('—', '')]
-                        items = [x for x in items if str(x[0]).strip() not in ('—', '')]
-                        items.sort(key=lambda x: safe_float(x[0]), reverse=reverse)
-                        items += unranked
-                    else:
-                        items.sort(key=lambda x: safe_float(x[0]), reverse=reverse)
+                    # Rows with no value stay below the ones with a value in both directions
+                    missing = [x for x in items if str(x[0]).strip() in ('—', '')]
+                    items = [x for x in items if str(x[0]).strip() not in ('—', '')]
+                    items.sort(key=lambda x: safe_float(x[0]), reverse=reverse)
+                    items += missing
                 elif col == 'date':
                     # Sort by raw ISO timestamp — display format mm/dd/yy sorts incorrectly as string
                     def date_sort_key(item_id):
@@ -370,7 +381,7 @@ class ReportsTabMixin:
                             if raw:
                                 return raw
                             display = self.reports_tree_tab.set(item_id, 'date')
-                            return dt.datetime.strptime(display, "%m/%d/%y %H:%M").strftime("%Y-%m-%dT%H:%M:%S")
+                            return dt.datetime.strptime(display, t('reports.date_format')).strftime("%Y-%m-%dT%H:%M:%S")
                         except Exception:
                             return ''
                     items_with_ids = [(item, date_sort_key(item)) for item in self.reports_tree_tab.get_children('')]
@@ -642,7 +653,7 @@ class ReportsTabMixin:
             # Use the session lookup for exact data
             item_id = selected[0]
             if item_id not in self.reports_tab_session_lookup:
-                self._set_status("Session data not found for selected item")
+                self._set_status(t('reports.status_session_missing'))
                 self._open_path(self.reports_dir)
                 return
             
@@ -658,14 +669,14 @@ class ReportsTabMixin:
             try:
                 selected = self.reports_tree_tab.selection()
                 if not selected:
-                    self._set_status("No session selected to bookmark")
+                    self._set_status(t('reports.status_no_session_bookmark'))
                     return
                 
                 # Get session data from selected item
                 item = selected[0]
                 values = self.reports_tree_tab.item(item, 'values')
                 if len(values) < 6:
-                    self._set_status("Invalid session data for bookmarking")
+                    self._set_status(t('reports.status_invalid_bookmark'))
                     return
                 
                 # Extract system and body from session
@@ -674,7 +685,7 @@ class ReportsTabMixin:
                 body = values[5]    # Body column
                 
                 if system in ["Unknown", ""] or body in ["Unknown", ""]:
-                    self._set_status("Cannot bookmark location with unknown system or body")
+                    self._set_status(t('reports.status_bookmark_unknown'))
                     return
                 
                 # Get materials and yield data from session lookup if available
@@ -754,8 +765,7 @@ class ReportsTabMixin:
                             display_date = session_data.get('date', '')
                             if display_date:
                                 try:
-                                    # Parse MM/DD/YY HH:MM format and convert to YYYY-MM-DD
-                                    parsed_date = dt.datetime.strptime(display_date, '%m/%d/%y %H:%M')
+                                    parsed_date = dt.datetime.strptime(display_date, t('reports.date_format'))
                                     last_mined = parsed_date.strftime('%Y-%m-%d')
                                 except:
                                     pass
@@ -780,21 +790,21 @@ class ReportsTabMixin:
                 })
                 
             except Exception as e:
-                self._set_status(f"Error bookmarking location: {e}")
+                self._set_status(t('reports.status_bookmark_error', error=e))
 
         def copy_system_name_tab():
             """Copy selected system name to clipboard from reports tab"""
             try:
                 selected_items = self.reports_tree_tab.selection()
                 if not selected_items:
-                    self._set_status("No report selected")
+                    self._set_status(t('reports.status_no_report'))
                     return
                 
                 # Get selected report data
                 item = selected_items[0]
                 values = self.reports_tree_tab.item(item, 'values')
                 if not values or len(values) < 3:
-                    self._set_status("Invalid report data")
+                    self._set_status(t('reports.status_invalid_report'))
                     return
                 
                 # System name is in column index 4 (date, duration, session_type, ship, system...)
@@ -806,12 +816,12 @@ class ReportsTabMixin:
                     self.update()  # Required to ensure clipboard is updated
                     
                     # Show brief status message
-                    self._set_status(f"Copied '{system_name}' to clipboard")
+                    self._set_status(t('reports.status_copied', system=system_name))
                 else:
-                    self._set_status("No system name found")
+                    self._set_status(t('reports.status_no_system'))
                     
             except Exception as e:
-                self._set_status(f"Error copying system name: {e}")
+                self._set_status(t('reports.status_copy_error', error=e))
 
         def handle_double_click(event):
             """Handle double-click on reports tree - open file or edit comment"""
@@ -909,13 +919,13 @@ class ReportsTabMixin:
                     context_menu.tk_popup(event.x_root, event.y_root)
                     
             except Exception as e:
-                self._set_status(f"Error showing context menu: {e}")
+                self._set_status(t('reports.status_menu_error', error=e))
         
         def delete_selected():
             try:
                 selected_items = self.reports_tree_tab.selection()
                 if not selected_items:
-                    self._set_status("No report selected for deletion")
+                    self._set_status(t('reports.status_no_report_delete'))
                     return
                 
                 # Get report info for confirmation using the session lookup
@@ -946,7 +956,7 @@ class ReportsTabMixin:
                               f"{t('context_menu.cannot_undone')}")
                         title = t('context_menu.delete_session_title')
                     else:
-                        self._set_status("Session data not found for selected item")
+                        self._set_status(t('reports.status_session_missing'))
                         return
                 else:
                     # Build list of sessions to be deleted for display
@@ -1149,7 +1159,7 @@ class ReportsTabMixin:
                             except Exception as e:
                                 log.exception("Deleting report files failed")
                         except Exception as e:
-                            self._set_status(f"Error deleting {system}-{body}: {e}")
+                            self._set_status(t('reports.status_delete_error_one', system=system, body=body, error=e))
                     
                     # Refresh the display, plus everything that counts sessions
                     self._refresh_reports_tab()
@@ -1162,12 +1172,12 @@ class ReportsTabMixin:
                     if locked:
                         self._set_status(t('reports.delete_locked', count=len(locked)))
                     elif deleted:
-                        self._set_status(f"Deleted {len(deleted)} report file(s)")
+                        self._set_status(t('reports.status_deleted', count=len(deleted)))
                     else:
-                        self._set_status("Deletion completed")
+                        self._set_status(t('reports.status_delete_done'))
                         
             except Exception as e:
-                self._set_status(f"Error during deletion: {e}")
+                self._set_status(t('reports.status_delete_error', error=e))
         
         # Register context menu handler for this specific tree
         if not hasattr(self, '_context_handlers'):
@@ -1366,10 +1376,21 @@ class ReportsTabMixin:
         except Exception:
             log.exception("Saving report filters failed")
         
-        # Show/hide dynamic sub-filter for By System / By Ship
+        self._sync_sub_filter()
+        self._save_sub_filter_value()
+        self._reports_limit = self._reports_page_size
+        self._refresh_reports_tab()
+
+    def _save_sub_filter_value(self) -> None:
+        from config import update_config_value
+        update_config_value('reports_sub_filter_value',
+                            self._selected_commodity() or self._sub_filter_var.get())
+
+    def _sync_sub_filter(self) -> None:
+        """Show the second dropdown for By Commodity / By System / By Ship, hide it otherwise."""
         source_display = self._source_filter_var.get() if hasattr(self, '_source_filter_var') else ''
         source_key = getattr(self, '_source_display_to_key', {}).get(source_display, '')
-        
+
         if source_key == 'by_commodity':
             commodities = getattr(self, '_mining_commodities_display', [])
             self._set_sub_filter_values(commodities)
@@ -1395,15 +1416,13 @@ class ReportsTabMixin:
             self._sub_filter_combo.pack_forget()
             self._sub_filter_var.set('')
 
-        self._reports_limit = self._reports_page_size
-        self._refresh_reports_tab()
-
     def _on_sub_filter_changed(self, event=None) -> None:
         """Handle sub-filter dropdown change (By System / By Ship value selection)"""
         if event and hasattr(event, 'widget'):
             event.widget.selection_clear()
         self._sub_filter_last = self._sub_filter_var.get()
         self._set_sub_filter_values(self._sub_filter_all)
+        self._save_sub_filter_value()
         self._reports_limit = self._reports_page_size
         self._refresh_reports_tab()
 
@@ -1670,7 +1689,7 @@ class ReportsTabMixin:
                         # Format the timestamp for display (compact format with year)
                         try:
                             timestamp = session_date(row['timestamp_utc']).astimezone()
-                            date_str = timestamp.strftime("%m/%d/%y %H:%M")  # Compact format with year
+                            date_str = timestamp.strftime(t('reports.date_format'))
                         except:
                             date_str = row['timestamp_utc']
                         
@@ -1717,8 +1736,7 @@ class ReportsTabMixin:
                         
                         # Format hit rate
                         try:
-                            hit_rate_val = float(hit_rate) if hit_rate and hit_rate != '0' else 0
-                            hit_rate_str = f"{hit_rate_val:.1f}" if hit_rate_val > 0 else "—"
+                            hit_rate_str = f"{float(hit_rate):.1f}" if hit_rate != '—' and asteroids_val > 0 else "—"
                         except:
                             hit_rate_str = "—"
                         
@@ -1890,6 +1908,7 @@ class ReportsTabMixin:
             
             if perf_key != 'all':
                 filtered = []
+                cracked_sessions = asteroid_log.cracked_session_keys() if perf_key == 'core_mining' else set()
                 for session in sessions_data:
                     try:
                         if perf_key == 'high_yield':
@@ -1902,7 +1921,7 @@ class ReportsTabMixin:
                                 filtered.append(session)
                         elif perf_key == 'low_yield':
                             tph_val = float(session['tph']) if session['tph'] not in ('—', '0.0') else 0
-                            if 100 <= tph_val < 500:
+                            if 0 < tph_val < 500:
                                 filtered.append(session)
                         elif perf_key == 'high_hit_rate':
                             hit_val = float(session['hit_rate']) if session['hit_rate'] != '—' else 0
@@ -1913,15 +1932,15 @@ class ReportsTabMixin:
                             if 20 <= hit_val <= 40:
                                 filtered.append(session)
                         elif perf_key == 'low_hit_rate':
-                            hit_val = float(session['hit_rate']) if session['hit_rate'] != '—' else 0
-                            if 0 < hit_val < 20:
+                            hit_val = float(session['hit_rate']) if session['hit_rate'] != '—' else -1
+                            if 0 <= hit_val < 20:
                                 filtered.append(session)
                         elif perf_key == 'core_mining':
-                            core_mats = ['alexandrite', 'benitoite', 'grandidierite', 'monazite', 'musgravite',
-                                        'rhodplumsite', 'serendibite', 'taaffeite', 'void opals',
-                                        'low temperature diamonds', 'low temp. diamonds', 'low temp diamonds']
-                            cargo_data = session.get('cargo_raw', session.get('cargo', '')).lower()
-                            if any(m in cargo_data for m in core_mats):
+                            import report_analysis as ra
+                            cargo_data = session.get('cargo_raw', session.get('cargo', ''))
+                            if (any(ra.expand_material_name(name) in CORE_ONLY_MINERALS
+                                    for name in ra.minerals_from_breakdown(cargo_data))
+                                    or session.get('timestamp_raw') in cracked_sessions):
                                 filtered.append(session)
                     except:
                         continue
@@ -2064,8 +2083,7 @@ class ReportsTabMixin:
                         pass
                 elif perf_key == 'core_mining' and cargo_display and cargo_display != '—':
                     try:
-                        core_mats = ['alexandrite', 'benitoite', 'grandidierite', 'monazite', 'musgravite',
-                                     'rhodplumsite', 'serendibite', 'taaffeite', 'void opal', 'low temp', 'ltd']
+                        core_mats = [m.lower() for m in CORE_ONLY_MINERALS]
                         sep = '\n' if '\n' in cargo_display else '; '
                         parts = [p for p in cargo_display.replace('\n', '; ').split('; ') if p.strip()]
                         primary = [p for p in parts if any(p.lower().startswith(m[:4]) for m in core_mats)]
@@ -2199,16 +2217,22 @@ class ReportsTabMixin:
         count = 0
         total_tons = 0.0
         total_hours = 0.0
+        timed_tons = 0.0
         best_tph = 0.0
         for session in getattr(self, '_reports_filtered_sessions', []):
             count += 1
+            tons = 0.0
             try:
-                total_tons += float(str(session.get('tons', '')).replace(',', ''))
+                tons = float(str(session.get('tons', '')).replace(',', ''))
+                total_tons += tons
             except ValueError:
                 pass
             try:
                 h, m, s = (int(p) for p in str(session.get('duration', '')).split(':'))
-                total_hours += (h * 3600 + m * 60 + s) / 3600
+                hours = (h * 3600 + m * 60 + s) / 3600
+                if hours > 0:
+                    total_hours += hours
+                    timed_tons += tons
             except ValueError:
                 pass
             if duration_seconds(session.get('duration')) < MIN_RANK_SECONDS:
@@ -2220,8 +2244,8 @@ class ReportsTabMixin:
         if not count:
             self._reports_summary_label.configure(text='')
             return
-        avg_tph = total_tons / total_hours if total_hours > 0 else 0.0
-        self._reports_summary_label.configure(text=t('reports.summary_line').format(
+        avg_tph = timed_tons / total_hours if total_hours > 0 else 0.0
+        self._reports_summary_label.configure(text=t('reports.summary_line_one' if count == 1 else 'reports.summary_line').format(
             count=count, tons=f"{total_tons:,.0f}", avg=f"{avg_tph:.0f}", best=f"{best_tph:.0f}"))
 
     def _edit_comment(self, tree, item):
@@ -2721,15 +2745,15 @@ class ReportsTabMixin:
 
             if not silent:
                 if sessions:
-                    self._set_status(f"CSV rebuilt with {len(sessions)} sessions.")
+                    self._set_status(t('reports.status_csv_rebuilt', count=len(sessions)))
                 else:
-                    self._set_status("Created new CSV file - ready for first session")
+                    self._set_status(t('reports.status_csv_created'))
 
         except Exception as e:
             if not silent:
                 centered_info_dialog(self.winfo_toplevel(), t('reports.rebuild_failed_title'),
                                      t('reports.rebuild_failed', error=e))
-                self._set_status(f"CSV rebuild failed: {e}")
+                self._set_status(t('reports.status_csv_rebuild_failed', error=e))
 
     def _export_csv(self, csv_path: str) -> None:
         """Copy the CSV file to a user-selected location"""
@@ -2737,12 +2761,12 @@ class ReportsTabMixin:
             # Prevent re-entrant exports which may cause duplicate files if called twice
             if getattr(self, '_export_in_progress', False):
                 print("Export already in progress - aborting duplicate call")
-                self._set_status("Export already in progress")
+                self._set_status(t('reports.status_export_running'))
                 return
             self._export_in_progress = True
             # Check if CSV file exists
             if not os.path.exists(csv_path):
-                self._set_status("Export failed: CSV file not found. Try rebuilding the CSV first.")
+                self._set_status(t('reports.status_export_no_csv'))
                 return
 
             dest_path = filedialog.asksaveasfilename(
@@ -2758,15 +2782,14 @@ class ReportsTabMixin:
                 import shutil
                 print(f"Exporting CSV from {csv_path} to {dest_path}")
                 shutil.copy2(csv_path, dest_path)
-                self._set_status(f"Session data exported to {dest_path}")
+                self._set_status(t('reports.status_exported', path=dest_path))
                 centered_info_dialog(self.winfo_toplevel(), t('reports.export_complete_title'),
                                      t('reports.export_complete', path=dest_path))
             else:
-                self._set_status("Export cancelled by user.")
+                self._set_status(t('reports.status_export_cancelled'))
 
         except Exception as e:
-            error_msg = f"Export failed: {e}"
-            self._set_status(error_msg)
+            self._set_status(t('reports.status_export_failed', error=e))
             centered_info_dialog(self.winfo_toplevel(), t('reports.export_failed_title'),
                                  t('reports.export_failed', error=e))
         finally:

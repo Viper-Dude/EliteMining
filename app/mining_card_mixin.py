@@ -135,14 +135,14 @@ class MiningCardMixin:
         try:
             selected = self.reports_tree_tab.selection()
             if not selected:
-                from tkinter import messagebox
-                messagebox.showwarning("No Selection", "Please select a mining session to create a card.")
+                from ui.dialogs import centered_info_dialog
+                centered_info_dialog(self.winfo_toplevel(), t('reports.card_no_selection_title'), t('reports.card_no_selection_create'))
                 return
             
             item_id = selected[0]
             if item_id not in self.reports_tab_session_lookup:
-                from tkinter import messagebox
-                messagebox.showerror("Error", "Session data not found for selected item.")
+                from ui.dialogs import centered_info_dialog
+                centered_info_dialog(self.winfo_toplevel(), t('reports.card_error_title'), t('reports.card_session_missing'))
                 return
             
             session = self.reports_tab_session_lookup[item_id]
@@ -157,8 +157,8 @@ class MiningCardMixin:
             self._generate_mining_card(session, cmdr_info)
             
         except Exception as e:
-            from tkinter import messagebox
-            messagebox.showerror("Error", f"Failed to create mining card: {e}")
+            from ui.dialogs import centered_info_dialog
+            centered_info_dialog(self.winfo_toplevel(), t('reports.card_error_title'), t('reports.card_create_failed', error=e))
 
     def _card_report_missing(self, session) -> bool:
         """A card is built from the report file; say so instead of failing without it."""
@@ -242,23 +242,21 @@ class MiningCardMixin:
         """Share the selected session to Discord as a Mining Card."""
         if getattr(self, '_discord_share_in_progress', False):
             return
-        from app_utils import centered_message
+        from ui.dialogs import centered_info_dialog
         selected = self.reports_tree_tab.selection()
         if not selected:
-            centered_message(self.winfo_toplevel(), "No Selection", "Please select a mining session to share to Discord.")
+            centered_info_dialog(self.winfo_toplevel(), t('reports.card_no_selection_title'), t('reports.card_no_selection_share'))
             return
         session = self.reports_tab_session_lookup.get(selected[0])
         if not session:
-            centered_message(self.winfo_toplevel(), "Error", "Session data not found for selected item.")
+            centered_info_dialog(self.winfo_toplevel(), t('reports.card_error_title'), t('reports.card_session_missing'))
             return
         if self._card_report_missing(session):
             return
 
         from discord_integration import is_discord_enabled, send_mining_card
         if not is_discord_enabled():
-            centered_message(self.winfo_toplevel(), "Discord Sharing",
-                             "Discord sharing is not available in this version.\n\n"
-                             "Contact the administrator if you believe this is an error.")
+            centered_info_dialog(self.winfo_toplevel(), t('reports.card_discord_title'), t('reports.card_discord_unavailable'))
             return
 
         cmdr_info = self._get_cmdr_info_for_card(session, share=True)
@@ -594,14 +592,14 @@ class MiningCardMixin:
                     else:  # macOS/Linux
                         subprocess.Popen(['xdg-open', card_path])
                 return card_path
-            from tkinter import messagebox
-            messagebox.showerror("Error", "Failed to generate mining card.")
+            from ui.dialogs import centered_info_dialog
+            centered_info_dialog(self.winfo_toplevel(), t('reports.card_error_title'), t('reports.card_generate_failed'))
             return None
 
         except Exception as e:
             log.error(f"[CARD] Error generating mining card: {e}")
             import traceback
             traceback.print_exc()
-            from tkinter import messagebox
-            messagebox.showerror("Error", f"Failed to generate mining card: {e}")
+            from ui.dialogs import centered_info_dialog
+            centered_info_dialog(self.winfo_toplevel(), t('reports.card_error_title'), t('reports.card_generate_failed_error', error=e))
             return None
