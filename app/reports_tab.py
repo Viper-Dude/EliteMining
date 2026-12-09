@@ -16,7 +16,8 @@ from column_visibility_helper import displayed_column
 from config import _atomic_write_text, _load_cfg, _save_cfg, scaled_font, scaled_px
 from mining_statistics import read_session_report, session_date
 from report_details_view import (
-    CSV_FIELDS, _remove_section, _replace_section, read_csv_rows, remove_report_backup, write_csv_rows,
+    CSV_FIELDS, _remove_section, _replace_section, delete_session_reports, read_csv_rows, remove_report_backup,
+    write_csv_rows,
 )
 from ui.dialogs import centered_info_dialog
 from ui.striped_treeview import StripedTreeview
@@ -976,59 +977,29 @@ class ReportsTabMixin:
                 ):
                     timestamps = {self.reports_tab_session_lookup[item]['timestamp_raw']
                                   for item in selected_items if item in self.reports_tab_session_lookup}
-                    csv_path = self._get_csv_path()
-                    if timestamps and os.path.exists(csv_path):
-                        try:
-                            _, rows = read_csv_rows(csv_path)
-                            write_csv_rows(csv_path, CSV_FIELDS,
-                                           [row for row in rows if row.get('timestamp_utc') not in timestamps])
-                        except Exception as e:
-                            log.exception("Could not remove selected sessions from the CSV")
-                            self._set_status(f"Error deleting session: {e}")
-                            return
-                    asteroid_log.queue_unlink_sessions(timestamps)
+                    # Report file and index row go together; a locked file keeps both
+                    try:
+                        deleted, locked = delete_session_reports(self.reports_dir, self._get_csv_path(), timestamps)
+                    except Exception as e:
+                        log.exception("Could not remove selected sessions from the CSV")
+                        self._set_status(t('reports.delete_failed', error=e))
+                        return
+                    asteroid_log.queue_unlink_sessions(deleted)
 
-                    deleted_files = []
-                    
                     for item_id in selected_items:
                         if item_id not in self.reports_tab_session_lookup:
-                            self._set_status(f"Session data not found for item {item_id}")
                             continue
-                            
+
                         session = self.reports_tab_session_lookup[item_id]
                         system = session['system']
                         body = session['body']
                         timestamp_raw = session['timestamp_raw']
-                        
-                        self._set_status(f"Deleting {system}-{body}")
-                        
+                        if timestamp_raw not in deleted:
+                            continue
+
                         try:
-                            # Find and delete the report file by timestamp
-                            try:
-                                from datetime import datetime
-                                dt = datetime.fromisoformat(timestamp_raw.replace('Z', ''))
-                                filename_timestamp = dt.strftime("%Y-%m-%d_%H-%M-%S")
-                                
-                                file_deleted = False
-                                for filename in os.listdir(self.reports_dir):
-                                    if (filename.startswith('Session_') and 
-                                        filename.endswith('.txt') and
-                                        filename_timestamp in filename):
-                                        file_path = os.path.join(self.reports_dir, filename)
-                                        os.remove(file_path)
-                                        remove_report_backup(self.reports_dir, filename)
-                                        deleted_files.append(filename)
-                                        file_deleted = True
-                                        break
-                                
-                                if file_deleted:
-                                    self._set_status(f"Deleted: {system}-{body}")
-                                else:
-                                    self._set_status(f"CSV updated for {system}-{body} (file not found)")
-                                    
-                            except Exception as e:
-                                self._set_status(f"Error deleting file: {e}")
-                            
+                            from datetime import datetime
+
                             # Delete corresponding graph files
                             try:
                                 # Get graphs directory using centralized path utility
@@ -1067,8 +1038,8 @@ class ReportsTabMixin:
                                                     mappings = json.load(f)
                                                 if session_prefix in mappings:
                                                     del mappings[session_prefix]
-                                                    with open(mappings_file, 'w', encoding='utf-8') as f:
-                                                        json.dump(mappings, f, indent=2)
+                                                    _atomic_write_text(mappings_file, json.dumps(mappings, indent=2),
+                                                                       allow_fallback=False)
                                             except Exception as map_error:
                                                 log.exception("Updating graph mappings after report delete failed")
                                                 
@@ -1131,8 +1102,8 @@ class ReportsTabMixin:
                                                     mappings = json.load(f)
                                                 if report_id in mappings:
                                                     del mappings[report_id]
-                                                    with open(mappings_file, 'w', encoding='utf-8') as f:
-                                                        json.dump(mappings, f, indent=2)
+                                                    _atomic_write_text(mappings_file, json.dumps(mappings, indent=2),
+                                                                       allow_fallback=False)
                                             except Exception as e:
                                                 log.exception("Updating detailed report mappings after delete failed")
                                     
@@ -1170,8 +1141,9 @@ class ReportsTabMixin:
                                                 screenshot_mappings = json.load(f)
                                             if report_id in screenshot_mappings:
                                                 del screenshot_mappings[report_id]
-                                                with open(screenshots_map_file, 'w', encoding='utf-8') as f:
-                                                    json.dump(screenshot_mappings, f, indent=2)
+                                                _atomic_write_text(screenshots_map_file,
+                                                                   json.dumps(screenshot_mappings, indent=2),
+                                                                   allow_fallback=False)
                                         except Exception as e:
                                             log.exception("Updating screenshot mappings after report delete failed")
                             except Exception as e:
@@ -1179,11 +1151,18 @@ class ReportsTabMixin:
                         except Exception as e:
                             self._set_status(f"Error deleting {system}-{body}: {e}")
                     
-                    # Refresh the display
+                    # Refresh the display, plus everything that counts sessions
                     self._refresh_reports_tab()
-                    
-                    if deleted_files:
-                        self._set_status(f"Deleted {len(deleted_files)} report file(s)")
+                    try:
+                        self._refresh_session_statistics()
+                        self._sync_bookmark_last_mined()
+                    except Exception as e:
+                        log.warning(f"Refreshing after a report delete failed: {e}")
+
+                    if locked:
+                        self._set_status(t('reports.delete_locked', count=len(locked)))
+                    elif deleted:
+                        self._set_status(f"Deleted {len(deleted)} report file(s)")
                     else:
                         self._set_status("Deletion completed")
                         
@@ -2491,22 +2470,10 @@ class ReportsTabMixin:
                 try:
                     _, rows = read_csv_rows(csv_path)
                     for row in rows:
-                        # Use timestamp as key to preserve Material Analysis data (but not comments)
+                        # Whole rows: they hold exact tons and yields, and rows without a report file are kept
                         timestamp = row.get('timestamp_utc', '')
                         if timestamp:
-                            existing_analysis_data[timestamp] = {
-                                'asteroids_prospected': row.get('asteroids_prospected', ''),
-                                'materials_tracked': row.get('materials_tracked', ''),
-                                'hit_rate_percent': row.get('hit_rate_percent', ''),
-                                'avg_quality_percent': row.get('avg_quality_percent', ''),
-                                'total_average_yield': row.get('total_average_yield', ''),
-                                'best_material': row.get('best_material', ''),
-                                'materials_breakdown': row.get('materials_breakdown', ''),  # Preserve tonnage
-                                'material_tph_breakdown': row.get('material_tph_breakdown', ''),  # Preserve TPH
-                                'prospectors_used': row.get('prospectors_used', ''),
-                                'engineering_materials': row.get('engineering_materials', ''),  # Preserve engineering materials
-                                'comment': row.get('comment', '')  # Preserve comments
-                            }
+                            existing_analysis_data[timestamp] = dict(row)
                 except Exception as e:
                     log.warning(f"Warning: Could not read existing analysis data: {e}")
 
@@ -2710,10 +2677,11 @@ class ReportsTabMixin:
                     sessions.append({
                         'timestamp_utc': timestamp_local,
                         'system': system,
-                        'body': body,
-                        'elapsed': duration,
-                        'total_tons': total_tons,
-                        'overall_tph': overall_tph,
+                        # The index keeps exact tons (the header has whole tons) and the mined ring
+                        'body': existing_data.get('body') or body,
+                        'elapsed': existing_data.get('elapsed') or duration,
+                        'total_tons': existing_data.get('total_tons') or total_tons,
+                        'overall_tph': existing_data.get('overall_tph') or overall_tph,
                         # Prioritize existing CSV data for analysis fields, fall back to parsed text
                         'asteroids_prospected': existing_data.get('asteroids_prospected', '') or asteroids_prospected,
                         'materials_tracked': existing_data.get('materials_tracked', '') or materials_tracked,
@@ -2732,6 +2700,10 @@ class ReportsTabMixin:
                 except Exception as e:
                     log.error(f"Error parsing {fn}: {e}")
                     continue
+
+            # Keep sessions whose report file is missing or unreadable rather than losing them
+            listed = {s['timestamp_utc'] for s in sessions}
+            sessions += [row for ts, row in existing_analysis_data.items() if ts not in listed]
 
             # Sort by timestamp
             sessions.sort(key=lambda x: x['timestamp_utc'])

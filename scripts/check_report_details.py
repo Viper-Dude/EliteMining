@@ -234,6 +234,72 @@ class FileChecks(unittest.TestCase):
             panel._rebuild_csv_from_files_tab(str(self.dir / 'sessions_index.csv'), silent=True)
         self.assertEqual(read_csv(self.dir)[0]['total_average_yield'], '12.5')
 
+    def _rebuild(self):
+        panel = SimpleNamespace(reports_dir=str(self.dir), _refresh_reports_tab=Mock(),
+                                _refresh_session_statistics=Mock(), _set_status=Mock())
+        for name in ('_rebuild_csv_from_files_tab', '_normalize_material_key', '_is_summary_entry'):
+            setattr(panel, name, getattr(ProspectorPanel, name).__get__(panel))
+        with contextlib.redirect_stdout(io.StringIO()):
+            panel._rebuild_csv_from_files_tab(str(self.dir / 'sessions_index.csv'), silent=True)
+
+    def test_rebuild_keeps_rows_without_report_and_exact_tons(self):
+        orphan = csv_row('2026-11-15T12:00:00', 'C Ring')
+        write_csv(self.dir, [orphan, dict(csv_row(), total_tons='110.5', overall_tph='110.5')])
+        self._rebuild()
+        kept, rebuilt = read_csv(self.dir)
+        self.assertEqual(kept, orphan)
+        self.assertEqual(rebuilt['total_tons'], '110.5')
+        self.assertEqual(rebuilt['overall_tph'], '110.5')
+
+    def test_startup_rebuilds_only_for_reports_missing_from_the_index(self):
+        csv_path = str(self.dir / 'sessions_index.csv')
+        panel = SimpleNamespace(reports_dir=str(self.dir), reports_tree_tab=None, _clear_reports_cache=Mock(),
+                                _get_csv_path=lambda: csv_path, _rebuild_csv_from_files_tab=Mock(),
+                                _set_status=Mock())
+        startup = ProspectorPanel._auto_rebuild_csv_on_startup.__get__(panel)
+        write_csv(self.dir, [csv_row('2026-11-15T12:00:00', 'C Ring'), csv_row()])
+        startup()  # an extra row without a report file is kept, not a reason to rebuild
+        panel._rebuild_csv_from_files_tab.assert_not_called()
+        write_csv(self.dir, [csv_row('2026-11-15T12:00:00', 'C Ring')])
+        startup()
+        panel._rebuild_csv_from_files_tab.assert_called_once_with(csv_path, silent=True)
+
+    def test_limpet_only_correction_keeps_cargo_lines(self):
+        old = REPORT.replace('Prospector Limpets Used: 20\n', '')
+        content = rd.apply_report_corrections(old, {'prospectors': 7}, {'Platinum': 110.0}, 3600, 'now')
+        cargo = section(content, 'CARGO MATERIAL BREAKDOWN')
+        self.assertTrue(cargo.startswith('Prospector Limpets Used: 7\n'), cargo)
+        self.assertIn('Platinum: 100.0t (100.0 t/hr)', cargo)
+
+    def test_correction_adds_a_column_the_index_lacks(self):
+        fields = [f for f in FIELDS if f != 'prospectors_used']
+        with (self.dir / 'sessions_index.csv').open('w', encoding='utf-8', newline='') as f:
+            writer = csv.DictWriter(f, fieldnames=fields, extrasaction='ignore')
+            writer.writeheader()
+            writer.writerow(csv_row())
+        self.save({'prospectors': 7}, {'Platinum': 110.0})
+        self.assertEqual(read_csv(self.dir)[0]['prospectors_used'], '7')
+
+    def test_delete_keeps_a_locked_report_and_its_row(self):
+        other = 'Session_2026-11-15_12-00-00_Sol_A_Ring.txt'
+        (self.dir / other).write_text(REPORT, encoding='utf-8')
+        write_csv(self.dir, [csv_row('2026-11-15T12:00:00'), csv_row()])
+        real_replace = os.replace
+
+        def replace(source, destination):
+            if str(source).endswith(FILE):
+                raise PermissionError('open in an editor')
+            real_replace(source, destination)
+
+        with patch('report_details_view.os.replace', side_effect=replace), patch('report_details_view.log'):
+            deleted, locked = rd.delete_session_reports(str(self.dir), str(self.dir / 'sessions_index.csv'),
+                                                        {STAMP, '2026-11-15T12:00:00'})
+        self.assertEqual((deleted, locked), ({'2026-11-15T12:00:00'}, {STAMP}))
+        self.assertTrue(self.txt.exists())
+        self.assertFalse((self.dir / other).exists())
+        self.assertEqual([r['timestamp_utc'] for r in read_csv(self.dir)], [STAMP])
+        self.assertEqual(list(self.dir.glob('*.deleting')), [])
+
     def test_backup_once_and_restore(self):
         write_csv(self.dir, [csv_row()])
         self.save({'comment': 'First'}, {'Platinum': 110.0})
@@ -302,7 +368,7 @@ class FileChecks(unittest.TestCase):
             cancel_btn=Mock(), pause_resume_btn=Mock(), session_system=SimpleNamespace(get=lambda: 'Sol'),
             session_body=SimpleNamespace(get=lambda: 'A Ring'), session_mining_body='', session_mining_system='',
             session_elapsed=SimpleNamespace(get=lambda: '01:00:00'),
-            multi_session_var=SimpleNamespace(get=lambda: False), session_ship_name='Cutter',
+            session_ship_name='Cutter',
             _write_var_text=Mock(), charts_panel=None, _refresh_reports_tab=Mock(),
             _refresh_session_statistics=Mock(), _set_pending_ring_finder_switch=Mock())
         for name in ('_session_stop', '_save_session_report_with_timestamp', '_update_csv_with_session',
@@ -470,6 +536,16 @@ class AnalysisChecks(unittest.TestCase):
             self.assertNotIn('distribution', found)
             (graphs / 'Session_2026-11-16_12-00-05_Sol_A_Ring_Distribution.png').write_bytes(b'x')
             self.assertIn('distribution', ra.find_session_graphs(str(graphs), prefix))
+
+    def test_german_client_names_count_as_the_ticked_mineral(self):
+        sa = SessionAnalytics()
+        sa.start_session()
+        sa.add_prospector_event({'Materials': [
+            {'Name': 'HydrogenPeroxide', 'Name_Localised': 'Wasserstoffperoxid', 'Proportion': 40.0},
+            {'Name': 'Water', 'Name_Localised': 'Wasser', 'Proportion': 20.0}]},
+            ['Hydrogen Peroxide'], {'Hydrogen Peroxide': 20.0})
+        self.assertEqual(sa.get_yield_distribution()['counts']['40_up'], 1)
+        self.assertEqual(list(sa.get_mineral_distribution()), ['Hydrogen Peroxide', 'Water'])
 
     def test_yield_distribution_counts_ticked_minerals_per_asteroid(self):
         sa = SessionAnalytics()
@@ -678,7 +754,7 @@ class ViewChecks(unittest.TestCase):
         p.reports_tab_session_lookup[older_item] = dict(p.reports_tab_session_lookup[self.item],
                                                        timestamp_raw=older['timestamp_utc'])
         table.selection_set(self.item, older_item)
-        with patch('reports_tab.write_csv_rows', wraps=rd.write_csv_rows) as write_rows:
+        with patch('report_details_view.write_csv_rows', wraps=rd.write_csv_rows) as write_rows:
             self._delete_selected_reports()
         write_rows.assert_called_once()
         self.assertEqual(rd.read_csv_rows(p._get_csv_path()), (FIELDS, [kept]))
@@ -705,7 +781,9 @@ class ViewChecks(unittest.TestCase):
             ('comment', lambda: p._edit_comment(tree, self.item), [txt_path, csv_path, txt_path]),
             ('rebuild', p._force_rebuild_and_refresh, [csv_path]),
             ('append', lambda: p._update_csv_with_session('Sol', 'A Ring', '01:00:00', 30, 30), [csv_path]),
-            ('delete', self._delete_selected_reports, [csv_path]),
+            # The report is set aside first and put back when the index can't be written
+            ('delete', self._delete_selected_reports,
+             [Path(str(txt_path) + '.deleting'), csv_path, txt_path]),
         )
         for name, action, destinations in cases:
             with self.subTest(writer=name), patch('config.os.replace', side_effect=locked_index) as replace_mock, \
@@ -773,6 +851,29 @@ class ViewChecks(unittest.TestCase):
         p._hide_report_details()
         self.assertEqual(p._reports_main_frame.winfo_manager(), 'grid')
         self.assertEqual(p._rd_frame.winfo_manager(), '')
+
+    def test_duration_edit_after_sorting_keeps_each_row_on_its_mineral(self):
+        p = self.panel
+        p._show_report_details(self.item)
+        p._rd_start_edit()
+        tree = p._rd_tree
+        first, second = tree.get_children()
+        tree.move(second, '', 0)  # as if sorted by name
+        p._rd_field_changed('duration', '00:30:00', tk.Entry(p))
+        for iid in tree.get_children():
+            self.assertEqual(tree.set(iid, 'mineral'), p._rd_display_name(p._rd_tree_names[iid]))
+        self.assertEqual(tree.set(first, 'tph'), '220.0')
+
+    def test_card_without_report_file_says_so(self):
+        p = self.panel
+        p.reports_tab_session_lookup[self.item]['file_path'] = str(self.dir / 'missing.txt')
+        p.reports_tree_tab.selection_set(self.item)
+        with patch('ui.dialogs.centered_info_dialog') as notice, \
+                patch.object(p, '_get_cmdr_info_for_card') as ask_cmdr:
+            p._create_mining_card_from_report()
+            p._share_to_discord()
+        self.assertEqual(notice.call_count, 2)
+        ask_cmdr.assert_not_called()
 
     def test_analysis_and_media_pages_build(self):
         from PIL import Image

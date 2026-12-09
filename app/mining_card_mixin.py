@@ -146,7 +146,9 @@ class MiningCardMixin:
                 return
             
             session = self.reports_tab_session_lookup[item_id]
-            
+            if self._card_report_missing(session):
+                return
+
             # Get CMDR name and comment
             cmdr_info = self._get_cmdr_info_for_card(session)
             if cmdr_info is None:
@@ -157,6 +159,16 @@ class MiningCardMixin:
         except Exception as e:
             from tkinter import messagebox
             messagebox.showerror("Error", f"Failed to create mining card: {e}")
+
+    def _card_report_missing(self, session) -> bool:
+        """A card is built from the report file; say so instead of failing without it."""
+        file_path = session.get('file_path', '')
+        if file_path and os.path.exists(file_path):
+            return False
+        from ui.dialogs import centered_info_dialog
+        centered_info_dialog(self.winfo_toplevel(), t('reports.card_needs_report_title'),
+                             t('reports.card_needs_report'))
+        return True
 
 
     def _get_card_path(self, session) -> str:
@@ -239,6 +251,8 @@ class MiningCardMixin:
         if not session:
             centered_message(self.winfo_toplevel(), "Error", "Session data not found for selected item.")
             return
+        if self._card_report_missing(session):
+            return
 
         from discord_integration import is_discord_enabled, send_mining_card
         if not is_discord_enabled():
@@ -300,8 +314,10 @@ class MiningCardMixin:
             session_duration_hours = 0
             avg_yield = 0
             core_asteroids = 0
+            asteroids_prospected = 0
+            hit_rate = 0
             session_type = session_type_from_session
-            
+
             if file_path and os.path.exists(file_path):
                 with open(file_path, 'r', encoding='utf-8') as f:
                     content = f.read()

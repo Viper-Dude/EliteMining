@@ -50,14 +50,12 @@ class CargoTrackingChecks(unittest.TestCase):
         m.cargo_items = {}; m.current_cargo = 0; m.max_cargo = 200
         m.materials_collected = {}; m.materials_localized_names = {}; m.MATERIAL_GRADES = {'Iron': 1}
         m.session_start_snapshot = {'active': True}
-        m.session_minerals_mined = {}; m.session_materials_collected = {}; m.refinery_contents = {}
+        m.refinery_contents = {}
         m.last_cargo_mtime = 0; m.last_status_mtime = 0
-        m.last_transfer_time = 0; m.transfer_exclusion_window = 3
-        m.refinery_prompt_shown_for_this_transfer = False
         m.update_callback = Mock(); m.capacity_changed_callback = Mock(); m.ship_info_changed_callback = Mock()
         m.journal_parser = types.SimpleNamespace(process_carrier_event=Mock())
         m._update_ship_info = Mock(); m._update_mission_progress_from_cargo = Mock()
-        m.record_mining_activity = Mock(); m._prompt_for_refinery_contents_multi_session = Mock()
+        m.record_mining_activity = Mock()
 
     def event(self, name, **fields):
         self.monitor._process_journal_event_impl(json.dumps(dict(event=name, **fields)))
@@ -75,7 +73,6 @@ class CargoTrackingChecks(unittest.TestCase):
         self.assertTrue(m.read_cargo_json())
         self.assertEqual(m.cargo_items, {'Platinum': 10, 'Limpet': 4})
         self.assertEqual(m.current_cargo, 14)
-        self.assertEqual(m.session_minerals_mined, {'Platinum': 10})
         m._update_mission_progress_from_cargo.assert_called_once()
         m.update_callback.assert_called_once_with()
         self.assertFalse(m.read_cargo_json())
@@ -90,7 +87,6 @@ class CargoTrackingChecks(unittest.TestCase):
         Path(m.cargo_json_path).write_text(json.dumps(data), encoding='utf-8')
         self.assertTrue(m.read_cargo_json())
         self.assertEqual(m.cargo_items, {'Platin': 10, 'Limpet': 4})
-        self.assertEqual(m.session_minerals_mined, {'Platin': 10})
         self.assertEqual(m._get_prospector_count(), 4)
         self.event('Cargo', Vessel='Ship', Count=12, Inventory=[
             {'Name': 'platinum', 'Name_Localised': 'Platin', 'Count': 10},
@@ -112,30 +108,24 @@ class CargoTrackingChecks(unittest.TestCase):
         m.main_app_ref.after.call_args.args[1]()
         m.update_callback.assert_called_once_with()
 
-    def test_sales_ejections_and_transfers_preserve_session_totals(self):
+    def test_sales_ejections_and_transfers_update_the_hold(self):
         m = self.monitor
         m.cargo_items = {'Platinum': 20, 'Limpet': 4}; m.current_cargo = 24
-        m.session_minerals_mined = {'Platinum': 20}
         self.event('MarketSell', Type='platinum', Type_Localised='Platinum', Count=5)
         self.assertEqual(m.current_cargo, 19)
-        m.update_callback.assert_called_with(event_type='MarketSell', count=5)
+        m.update_callback.assert_called_with()
         self.event('EjectCargo', Type='platinum', Type_Localised='Platinum', Count=3)
         self.assertEqual(m.cargo_items['Platinum'], 12)
-        self.assertEqual(m.session_minerals_mined['Platinum'], 17)
-        m.update_callback.assert_called_with(event_type='EjectCargo', count=3)
+        m.update_callback.assert_called_with()
         self.event('CargoTransfer', Transfers=[{'Type': 'platinum', 'Count': 12, 'Direction': 'tocarrier'}])
         self.assertEqual(m.cargo_items, {'Limpet': 4})
-        self.assertEqual(m.session_minerals_mined['Platinum'], 17)
-        m._prompt_for_refinery_contents_multi_session.assert_called_once()
         self.event('CargoTransfer', Transfers=[{'Type': 'platinum', 'Count': 8, 'Direction': 'toship'}])
         self.assertEqual(m.current_cargo, 12)
-        self.assertEqual(m.session_minerals_mined['Platinum'], 17)
 
     def test_materials_and_loadout_callbacks_work_without_widgets(self):
         m = self.monitor
         self.event('MaterialCollected', Category='Raw', Name='iron', Name_Localised='Eisen', Count=3)
         self.assertEqual(m.materials_collected, {'Iron': 3})
-        self.assertEqual(m.session_materials_collected, {'Iron': 3})
         self.assertEqual(m.materials_localized_names, {'Iron': 'Eisen'})
         m.update_callback.assert_called_once_with()
         self.event('Loadout', CargoCapacity=512)
@@ -173,11 +163,9 @@ class CargoTrackingChecks(unittest.TestCase):
         m.update_cargo('Platinum', 5)
         m.update_cargo('Limpet', 3)
         self.assertEqual(m.current_cargo, 8)
-        self.assertEqual(m.session_minerals_mined, {'Platinum': 5})
         m.update_callback.assert_called_with()
         m.reset_materials()
         self.assertEqual(m.current_cargo, 8)
-        self.assertEqual(m.session_minerals_mined, {})
         m.set_max_cargo(256)
         self.assertEqual(m.max_cargo, 256)
         m._stop_event = threading.Event(); m.journal_monitor_active = True

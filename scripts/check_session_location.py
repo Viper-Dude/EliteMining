@@ -77,7 +77,6 @@ class SessionLocationChecks(unittest.TestCase):
         p.session_body = Value()
         p.session_elapsed = Value()
         p.live_tph_var = Value()
-        p.multi_session_var = Value(False)
         p.last_station_name = p.last_carrier_name = ''
         p.session_mining_system = p.session_mining_body = ''
         p._get_current_system.side_effect = lambda: p.last_system
@@ -85,6 +84,7 @@ class SessionLocationChecks(unittest.TestCase):
         p._journal_attached = False
         p._active_seconds.return_value = 3600
         p._cargo_full_dialog = None
+        p._pending_prospector_launches = 0
         p.session_analytics.get_live_summary.return_value = {}
         p.session_analytics.get_session_info.return_value = {}
         p._read_initial_location_from_journal()

@@ -185,7 +185,6 @@ class ReportChecks(unittest.TestCase):
             session_body=SimpleNamespace(get=lambda: 'A Ring'), session_mining_body='',
             session_mining_system='',
             session_elapsed=SimpleNamespace(get=lambda: '01:00:00'),
-            multi_session_var=SimpleNamespace(get=lambda: False),
             session_ship_name='Cutter', _write_var_text=Mock(), charts_panel=None,
             _refresh_reports_tab=Mock(), _refresh_session_statistics=Mock(),
             _set_pending_ring_finder_switch=Mock(),

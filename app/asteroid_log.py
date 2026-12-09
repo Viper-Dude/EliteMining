@@ -290,6 +290,19 @@ def _elapsed(text):
     return timedelta(hours=hours, minutes=minutes, seconds=seconds)
 
 
+def _session_window(key, elapsed):
+    """(start, end) in UTC for a saved session: its local stop time minus its active time."""
+    end = datetime.strptime(key, '%Y-%m-%dT%H:%M:%S').astimezone(timezone.utc)
+    return end - _elapsed(elapsed), end
+
+
+def relink_session(db_path, key, system, body, elapsed):
+    """Move a saved session's rocks to its corrected ring; pauses leave early rocks unlinked."""
+    unlink_sessions(db_path, [key])
+    start, end = _session_window(key, elapsed)
+    return link_session(db_path, key, system, body, start, end, only_unlinked=True)
+
+
 def link_past_sessions(db_path, csv_path):
     """Best effort: link saved sessions over [end - active time, end]; pauses leave early rocks unlinked."""
     linked = sessions = 0
@@ -301,8 +314,7 @@ def link_past_sessions(db_path, csv_path):
     for row in rows:
         try:
             key = row['timestamp_utc']
-            end = datetime.strptime(key, '%Y-%m-%dT%H:%M:%S').astimezone(timezone.utc)
-            start = end - _elapsed(row['elapsed'])
+            start, end = _session_window(key, row['elapsed'])
         except (KeyError, ValueError, AttributeError, OSError, OverflowError):
             continue
         sessions += 1
@@ -403,3 +415,16 @@ def queue_unlink_sessions(keys):
     if db_path:
         keys = list(keys)
         _submit(lambda: unlink_sessions(db_path, keys))
+
+
+def queue_relink_session(key, system, body, elapsed, on_done=None):
+    """on_done(count) runs on the worker thread; it must hand any Tk work to the main thread."""
+    db_path = _config['db_path']
+    if not db_path:
+        return
+
+    def job():
+        count = relink_session(db_path, key, system, body, elapsed)
+        if on_done:
+            on_done(count)
+    _submit(job)

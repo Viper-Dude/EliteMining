@@ -41,7 +41,6 @@ TOGGLES = {
     "Cargo Scoop": ("cargoScoopToggle.txt", "Retracts the cargo scoop when laser mining is completed."),
     "Headtracker Docking Control": ("toggleHeadtracker.txt", "Enable/disable automatic headtracker docking control (toggles the F9 key)."),
     "Repeated Mining Cycles": ("laserminingextraToggle.txt", "Enables additional laser mining cycles."),
-    # "Multi-Session Mode": ("multiSessionMode.txt", "Accumulate statistics across multiple cargo loads without resetting.")  # Removed - only available in Mining Analytics panel
     "Night Vision": ("nightvisionToggle.txt", "Auto-enables on mining start/reset. Turns off on 'Clear and Jump'."),
     "FSD Jump Sequence": ("FsdSeqToggle.txt", "Auto-jumps to the next system after each FSD jump. Optionally opens the system map first."),
     "Open System Map": ("toggleSystem.txt", "Open/close the system map as part of the FSD Jump Sequence."),

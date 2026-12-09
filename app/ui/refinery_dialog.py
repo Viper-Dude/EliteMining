@@ -631,11 +631,6 @@ class RefineryDialog:
     def _apply(self):
         """Apply the refinery contents"""
         self.result = self.refinery_contents.copy()
-        # Rebuild CSV after materials are applied
-        if hasattr(self.cargo_monitor, 'main_app_ref') and hasattr(self.cargo_monitor.main_app_ref, 'prospector_panel'):
-            prospector_panel = self.cargo_monitor.main_app_ref.prospector_panel
-            csv_path = os.path.join(prospector_panel.reports_dir, "sessions_index.csv")
-            prospector_panel.after(100, lambda: prospector_panel._rebuild_csv_from_files_tab(csv_path))
         self.dialog.destroy()
     
     def show(self):

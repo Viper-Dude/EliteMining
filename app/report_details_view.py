@@ -240,9 +240,13 @@ def apply_report_corrections(content, changes, minerals, seconds, edited_stamp):
                        if _find_section(content, s)), None)
         content = _replace_section(content, 'CARGO MATERIAL BREAKDOWN', cargo, before)
     elif 'prospectors' in changes:
+        line = f"Prospector Limpets Used: {changes['prospectors']}"
+        cargo = _find_section(content, 'CARGO MATERIAL BREAKDOWN')
         if re.search(r'Prospector Limpets Used:\s*\d+', content):
-            content = re.sub(r'Prospector Limpets Used:\s*\d+',
-                             f"Prospector Limpets Used: {changes['prospectors']}", content, count=1)
+            content = re.sub(r'Prospector Limpets Used:\s*\d+', line, content, count=1)
+        elif cargo:
+            # Older reports list cargo without a limpet line; keep their cargo lines
+            content = content[:cargo[1]] + line + "\n" + content[cargo[1]:]
         else:
             content = _replace_section(content, 'CARGO MATERIAL BREAKDOWN',
                                        [f"Prospector Limpets Used: {changes['prospectors']}"])
@@ -300,6 +304,8 @@ def replace_csv_row(csv_path, timestamp, updates=None, row=None):
         matches[0].update(row)
     if updates:
         matches[0].update({k: v for k, v in updates.items()})
+    # An older index may lack a column being written; the writer would drop the value
+    fields += [k for k in matches[0] if k not in fields and k in CSV_FIELDS]
     write_csv_rows(csv_path, fields, rows)
     return old
 
@@ -321,6 +327,51 @@ def remove_report_backup(reports_dir, txt_name):
                 os.remove(path)
         except OSError as e:
             log.warning(f"Could not remove report backup {path}: {e}")
+
+
+def delete_session_reports(reports_dir, csv_path, timestamps):
+    """Delete these sessions' report files and index rows; returns (deleted, locked) timestamp sets.
+
+    A report file that can't be moved (open in another program) keeps both its file and its row,
+    so a later rebuild can't bring back a half-deleted session. Index failures undo the moves.
+    """
+    names = [n for n in os.listdir(reports_dir) if n.startswith('Session_') and n.endswith('.txt')]
+    staged, locked = {}, set()
+    for ts in timestamps:
+        try:
+            stamp = file_stamp_of(ts)
+        except ValueError:
+            stamp = None
+        name = next((n for n in names if stamp and stamp in n), None)
+        if name is None:
+            staged[ts] = None
+            continue
+        path = os.path.join(reports_dir, name)
+        try:
+            os.replace(path, path + '.deleting')
+            staged[ts] = name
+        except OSError as e:
+            log.warning(f"Could not delete report {name}: {e}")
+            locked.add(ts)
+    try:
+        if staged and os.path.exists(csv_path):
+            _, rows = read_csv_rows(csv_path)
+            write_csv_rows(csv_path, CSV_FIELDS, [r for r in rows if r.get('timestamp_utc') not in staged])
+    except Exception:
+        for name in filter(None, staged.values()):
+            path = os.path.join(reports_dir, name)
+            try:
+                os.replace(path + '.deleting', path)
+            except OSError as e:
+                log.error(f"Could not put back report {name} after a failed delete: {e}")
+        raise
+    for name in filter(None, staged.values()):
+        try:
+            os.remove(os.path.join(reports_dir, name + '.deleting'))
+        except OSError as e:
+            log.warning(f"Could not remove staged report {name}: {e}")
+        remove_report_backup(reports_dir, name)
+    return set(staged), locked
 
 
 def remove_report_screenshot(reports_dir, report_id, path):
@@ -1566,8 +1617,12 @@ class ReportDetailsMixin:
         if key in ('duration', 'limpets'):
             self._rd_update_tiles()
         if key == 'duration' and getattr(self, '_rd_tree', None) is not None and self._rd_tree.winfo_exists():
-            for iid, (_name, values) in zip(self._rd_tree.get_children(), self._rd_rows(self._rd_draft['minerals'])):
-                self._rd_tree.item(iid, values=values)
+            # Match by mineral: the rows may be sorted differently from the cargo order
+            by_name = dict(self._rd_rows(self._rd_draft['minerals']))
+            for iid in self._rd_tree.get_children():
+                values = by_name.get(self._rd_tree_names.get(iid))
+                if values is not None:
+                    self._rd_tree.item(iid, values=values)
 
     def _rd_edit_tons(self, event=None):
         tree = self._rd_tree
@@ -1707,8 +1762,30 @@ class ReportDetailsMixin:
                                    d['timestamp_raw'], d['body'], changes['body'])
             except Exception as e:
                 log.warning(f"Keeping linked files after a ring rename failed: {e}")
+            self._rd_relink_rocks(d, changes['body'], changes.get('duration', d['duration']))
         self._rd_editing = False
         self._rd_after_change(d, t('report_details.saved'), stale)
+
+    def _rd_relink_rocks(self, old, new_body, elapsed):
+        """The Prospector Log follows the corrected ring; reload it once the worker is done."""
+        system, key = old['system'], old['timestamp_raw']
+        if asteroid_log.short_ring(old['body'], system).casefold() == asteroid_log.short_ring(new_body, system).casefold():
+            return
+
+        def reload():
+            d = getattr(self, '_rd_data', None)
+            if not d or d.get('timestamp_raw') != key or getattr(self, '_rd_editing', False):
+                return
+            d['rocks'] = asteroid_log.session_asteroids(key)
+            self._rd_render()
+
+        def done(_count):
+            try:
+                self.after(0, reload)
+            except RuntimeError:
+                pass
+
+        asteroid_log.queue_relink_session(key, system, new_body, elapsed, on_done=done)
 
     def _rd_restore(self):
         from ui.dialogs import centered_yesno_dialog
@@ -1730,6 +1807,7 @@ class ReportDetailsMixin:
                                    d['timestamp_raw'], d['body'], original_body)
             except Exception as e:
                 log.warning(f"Keeping linked files after restoring a report failed: {e}")
+            self._rd_relink_rocks(d, original_body, row.get('elapsed') or d['duration'])
         self._rd_after_change(d, t('report_details.restored'), stale)
 
     def _rd_has_linked_outputs(self):

@@ -218,6 +218,17 @@ class SessionLinkChecks(Base):
         self.assertEqual(link_past_sessions(self.db, csv_path), (1, 2))
         self.assertEqual([r[7] for r in self.asteroids()], [None, key, key, None])
 
+    def test_relink_moves_rocks_to_the_corrected_ring(self):
+        end = T0 + timedelta(minutes=20)
+        key = end.astimezone().strftime('%Y-%m-%dT%H:%M:%S')
+        # saved with the planet instead of the ring: nothing matches
+        self.assertEqual(asteroid_log.relink_session(self.db, key, SYSTEM, '2', '00:12:00'), 0)
+        self.assertEqual(asteroid_log.relink_session(self.db, key, SYSTEM, '2 A Ring', '00:12:00'), 2)
+        self.assertEqual([r[7] for r in self.asteroids()], [None, key, key, None])
+        # moving away from that ring takes its rocks off the session
+        self.assertEqual(asteroid_log.relink_session(self.db, key, SYSTEM, '2 B Ring', '00:12:00'), 0)
+        self.assertEqual([r[7] for r in self.asteroids()], [None] * 4)
+
     def test_startup_links_past_sessions_once(self):
         self.write('Journal.2026-12-08T120000.01.log', [drop(30), prospect(31)])
         end = T0 + timedelta(minutes=32)

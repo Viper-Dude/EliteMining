@@ -2199,12 +2199,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         """
         try:
             self._update_integrated_cargo_display()
-            
-            # Forward cargo events to prospector panel for multi-session tracking
-            if event_type and count > 0 and hasattr(self, 'prospector_panel') and self.prospector_panel:
-                if hasattr(self.prospector_panel, '_on_cargo_event'):
-                    self.prospector_panel._on_cargo_event(event_type, count)
-            
+
             # Also refresh prospector panel statistics and ship info
             if hasattr(self, 'prospector_panel') and self.prospector_panel:
                 if hasattr(self.prospector_panel, '_refresh_statistics_display'):

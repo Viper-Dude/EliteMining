@@ -415,10 +415,10 @@ class SessionAnalytics:
         materials_found = {}
         if 'Materials' in event:
             for material_data in event['Materials']:
-                # Get material name (prefer localized name, but handle empty strings)
+                # Internal name first: German clients send German _Localised names the map lacks
                 localized_name = material_data.get('Name_Localised', '').strip()
                 raw_name = material_data.get('Name', '').strip()
-                material_name = localized_name if localized_name else raw_name
+                material_name = raw_name or localized_name
                 material_name = JournalParser.normalize_material_name(material_name)
 
                 percentage = material_data.get('Proportion', 0.0)
@@ -430,7 +430,7 @@ class SessionAnalytics:
         # The motherlode material is stored separately and must be included in Mat Types count
         mother_localized = event.get('MotherlodeMaterial_Localised', '').strip()
         mother_raw = event.get('MotherlodeMaterial', '').strip()
-        motherlode_material = mother_localized if mother_localized else mother_raw
+        motherlode_material = mother_raw or mother_localized
 
         # Normalize motherlode material name to match KNOWN_MATERIALS (handles all languages)
         if motherlode_material:

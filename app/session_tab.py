@@ -611,12 +611,9 @@ class SessionTabMixin:
         )
         auto_end_cb.pack(side="left", padx=(16, 0))
         self.auto_end_cb = auto_end_cb
-        if self.multi_session_mode:
-            auto_end_cb.config(state="disabled", fg="#666666")
         self.ToolTip(auto_end_cb, t('tooltips.auto_end'))
 
         # Prompt when cargo full checkbox - preserve user's saved setting
-        # If both multi-session and prompt-when-full are enabled, we'll disable prompt UI but keep the setting
         initial_prompt_value = 1 if self.prompt_on_cargo_full else 0
         print(f"[DEBUG] UI Init - prompt_on_cargo_full boolean: {self.prompt_on_cargo_full}, UI value: {initial_prompt_value}")
         self.prompt_on_full_var = tk.IntVar()  # Initialize without value first
@@ -642,52 +639,8 @@ class SessionTabMixin:
         self.prompt_on_full_var.set(initial_prompt_value)  # Set value without callback
         self.prompt_on_full_cb.config(command=self._on_prompt_on_full_checkbox_toggle)  # Now add callback
         print(f"[DEBUG] Prompt-when-full checkbox created and value set to: {initial_prompt_value}")
-        
-        # Disable prompt checkbox if multi-session is active (incompatible features)
-        if self.multi_session_mode:
-            self.prompt_on_full_cb.config(state="disabled", fg="#666666")
-            self.prompt_on_full_var.set(0)  # Uncheck when multi-session is active
-            print(f"[DEBUG] Prompt-when-full checkbox disabled and unchecked due to multi-session mode")
-        else:
-            self.prompt_on_full_cb.config(state="normal", fg="#ffffff")
-            print(f"[DEBUG] Prompt-when-full checkbox enabled (single session mode)")
-        
         self.ToolTip(self.prompt_on_full_cb, t('tooltips.prompt_full'))
-        
-        # Multi-session mode checkbox
-        multi_session_ui_value = 1 if self.multi_session_mode else 0
-        print(f"[DEBUG] UI Init - multi_session_mode boolean: {self.multi_session_mode}, UI value: {multi_session_ui_value}")
-        self.multi_session_var = tk.IntVar()  # Initialize without value first
-        multi_session_cb = ThemedCheckbutton(
-            options_frame, 
-            text=t('mining_session.multi_session'), 
-            variable=self.multi_session_var,
-            # Don't set command yet - will add after setting value
-            bg=_opt_bg, 
-            fg="#ffffff", 
-            selectcolor=_opt_select, 
-            activebackground=_opt_bg,
-            activeforeground="#ffffff", 
-            highlightthickness=0, 
-            bd=0,
-            font=scaled_font(9),
-            padx=1,  # Tk also puts padx between the box and the text
-            pady=0,
-            anchor="w",
-            relief="flat"
-        )
-        multi_session_cb.pack(side="left", padx=(16, 0))
-        self.multi_session_var.set(multi_session_ui_value)  # Set value without callback
-        multi_session_cb.config(command=self._on_multi_session_checkbox_toggle)  # Now add callback
-        print(f"[DEBUG] Multi-session checkbox created and value set to: {multi_session_ui_value}")
-        self.ToolTip(multi_session_cb, t('tooltips.multi_session'))
-        
-        # Apply initial state: If multi-session is already enabled (loaded from file), disable "Prompt when full"
-        if self.multi_session_mode:
-            self.prompt_on_full_cb.config(state="disabled", fg="#666666")
-        
-        print(f"[DEBUG] After UI creation - auto_start: {self.auto_start_on_prospector}, prompt_on_cargo_full: {self.prompt_on_cargo_full}, multi_session: {self.multi_session_mode}")
-        
+
         # Center: Elapsed time display
         elapsed_frame = ttk.Frame(controls_frame)
         elapsed_frame.grid(row=0, column=1, sticky="ew", padx=(10, 10))

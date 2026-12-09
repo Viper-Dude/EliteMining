@@ -870,31 +870,6 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         except Exception as e:
             log.error(f"[DEBUG] Error loading prompt-when-full file: {e}")
             pass
-        
-        # Multi-session mode - load from toggle file
-        self.multi_session_mode = False  # Accumulate stats across multiple cargo loads
-        try:
-            multi_session_file = os.path.join(self.vars_dir, "multiSessionMode.txt")
-            print(f"[DEBUG] Loading multi-session from: {multi_session_file}")
-            if os.path.exists(multi_session_file):
-                with open(multi_session_file, 'r') as f:
-                    content = f.read().strip()
-                    self.multi_session_mode = content == "1"
-                    print(f"[DEBUG] Multi-session file exists, content: '{content}', result: {self.multi_session_mode}")
-            else:
-                print(f"[DEBUG] Multi-session file does not exist, defaulting to False")
-        except Exception as e:
-            log.error(f"[DEBUG] Error loading multi-session file: {e}")
-            pass
-        
-        # Note: Multi-session and prompt-when-full are incompatible features
-        # This will be handled in the UI initialization
-        print(f"[DEBUG] After loading - auto_start: {self.auto_start_on_prospector}, prompt_on_cargo_full: {self.prompt_on_cargo_full}, multi_session: {self.multi_session_mode}")
-        
-        # Multi-session cumulative tracking (only used when multi_session_mode=True)
-        self.session_total_mined = 0  # Total tons mined in session (cumulative)
-        self.session_sold_transferred = 0  # Tons sold or transferred to carrier
-        self.session_ejected = 0  # Tons lost by dumping/abandoning
 
         # UI
         self._build_ui()
@@ -911,7 +886,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         
         self.after(1000, self._tick)
         
-        # Link cargo monitor back to this prospector panel for multi-session mode detection
+        # Link cargo monitor back to this panel for its dialogs and journal folder lookup
         if self.main_app and hasattr(self.main_app, 'cargo_monitor'):
             self.main_app.cargo_monitor.prospector_panel = self
             self.main_app.cargo_monitor.add_journal_listener(self._handle_journal_events)
@@ -1799,14 +1774,23 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                 report_files = [f for f in os.listdir(self.reports_dir) 
                               if f.lower().endswith('.txt') and f.startswith('Session')]
                 
-                # Check if rebuild is needed
-                csv_info = self._validate_csv_consistency()
+                # Rebuild only for a missing index or a report it doesn't list. Rows whose report file
+                # is gone are kept, so comparing counts would rebuild on every start.
                 rebuild_needed = False
-                if not csv_info['csv_exists']:
+                if not os.path.exists(csv_path):
                     rebuild_needed = True
-                elif csv_info['session_count'] != csv_info['text_files_count']:
-                    rebuild_needed = True
-                
+                else:
+                    try:
+                        indexed = {row.get('timestamp_utc') for row in read_csv_rows(csv_path)[1]}
+                    except (OSError, ValueError, csv.Error) as e:
+                        log.warning(f"Reports index unreadable, rebuilding: {e}")
+                        indexed = set()
+                    for name in report_files:
+                        m = re.match(r'Session_(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})', name)
+                        if m and f"{m[1]}T{m[2]}:{m[3]}:{m[4]}" not in indexed:
+                            rebuild_needed = True
+                            break
+
                 if report_files and rebuild_needed:
                     # Silent rebuild - no status messages or dialogs
                     self._rebuild_csv_from_files_tab(csv_path, silent=True)
@@ -2131,8 +2115,8 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         _atomic_write_text(fpath, "\n".join(parts) + "\n")
         return fpath
 
-    def _update_csv_with_session(self, system: str, body: str, elapsed: str, total_tons: float, overall_tph: float, cargo_session_data: dict = None, comment: str = "", session_timestamp: str = None) -> None:
-        """Add new session data to the CSV index"""
+    def _update_csv_with_session(self, system: str, body: str, elapsed: str, total_tons: float, overall_tph: float, cargo_session_data: dict = None, comment: str = "", session_timestamp: str = None) -> bool:
+        """Add new session data to the CSV index; False when it couldn't be saved"""
         try:
             csv_path = os.path.join(self.reports_dir, "sessions_index.csv")
             
@@ -2284,9 +2268,11 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             sessions = read_csv_rows(csv_path)[1] if os.path.exists(csv_path) else []
             sessions.append(new_session)
             write_csv_rows(csv_path, CSV_FIELDS, sessions)
+            return True
 
         except Exception as e:
             log.error(f"Failed to update CSV: {e}")
+            return False
 
     def _clear_prospector_reports(self):
         """Clear the prospector reports table for new session"""
@@ -2297,37 +2283,10 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                     self.tree.delete(item)
             
             # Also clear the history data so only current session asteroids show up
-            # BUT: In multi-session mode, keep history to accumulate across cargo runs
-            if not self.multi_session_mode:
-                self.history = []
+            self.history = []
         except Exception as e:
             log.error(f"Failed to clear prospector reports: {e}")
     
-    def _on_cargo_event(self, event_type: str, count: int):
-        """Handle cargo events for multi-session tracking
-        
-        Args:
-            event_type: 'MarketSell', 'CargoTransfer', or 'EjectCargo'
-            count: Number of tons sold/transferred/ejected
-        """
-        if not self.multi_session_mode:
-            return  # Only track in multi-session mode
-        
-        try:
-            if event_type in ["MarketSell", "CargoTransfer"]:
-                # Success - sold or transferred to carrier
-                self.session_sold_transferred += count
-                print(f"[Multi-Session] {event_type}: +{count}t (Total sold/transferred: {self.session_sold_transferred}t)")
-            elif event_type == "EjectCargo":
-                # Loss - dumped/abandoned
-                self.session_ejected += count
-                print(f"[Multi-Session] Ejected: +{count}t (Total lost: {self.session_ejected}t)")
-            
-            # Update display to show new totals
-            self._refresh_statistics_display()
-        except Exception as e:
-            log.error(f"Error tracking cargo event: {e}")
-
     def _track_session_yield_data(self, materials_txt: str):
         """Extract and store yield data from prospector report during session"""
         import re
@@ -3009,11 +2968,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                 hasattr(self.main_app.cargo_monitor, 'get_live_session_tons')):
                 try:
                     live_tons = self.main_app.cargo_monitor.get_live_session_tons()
-                    
-                    # Multi-session mode: live_tons already includes ALL mined materials
-                    # (session_minerals_mined tracks cumulative total including sold/transferred)
-                    # DO NOT add sold/transferred again - it would be double counting!
-                    
+
                     # Calculate TPH based on elapsed time
                     elapsed_str = self.session_elapsed.get()
                     if elapsed_str and elapsed_str != "00:00:00":
@@ -3056,11 +3011,10 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         colors = get_theme_colors(load_theme())
         return colors["fg"], colors["fg_muted"]
 
-    def _summary_text(self, asteroids, tracked, hits, tons=0.0, tph=0.0, extra_parts=()):
+    def _summary_text(self, asteroids, tracked, hits, tons=0.0, tph=0.0):
         parts = [t('mining_session.summary_asteroids').format(asteroids=asteroids, tracked=tracked, hits=hits)]
         if tons > 0:
             parts.append(t('mining_session.summary_tons').format(tons=f"{tons:.1f}", tph=f"{tph:.1f}"))
-            parts.extend(extra_parts)
         return " | ".join(parts)
 
     def _attach_journal(self) -> None:
@@ -3086,6 +3040,11 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
 
             # Auto-start session on first prospector limpet launch
             if ev == "LaunchDrone" and evt.get("Type") == "Prospector":
+                if self.session_active:
+                    self._session_prospector_launches = getattr(self, '_session_prospector_launches', 0) + 1
+                elif self.auto_start_on_prospector:
+                    # This launch starts the session, so it counts as its first
+                    self._pending_prospector_launches = 1
                 if self.auto_start_on_prospector and self.session_active and self.session_paused:
                     print(f"[AUTO-RESUME] Prospector launched - resuming paused session")
                     self.after(100, self._toggle_pause_resume)
@@ -3098,7 +3057,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                     self._auto_switch_to_mining_tab()
 
             if (ev in ("SupercruiseEntry", "FSDJump") and self.auto_end_session and self.session_active
-                    and not self.multi_session_mode and not self.startup_processing):
+                    and not self.startup_processing):
                 self.after(100, lambda: self._session_stop(silent=True))
 
             if ev == "FSDJump" and self.main_app:
@@ -3638,10 +3597,9 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             entry = f"{display_name} {pct_text}".strip()
             all_parts.append(entry)
 
-            eff_th = float(self.min_pct_map.get(name, th))
-            # Normalize material name to English for lookup in announce_map
-            # This ensures German/French/Spanish names match English settings
-            name_for_lookup = JournalParser.normalize_material_name(name)
+            # Settings are keyed by English names; the internal Name is English in every client
+            name_for_lookup = JournalParser.normalize_material_name(_clean_name(m.get("Name") or "") or name)
+            eff_th = float(self.min_pct_map.get(name_for_lookup, self.min_pct_map.get(name, th)))
             is_enabled = self.announce_map.get(name_for_lookup, False)
             if not is_enabled and name_for_lookup != name_for_lookup.title():
                 is_enabled = self.announce_map.get(name_for_lookup.title(), False)
@@ -3784,13 +3742,8 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             self.live_tph = live_tph if self.session_active else 0.0
             normal_fg, muted_fg = self._summary_colors()
             if total_asteroids > 0 or live_tons > 0:
-                extra_parts = []
-                if self.multi_session_mode and (self.session_sold_transferred > 0 or self.session_ejected > 0):
-                    extra_parts.append(t('mining_session.summary_sold').format(tons=f"{self.session_sold_transferred:.0f}"))
-                    if self.session_ejected > 0:
-                        extra_parts.append(t('mining_session.summary_lost').format(tons=f"{self.session_ejected:.0f}"))
                 summary_text = self._summary_text(total_asteroids, tracked_materials, total_hits,
-                                                  live_tons, live_tph, extra_parts)
+                                                  live_tons, live_tph)
                 self.stats_summary_label.config(text=summary_text, foreground=normal_fg)
             else:
                 self.stats_summary_label.config(text=t('mining_session.no_data_yet'), foreground=muted_fg)
@@ -4067,7 +4020,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
     
     def _cargo_full_minutes(self):
         """Minutes until the hold is full at this session's rate, or None if it can't be estimated"""
-        if not self.session_active or self.session_paused or self.multi_session_mode:
+        if not self.session_active or self.session_paused:
             return None
         cargo = getattr(self.main_app, 'cargo_monitor', None)
         if not cargo:
@@ -4226,6 +4179,8 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         self.session_pause_started = None
         self.session_paused_seconds = 0.0
         self.session_totals = {}
+        self._session_prospector_launches = getattr(self, '_pending_prospector_launches', 0)
+        self._pending_prospector_launches = 0
         self.session_elapsed.set("00:00:00")
 
         # Immediately show cargo text overlay if "only during session" is enabled
@@ -4262,16 +4217,9 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         # Start cargo tracking for material breakdown
         if self.main_app and hasattr(self.main_app, 'cargo_monitor'):
             self.main_app.cargo_monitor.start_session_tracking()
-            # Reset engineering materials counter for new session (unless multi-session mode)
+            # Reset engineering materials counter for new session
             if hasattr(self.main_app.cargo_monitor, 'reset_materials'):
-                if not self.multi_session_mode:
-                    self.main_app.cargo_monitor.reset_materials()
-        
-        # ALWAYS reset multi-session cumulative tracking when starting a NEW session
-        # Multi-session mode means "accumulate during THIS session", not "accumulate forever"
-        self.session_total_mined = 0
-        self.session_sold_transferred = 0
-        self.session_ejected = 0
+                self.main_app.cargo_monitor.reset_materials()
 
         self.start_btn.config(state="disabled")
         self.pause_resume_btn.config(state="normal", text=t('mining_session.pause'))
@@ -4337,50 +4285,12 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         
         self._set_status(f"Prompt when cargo full {'enabled' if enabled else 'disabled'}")
     
-    def _on_multi_session_checkbox_toggle(self) -> None:
-        """Called when multi-session checkbox is toggled"""
-        enabled = bool(self.multi_session_var.get())
-        self.multi_session_mode = enabled
-        
-        self.auto_end_cb.config(state="disabled" if enabled else "normal", fg="#666666" if enabled else "#ffffff")
-
-        # Handle UI interaction between multi-session and prompt-when-full
-        if enabled:
-            # Disable the prompt checkbox widget and uncheck it (incompatible features)
-            if hasattr(self, 'prompt_on_full_cb'):
-                self.prompt_on_full_cb.config(state="disabled", fg="#666666")
-                self.prompt_on_full_var.set(0)  # Uncheck the box when multi-session is enabled
-            self._set_status("Multi-session mode enabled - Cargo full prompt disabled")
-        else:
-            # Re-enable the prompt checkbox widget and restore its saved state
-            if hasattr(self, 'prompt_on_full_cb'):
-                self.prompt_on_full_cb.config(state="normal", fg="#ffffff")
-                # Restore the checkbox to match the saved boolean value
-                self.prompt_on_full_var.set(1 if self.prompt_on_cargo_full else 0)
-            self._set_status("Multi-session mode disabled")
-        
-        # Save to toggle file
-        try:
-            multi_session_file = os.path.join(self.vars_dir, "multiSessionMode.txt")
-            value_to_write = "1" if enabled else "0"
-            print(f"[DEBUG] Saving multi-session to: {multi_session_file}, value: '{value_to_write}'")
-            with open(multi_session_file, 'w') as f:
-                f.write(value_to_write)
-            print(f"[DEBUG] Multi-session file saved successfully")
-        except Exception as e:
-            log.error(f"[DEBUG] Error saving multi-session file: {e}")
-            pass
-
     def _check_cargo_full_idle(self) -> None:
         """Check if cargo is 100% full and has been idle for 1 minute, then prompt to end session"""
         # Only check if feature is enabled and session is active
         if not self.prompt_on_cargo_full or not self.session_active:
             return
-        
-        # Skip in multi-session mode (cargo will be emptied and session continues)
-        if self.multi_session_mode:
-            return
-        
+
         # Get cargo monitor from main app
         if not self.main_app or not hasattr(self.main_app, 'cargo_monitor'):
             return
@@ -4431,9 +4341,8 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                 if elapsed >= CARGO_FULL_IDLE_SECS and not self.cargo_full_prompted:
                     # Set prompted flag BEFORE showing dialog to prevent re-entry race condition
                     self.cargo_full_prompted = True
-                    # Show prompt (but don't auto-end in multi-session mode)
-                    # Also check dialog guard to prevent showing while another modal is active
-                    if not self.multi_session_mode and not self._dialog_in_progress:
+                    # Don't show while another modal is active
+                    if not self._dialog_in_progress:
                         self._prompt_end_session_cargo_full()
             else:
                 # Cargo not full - reset tracking
@@ -4769,6 +4678,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         return result[0]  # Return None if cancelled, actual value if OK
     
     def _session_stop(self, silent: bool = False) -> None:
+        from ui.dialogs import centered_yesno_dialog
         if not self.session_active or not self.session_start:
             return
 
@@ -4790,9 +4700,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
 
         # Ask about refinery materials first so Cancel can return to the running session untouched
         add_refinery = False
-        if (not silent and self.main_app and hasattr(self.main_app, 'cargo_monitor')
-                and not bool(self.multi_session_var.get())):
-            from ui.dialogs import centered_yesno_dialog
+        if not silent and self.main_app and hasattr(self.main_app, 'cargo_monitor'):
             add_refinery = centered_yesno_dialog(
                 self.main_app,
                 t('dialogs.refinery_materials_title'),
@@ -4809,7 +4717,8 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             self.session_paused = False
             self.session_pause_started = None
 
-        active_hours = max(self._active_seconds() / 3600.0, 1e-9)
+        active_seconds = self._active_seconds()
+        active_hours = max(active_seconds / 3600.0, 1e-9)
 
         # Save TPH and tons for each material before ending session
         self.last_session_data = {}
@@ -4843,8 +4752,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         print("[SESSION STOP] Dialog guard set - preventing concurrent dialogs")
         
         try:
-            # Ask if user wants to add refinery materials BEFORE ending session tracking
-            # Skip for multi-session mode (refinery already captured after each transfer/sale)
+            # Add refinery materials BEFORE ending session tracking
             from tkinter import messagebox
             parent_window = self.main_app if self.main_app else self.winfo_toplevel()
 
@@ -4884,7 +4792,14 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             # Get cargo tracking data for material breakdown (NOW with refinery materials included)
             if self.main_app and hasattr(self.main_app, 'cargo_monitor'):
                 cargo_session_data = self.main_app.cargo_monitor.end_session_tracking()
-                
+            if cargo_session_data is not None:
+                # Cargo tracking measures clock time incl. pauses; every saved rate uses active time
+                cargo_session_data['session_duration'] = active_seconds
+                # The hold's limpet count also moves with collectors and restocking
+                launches = getattr(self, '_session_prospector_launches', 0)
+                if launches > 0:
+                    cargo_session_data['prospectors_used'] = launches
+
             # Ask if user wants to add a comment
             # Use main_app as parent to ensure dialog appears on correct monitor
             main_parent = self.main_app if self.main_app else self.winfo_toplevel()
@@ -4953,12 +4868,11 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         body = self.session_mining_body or self.session_body.get().strip() or self.last_body or "Unknown Body"
         body = self._resolve_session_ring(sysname, body)
         self.session_mining_system, self.session_mining_body = sysname, body
-        elapsed_txt = self.session_elapsed.get()
-        
-        # Determine session type for report
-        is_multi_session = bool(self.multi_session_var.get())
-        session_type_suffix = " (Multi-Session)" if is_multi_session else " (Single Session)"
-        
+        h, rem = divmod(int(active_seconds), 3600)
+        elapsed_txt = f"{h:02d}:{rem // 60:02d}:{rem % 60:02d}"
+
+        session_type_suffix = " (Single Session)"
+
         # Build header line with session type and ship line (ship name will be parsed from TXT for Reports tab)
         header = f"Session: {sysname} — {body} — {elapsed_txt} — Total {total_tons:.0f}t{session_type_suffix}"
         
@@ -4988,7 +4902,13 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             report_path = self._save_session_report_with_timestamp(header, lines, overall_tph, cargo_session_data, session_comment, session_timestamp, active_minutes=active_hours * 60.0)
             
             # Update CSV index with new session data (pass timestamp for consistency)
-            self._update_csv_with_session(sysname, body, elapsed_txt, total_tons, overall_tph, cargo_session_data, session_comment, session_timestamp)
+            while (not self._update_csv_with_session(sysname, body, elapsed_txt, total_tons, overall_tph,
+                                                     cargo_session_data, session_comment, session_timestamp)
+                   and not silent
+                   and centered_yesno_dialog(self.main_app if self.main_app else self.winfo_toplevel(),
+                                             t('dialogs.index_save_failed_title'),
+                                             t('dialogs.index_save_failed'))):
+                pass
             asteroid_log.queue_link_session(session_timestamp, sysname, body,
                                             self.session_start, dt.datetime.utcnow())
             
@@ -6802,8 +6722,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                         log.error(f"Error copying {file_path}: {e}")
                 
                 if copied_files:
-                    self._store_report_screenshots(report_id, copied_files)
-                    return True
+                    return self._store_report_screenshots(report_id, copied_files)
 
         except Exception as e:
             log.error(f"Error in internal screenshot function: {e}")
@@ -6820,11 +6739,13 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
             mappings = {}
             if os.path.exists(screenshots_map_file):
                 try:
-                    with open(screenshots_map_file, 'r') as f:
+                    with open(screenshots_map_file, 'r', encoding='utf-8') as f:
                         mappings = json.load(f)
-                except:
-                    mappings = {}
-            
+                except (OSError, ValueError) as e:
+                    # Writing now would drop every other report's screenshots
+                    log.error(f"Screenshot list unreadable, not saving: {e}")
+                    return False
+
             # Add new screenshots to this report (append to existing)
             if report_id not in mappings:
                 mappings[report_id] = []
@@ -6835,12 +6756,12 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                     mappings[report_id].append(path)
             
             # Save updated mappings
-            with open(screenshots_map_file, 'w') as f:
-                json.dump(mappings, f, indent=2)
-                
+            _atomic_write_text(screenshots_map_file, json.dumps(mappings, indent=2), allow_fallback=False)
+            return True
         except Exception as e:
             log.error(f"Error storing screenshot mappings: {e}")
-    
+            return False
+
     def _get_report_screenshots(self, report_id):
         """Get screenshots associated with a specific report"""
         try:

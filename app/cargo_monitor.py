@@ -53,10 +53,6 @@ class CargoMonitor:
         self.refinery_contents = {}  # Dict of refinery material adjustments
         self.materials_collected = {}  # Dict of engineering material_name: quantity (Raw materials only)
         
-        # Multi-session cumulative tracking (for accurate reports when cargo is transferred)
-        self.session_minerals_mined = {}  # Dict of refined material: total tons mined (includes transferred)
-        self.session_materials_collected = {}  # Dict of engineering material: total pieces collected (includes discarded)
-        
         # Localized material names for display (maps English -> Localized)
         self.materials_localized_names = {}  # Dict of English name -> Localized name for display
         
@@ -132,14 +128,6 @@ class CargoMonitor:
         self.last_mining_activity = None
         self.session_end_dialog_shown = False
         self.mining_activity_timeout = 300  # 5 minutes of inactivity to trigger session end
-        
-        # Multi-session refinery tracking - prevent multiple prompts for same cargo empty
-        self.refinery_prompt_shown_for_this_transfer = False
-        self.last_emptied_materials = {}  # Track materials that were just emptied for refinery quick-add
-        
-        # Transfer event tracking - prevent tracking cargo increases immediately after transfers
-        self.last_transfer_time = 0  # Timestamp of last CargoTransfer event
-        self.transfer_exclusion_window = 3.0  # Seconds to ignore cargo increases after transfer
         
         # Status.json file path for current ship data  
         self.status_json_path = os.path.join(self.journal_dir, "Status.json")
@@ -568,27 +556,6 @@ class CargoMonitor:
 
                 if display_name and item_count > 0:
                     new_cargo[display_name] = item_count
-                    
-                    # Track session minerals ONLY if:
-                    # 1. Mining session is active
-                    # 2. NOT within exclusion window after transfer
-                    # 3. Quantity increased (actual mining)
-                    # 4. Not limpets/drones
-                    time_since_transfer = time.time() - self.last_transfer_time
-                    within_exclusion_window = time_since_transfer < self.transfer_exclusion_window
-                    
-                    if (self.session_start_snapshot and 
-                        not within_exclusion_window and
-                        "limpet" not in display_name.lower() and 
-                        "drone" not in display_name.lower()):
-                        
-                        old_qty = self.cargo_items.get(display_name, 0)
-                        if item_count > old_qty:
-                            added = item_count - old_qty
-                            self.session_minerals_mined[display_name] = self.session_minerals_mined.get(display_name, 0) + added
-                            print(f"[DEBUG] read_cargo_json tracked {added}t of {display_name}, session total: {self.session_minerals_mined[display_name]}t")
-                    elif within_exclusion_window:
-                        print(f"[DEBUG] read_cargo_json SKIPPED tracking {display_name} (within {time_since_transfer:.1f}s of transfer)")
             
             # Update cargo items
             self.cargo_items = new_cargo
@@ -708,28 +675,11 @@ class CargoMonitor:
         self.max_cargo = max_cargo
     
     def update_cargo(self, item_name: str, quantity: int):
-        """Update cargo item quantity and track session minerals"""
-        old_quantity = self.cargo_items.get(item_name, 0)
-        
+        """Update cargo item quantity"""
         if quantity <= 0:
             self.cargo_items.pop(item_name, None)
         else:
             self.cargo_items[item_name] = quantity
-            
-            # Track session cumulative total for multi-session mode
-            # Only count increases (mining), not decreases (selling/transferring)
-            # Only track if a mining session is active
-            if (self.session_start_snapshot and 
-                quantity > old_quantity and 
-                "limpet" not in item_name.lower() and 
-                "drone" not in item_name.lower()):
-                added = quantity - old_quantity
-                self.session_minerals_mined[item_name] = self.session_minerals_mined.get(item_name, 0) + added
-                print(f"[DEBUG] Tracked {added}t of {item_name}, session total now: {self.session_minerals_mined[item_name]}t")
-                print(f"[DEBUG] Full session_minerals_mined: {self.session_minerals_mined}")
-                
-                # Reset refinery prompt flag when mining resumes (cargo increasing)
-                self.refinery_prompt_shown_for_this_transfer = False
         
         self.current_cargo = sum(self.cargo_items.values())
         
@@ -756,8 +706,6 @@ class CargoMonitor:
     def reset_materials(self):
         """Reset materials counters and session tracking (called when mining session starts)"""
         self.materials_collected.clear()
-        self.session_minerals_mined.clear()
-        self.session_materials_collected.clear()
         
         # Take snapshot of current cargo as baseline - don't count pre-existing cargo
         # This ensures only NEW materials mined after session start are tracked
@@ -1128,16 +1076,6 @@ class CargoMonitor:
         import time
         from tkinter import messagebox
         
-        # Check if multi-session mode is enabled
-        is_multi_session = False
-        if hasattr(self, 'prospector_panel') and self.prospector_panel:
-            is_multi_session = bool(self.prospector_panel.multi_session_var.get())
-        
-        # Skip session-end refinery prompt in multi-session mode
-        # (refinery materials are already captured after each transfer/sale)
-        if is_multi_session:
-            return
-        
         # Only check if we have had mining activity and enough time has passed
         if (self.last_mining_activity and 
             not self.session_end_dialog_shown and 
@@ -1201,99 +1139,6 @@ class CargoMonitor:
         import time
         self.last_mining_activity = time.time()
         self.session_end_dialog_shown = False  # Reset dialog flag if activity resumes
-    
-    def _prompt_for_refinery_contents_multi_session(self):
-        """
-        Prompt user to add refinery contents when cargo is emptied in multi-session mode.
-        Called after CargoTransfer or MarketSell events that empty the cargo hold.
-        Single sessions skip this dialog - refinery is handled when the session ends.
-        """
-        print(f"[DEBUG] _prompt_for_refinery_contents_multi_session called")
-        print(f"[DEBUG] refinery_prompt_shown_for_this_transfer: {self.refinery_prompt_shown_for_this_transfer}")
-        print(f"[DEBUG] session_start_snapshot: {self.session_start_snapshot is not None}")
-        print(f"[DEBUG] current_cargo: {self.current_cargo}")
-        
-        # Check if multi-session mode is enabled
-        is_multi_session = False
-        if hasattr(self, 'prospector_panel') and self.prospector_panel:
-            is_multi_session = bool(self.prospector_panel.multi_session_var.get())
-        
-        # Show dialog ONLY for multi-session mode (single sessions handle refinery at session end)
-        if not is_multi_session:
-            print("[DEBUG] Skipping refinery prompt - single session mode (refinery handled at session end)")
-            return
-        
-        # Prevent multiple prompts for the same cargo empty event
-        if self.refinery_prompt_shown_for_this_transfer:
-            print("[DEBUG] Skipping - already shown prompt for this transfer")
-            return
-        
-        # Don't show prompt if no mining session active
-        if not self.session_start_snapshot:
-            print("[DEBUG] Skipping - no active mining session")
-            return
-        
-        print("[DEBUG] Showing refinery prompt...")
-        try:
-            from tkinter import messagebox
-            import tkinter as tk
-            
-            # Get main app window (NOT prospector_panel subframe!)
-            parent_window = None
-            if hasattr(self, 'prospector_panel') and self.prospector_panel:
-                # Get the actual top-level window, not the panel widget
-                parent_window = self.prospector_panel.winfo_toplevel()
-            
-            # Ask if user wants to add refinery materials - use parent directly
-            add_refinery = centered_yesno_dialog(
-                parent_window,
-                "Refinery Materials",
-                "Do you have any additional materials in your refinery that you want to add to this session?"
-            )
-            
-            # Mark that we've shown the prompt for this transfer
-            self.refinery_prompt_shown_for_this_transfer = True
-            
-            if add_refinery:
-                try:
-                    # Open refinery dialog with materials that were just emptied
-                    dialog = RefineryDialog(
-                        parent=parent_window,
-                        cargo_monitor=self,
-                        current_cargo_items=self.last_emptied_materials  # Use materials that were just emptied
-                    )
-                    refinery_result = dialog.show()
-                    
-                    if refinery_result:  # User added refinery contents
-                        # Add refinery materials to cumulative session tracking
-                        for material_name, quantity in refinery_result.items():
-                            # Add to session_minerals_mined for report totals
-                            self.session_minerals_mined[material_name] = \
-                                self.session_minerals_mined.get(material_name, 0) + quantity
-                            print(f"[Refinery Multi-Session] Added {quantity}t of {material_name}, " + 
-                                  f"session total now: {self.session_minerals_mined[material_name]}t")
-                        
-                        # Calculate totals
-                        refinery_total = sum(refinery_result.values())
-                        print(f"[Refinery Multi-Session] Total added from refinery: {refinery_total}t")
-                        
-                        # Show confirmation
-                        from app_utils import centered_message
-                        centered_message(parent_window, "Refinery Contents Added",
-                                         f"Added {refinery_total} tons from refinery.\n\n"
-                                         f"These materials will be included in your multi-session mining report.")
-                        
-                        # DON'T call update_callback here - it triggers report generation!
-                        # In multi-session mode, reports are only generated when ending the session
-                        # Just update the display statistics instead
-                        if hasattr(self, 'prospector_panel') and self.prospector_panel:
-                            self.prospector_panel._update_statistics_display()
-                        
-                except Exception as e:
-                    log.error(f"Error showing refinery dialog in multi-session: {e}")
-                    
-        except Exception as e:
-            log.error(f"Error prompting for refinery contents: {e}")
     
     def read_new_journal_entries(self):
         with self._lock:
@@ -1596,17 +1441,6 @@ class CargoMonitor:
                         item_count = item.get("Count", 0)
                         if item_name and item_count > 0:
                             new_cargo[item_name] = item_count
-                            
-                            # Track session minerals if quantity increased (skip limpets/drones)
-                            # Only track if a mining session is active
-                            if (self.session_start_snapshot and 
-                                "limpet" not in item_name.lower() and 
-                                "drone" not in item_name.lower()):
-                                old_qty = self.cargo_items.get(item_name, 0)
-                                if item_count > old_qty:
-                                    added = item_count - old_qty
-                                    self.session_minerals_mined[item_name] = self.session_minerals_mined.get(item_name, 0) + added
-                                    print(f"[DEBUG] Cargo event tracked {added}t of {item_name}, session total: {self.session_minerals_mined[item_name]}t")
                     
                     # Update cargo items
                     self.cargo_items = new_cargo
@@ -1635,37 +1469,13 @@ class CargoMonitor:
                     
                     self.current_cargo = sum(self.cargo_items.values())
 
-                    # Notify prospector panel for multi-session tracking
                     if self.update_callback:
-                        self.update_callback(event_type="MarketSell", count=count)
-                    
-                    # Check if MINERAL cargo (non-limpets) is now empty and prompt for refinery materials
-                    # Calculate cargo excluding limpets/drones
-                    has_minerals = any(item for item in self.cargo_items.keys() 
-                                      if "limpet" not in item.lower() and "drone" not in item.lower())
-                    mineral_cargo = sum(qty for item, qty in self.cargo_items.items() 
-                                       if "limpet" not in item.lower() and "drone" not in item.lower())
-                    print(f"[DEBUG] MarketSell - total_cargo: {self.current_cargo}, mineral_cargo: {mineral_cargo}, has_minerals: {has_minerals}, cargo_items: {list(self.cargo_items.keys())}, session_start_snapshot: {self.session_start_snapshot is not None}")
-                    
-                    # Multi-session mode only: Prompt for refinery when cargo is emptied
-                    # Single sessions handle refinery when the session ends via "End" button
-                    if mineral_cargo == 0 and self.session_start_snapshot and not self.refinery_prompt_shown_for_this_transfer:
-                        self._prompt_for_refinery_contents_multi_session()
+                        self.update_callback()
             
             elif event_type == "CargoTransfer":
                 # Handle cargo transfer (e.g., to Fleet Carrier)
                 # CargoTransfer has a different structure: { "Transfers": [ { "Type": "...", "Count": N, "Direction": "..." } ] }
                 transfers = event.get("Transfers", [])
-                total_transferred = 0
-                
-                # Mark transfer time to prevent read_cargo_json from tracking immediately after
-                self.last_transfer_time = time.time()
-                print(f"[DEBUG] CargoTransfer detected - marking timestamp {self.last_transfer_time} to exclude tracking")
-                
-                # Store minerals before they're removed for refinery quick-add
-                minerals_before_transfer = {item: qty for item, qty in self.cargo_items.items() 
-                                           if "limpet" not in item.lower() and "drone" not in item.lower()}
-                
                 for transfer in transfers:
                     direction = transfer.get("Direction", "")
                     type_name = transfer.get("Type", "").replace("$", "").replace("_name;", "")
@@ -1674,7 +1484,7 @@ class CargoMonitor:
                     
                     if direction == "toship":
                         # Transfer FROM carrier TO ship - this is buying/retrieving, NOT mining
-                        # Update cargo but DON'T add to session_minerals_mined
+                        # Update cargo but don't count it as mined
                         print(f"[DEBUG] CargoTransfer FROM carrier: '{item_name}' x{count}t (ignoring for mining stats)")
                         if item_name in self.cargo_items:
                             self.cargo_items[item_name] += count
@@ -1683,16 +1493,8 @@ class CargoMonitor:
                         # Don't add to mining stats, but continue processing to update display properly
                         
                     elif direction == "tocarrier":
-                        # Transfer FROM ship TO carrier - count for multi-session tracking
+                        # Transfer FROM ship TO carrier
                         print(f"[DEBUG] CargoTransfer TO carrier: '{item_name}' x{count}t (direction: {direction})")
-                        
-                        # Skip limpets/drones - they're not minerals
-                        if "limpet" not in item_name.lower() and "drone" not in item_name.lower():
-                            total_transferred += count
-                            print(f"[DEBUG] CargoTransfer counted: {count}t of {item_name}")
-                        else:
-                            print(f"[DEBUG] CargoTransfer skipped limpet/drone: {count}t")
-                        
                         if item_name in self.cargo_items:
                             new_qty = max(0, self.cargo_items[item_name] - count)
                             if new_qty > 0:
@@ -1707,29 +1509,6 @@ class CargoMonitor:
                 print(f"[DEBUG] CargoTransfer complete - notifying main app with cargo_items: {self.cargo_items}")
                 if self.update_callback:
                     self.update_callback()
-                
-                # Only count minerals transferred TO carrier for multi-session tracking
-                if total_transferred > 0:
-                    
-                    # DON'T notify prospector panel - transfers are not mining!
-                    # Multi-session tracking should only count actual mining via read_cargo_json increases
-                    # The live display counter should not show transfer tonnage as "mined"
-                    
-                    # Check if MINERAL cargo (non-limpets) is now empty and prompt for refinery materials
-                    # Calculate cargo excluding limpets/drones
-                    has_minerals = any(item for item in self.cargo_items.keys() 
-                                      if "limpet" not in item.lower() and "drone" not in item.lower())
-                    mineral_cargo = sum(qty for item, qty in self.cargo_items.items() 
-                                       if "limpet" not in item.lower() and "drone" not in item.lower())
-                    print(f"[DEBUG] CargoTransfer - total_cargo: {self.current_cargo}, mineral_cargo: {mineral_cargo}, has_minerals: {has_minerals}, cargo_items: {list(self.cargo_items.keys())}, session_start_snapshot: {self.session_start_snapshot is not None}")
-                    
-                    # Multi-session mode only: Prompt for refinery when cargo is emptied
-                    # Single sessions handle refinery when the session ends via "End" button
-                    if mineral_cargo == 0 and self.session_start_snapshot and not self.refinery_prompt_shown_for_this_transfer:
-                        self._prompt_for_refinery_contents_multi_session()
-                        
-                elif transfers:  # Transfers occurred but all were limpets
-                    print(f"[DEBUG] CargoTransfer: Only limpets transferred - not counting")
             
             elif event_type == "EjectCargo":
                 # Handle cargo ejection (dumping/abandoning)
@@ -1762,17 +1541,8 @@ class CargoMonitor:
                     
                     self.current_cargo = sum(self.cargo_items.values())
 
-                    # Subtract ejected cargo from multi-session tracking
-                    # This ensures ejected materials don't count in session totals
-                    if found_key in self.session_minerals_mined:
-                        self.session_minerals_mined[found_key] = max(0, self.session_minerals_mined[found_key] - count)
-                        if self.session_minerals_mined[found_key] == 0:
-                            del self.session_minerals_mined[found_key]
-                        print(f"[DEBUG] Ejected {count}t of {found_key}, session_minerals_mined updated: {self.session_minerals_mined.get(found_key, 0)}t remaining")
-                    
-                    # Notify prospector panel for multi-session tracking (counts as LOSS)
                     if self.update_callback:
-                        self.update_callback(event_type="EjectCargo", count=count)
+                        self.update_callback()
                         
             elif event_type in ["ModuleBuy", "ModuleSell", "ModuleSwap", "ModuleRetrieve", "ModuleStore"]:
                 # Handle module changes that might affect cargo capacity
@@ -1947,8 +1717,6 @@ class CargoMonitor:
                         # Only track materials in our predefined list
                         if material_name in self.MATERIAL_GRADES:
                             self.materials_collected[material_name] = self.materials_collected.get(material_name, 0) + count
-                            # Track session cumulative total for multi-session mode
-                            self.session_materials_collected[material_name] = self.session_materials_collected.get(material_name, 0) + count
                             # Store localized name for display
                             self.materials_localized_names[material_name] = material_name_display.title()
                             logging.info(f"[MaterialCollected] ✓ Added {count}x {material_name} (Display: {material_name_display}) (Total: {self.materials_collected[material_name]})")
@@ -2103,9 +1871,6 @@ class CargoMonitor:
             # Attempt to get correct capacity
             self.refresh_ship_capacity()
         
-        # Clear multi-session cumulative tracking for fresh session start
-        self.session_minerals_mined.clear()
-        self.session_materials_collected.clear()
             
         self.session_start_snapshot = {
             'timestamp': time.time(),
@@ -2141,37 +1906,24 @@ class CargoMonitor:
             'prospector_count': self._get_prospector_count()
         }
         
-        # Check if multi-session mode is active
-        is_multi_session = False
-        if (hasattr(self, 'prospector_panel') and 
-            self.prospector_panel and 
-            hasattr(self.prospector_panel, 'multi_session_var')):
-            is_multi_session = bool(self.prospector_panel.multi_session_var.get())
-        
         # Calculate materials mined during session
         materials_mined = {}
         
-        if is_multi_session:
-            # Multi-session mode: Use cumulative session tracking
-            # This includes materials that were mined and then transferred/sold
-            materials_mined = self.session_minerals_mined.copy()
-            print(f"[SESSION END] Multi-session mode: Using session_minerals_mined: {materials_mined}")
-        else:
-            # Normal mode: Compare current cargo to session start
-            start_items = self.session_start_snapshot['cargo_items']
-            end_items = end_snapshot['cargo_items']
-            
-            # Find materials that increased during the session
-            for item_name, end_qty in end_items.items():
-                # Skip limpets and non-materials
-                if ("limpet" in item_name.lower() or 
-                    "scrap" in item_name.lower() or 
-                    "data" in item_name.lower()):
-                    continue
-                    
-                start_qty = start_items.get(item_name, 0)
-                if end_qty > start_qty:
-                    materials_mined[item_name] = end_qty - start_qty
+        # Compare current cargo to session start
+        start_items = self.session_start_snapshot['cargo_items']
+        end_items = end_snapshot['cargo_items']
+
+        # Find materials that increased during the session
+        for item_name, end_qty in end_items.items():
+            # Skip limpets and non-materials
+            if ("limpet" in item_name.lower() or
+                "scrap" in item_name.lower() or
+                "data" in item_name.lower()):
+                continue
+
+            start_qty = start_items.get(item_name, 0)
+            if end_qty > start_qty:
+                materials_mined[item_name] = end_qty - start_qty
         
         # Add refinery contents that user manually added (not already in cargo)
         # Refinery materials are additional to cargo - they represent bins that weren't collected yet
@@ -2191,7 +1943,7 @@ class CargoMonitor:
         prospectors_used = max(0, self.session_start_snapshot['prospector_count'] - end_snapshot['prospector_count'])
         
         # Build session type header suffix for reports
-        session_type_suffix = "(Multi-Session)" if is_multi_session else "(Single Session)"
+        session_type_suffix = "(Single Session)"
         
         session_data = {
             'start_snapshot': self.session_start_snapshot,
@@ -2212,10 +1964,6 @@ class CargoMonitor:
         # Clear the session tracking
         self.session_start_snapshot = None
         
-        # Clear multi-session cumulative tracking (data already saved to session_data)
-        self.session_minerals_mined.clear()
-        self.session_materials_collected.clear()
-        
         # Reset engineering materials after session ends (data already saved to session_data)
         self.materials_collected.clear()
         
@@ -2230,51 +1978,23 @@ class CargoMonitor:
         if not self.session_start_snapshot:
             return 0.0
         
-        # Check if multi-session mode is active via prospector panel
-        is_multi_session = False
-        if (hasattr(self, 'prospector_panel') and 
-            self.prospector_panel and 
-            hasattr(self.prospector_panel, 'multi_session_var')):
-            is_multi_session = bool(self.prospector_panel.multi_session_var.get())
-        
-        if is_multi_session:
-            # Multi-session mode: Use cumulative session tracking
-            # Sum all minerals from session_minerals_mined (already includes refinery)
-            materials_mined = sum(self.session_minerals_mined.values())
-        else:
-            # Normal mode: Compare current cargo to session start (existing behavior)
-            materials_mined = 0.0
-            start_items = self.session_start_snapshot['cargo_items']
-            current_items = self.cargo_items
-            
-            # Calculate materials that increased during the session
-            for item_name, current_qty in current_items.items():
-                # Skip limpets and non-materials
-                if ("limpet" in item_name.lower() or 
-                    "scrap" in item_name.lower() or 
-                    "data" in item_name.lower()):
-                    continue
-                    
-                start_qty = start_items.get(item_name, 0)
-                if current_qty > start_qty:
-                    materials_mined += current_qty - start_qty
-            
-            # Also check if any materials were present at start but increased
-            for item_name, start_qty in start_items.items():
-                if ("limpet" in item_name.lower() or 
-                    "scrap" in item_name.lower() or 
-                    "data" in item_name.lower()):
-                    continue
-                    
-                current_qty = current_items.get(item_name, 0)
-                if current_qty > start_qty:
-                    # Already counted above, skip
-                    continue
-            
-            # Add refinery contents only in normal mode
-            if hasattr(self, 'refinery_contents') and self.refinery_contents:
-                materials_mined += sum(self.refinery_contents.values())
-        
+        materials_mined = 0.0
+        start_items = self.session_start_snapshot['cargo_items']
+
+        # Calculate materials that increased during the session
+        for item_name, current_qty in self.cargo_items.items():
+            # Skip limpets and non-materials
+            if ("limpet" in item_name.lower() or
+                "scrap" in item_name.lower() or
+                "data" in item_name.lower()):
+                continue
+
+            start_qty = start_items.get(item_name, 0)
+            if current_qty > start_qty:
+                materials_mined += current_qty - start_qty
+
+        materials_mined += sum(getattr(self, 'refinery_contents', {}).values())
+
         return round(materials_mined, 1)
 
     def get_live_session_materials(self):
@@ -2286,49 +2006,27 @@ class CargoMonitor:
         if not self.session_start_snapshot:
             return {}
         
-        # Check if multi-session mode is active via prospector panel
-        is_multi_session = False
-        if (hasattr(self, 'prospector_panel') and 
-            self.prospector_panel and 
-            hasattr(self.prospector_panel, 'multi_session_var')):
-            is_multi_session = bool(self.prospector_panel.multi_session_var.get())
-        
+        from journal_parser import JournalParser
         materials_mined = {}
-        
-        if is_multi_session:
-            # Multi-session mode: Use cumulative session tracking (already includes refinery)
-            for material_name, total_mined in self.session_minerals_mined.items():
-                materials_mined[material_name] = round(total_mined, 1)
-        else:
-            # Normal mode: Compare current cargo to session start (existing behavior)
-            start_items = self.session_start_snapshot['cargo_items']
-            current_items = self.cargo_items
-            
-            # Calculate materials that increased during the session
-            for item_name, current_qty in current_items.items():
-                # Skip limpets and non-materials
-                if ("limpet" in item_name.lower() or 
-                    "scrap" in item_name.lower() or 
-                    "data" in item_name.lower()):
-                    continue
-                
-                # Normalize material name to match KNOWN_MATERIALS (handles all languages)
-                from journal_parser import JournalParser
-                normalized_name = JournalParser.normalize_material_name(item_name)
-                    
-                start_qty = start_items.get(item_name, 0)
-                if current_qty > start_qty:
-                    materials_mined[normalized_name] = round(current_qty - start_qty, 1)
-            
-            # Add refinery contents only in normal mode
-            if hasattr(self, 'refinery_contents') and self.refinery_contents:
-                for material_name, refinery_qty in self.refinery_contents.items():
-                    if material_name in materials_mined:
-                        materials_mined[material_name] += refinery_qty
-                    else:
-                        materials_mined[material_name] = refinery_qty
-                    materials_mined[material_name] = round(materials_mined[material_name], 1)
-        
+        start_items = self.session_start_snapshot['cargo_items']
+
+        # Calculate materials that increased during the session
+        for item_name, current_qty in self.cargo_items.items():
+            # Skip limpets and non-materials
+            if ("limpet" in item_name.lower() or
+                "scrap" in item_name.lower() or
+                "data" in item_name.lower()):
+                continue
+
+            # Normalize material name to match KNOWN_MATERIALS (handles all languages)
+            normalized_name = JournalParser.normalize_material_name(item_name)
+            start_qty = start_items.get(item_name, 0)
+            if current_qty > start_qty:
+                materials_mined[normalized_name] = round(current_qty - start_qty, 1)
+
+        for material_name, refinery_qty in getattr(self, 'refinery_contents', {}).items():
+            materials_mined[material_name] = round(materials_mined.get(material_name, 0) + refinery_qty, 1)
+
         return materials_mined
 
     def get_live_session_engineering_materials(self):
@@ -2337,19 +2035,7 @@ class CargoMonitor:
         Returns:
             dict: Material name -> pieces collected (e.g., {'Carbon': 150, 'Iron': 80})
         """
-        # Check if multi-session mode is active via prospector panel
-        is_multi_session = False
-        if (hasattr(self, 'prospector_panel') and 
-            self.prospector_panel and 
-            hasattr(self.prospector_panel, 'multi_session_var')):
-            is_multi_session = bool(self.prospector_panel.multi_session_var.get())
-        
-        if is_multi_session:
-            # Multi-session mode: Use cumulative session tracking
-            return self.session_materials_collected.copy()
-        else:
-            # Normal mode: Use current materials_collected
-            return self.materials_collected.copy()
+        return self.materials_collected.copy()
 
     def _get_prospector_count(self):
         """Get current limpet count from cargo"""
