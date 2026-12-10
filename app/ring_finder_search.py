@@ -365,7 +365,7 @@ class RingFinderSearchMixin:
                     rows = self._get_hotspots(reference_system, material_filter, mineral, confirmed_only, max_distance, max_results,
                                               data_source=data_source, is_cancelled=is_cancelled,
                                               spansh_stop_at_limit=False, force_database=force_database,
-                                              reference_coords=reference_coords, page_to_distance=True)
+                                              reference_coords=reference_coords)
                     if min_hotspots > 1:
                         rows = [h for h in rows if h.get('count', 1) >= min_hotspots]
                     # Before combining: filtering afterwards would drop a system's other-mineral ring
@@ -762,7 +762,7 @@ class RingFinderSearchMixin:
             log.error(f"[SPANSH] System name resolution failed: {e}")
             return None
     
-    def _search_spansh_with_filters(self, reference_system: str, material_filter: str, specific_material: str, max_distance: float, max_results: int, reference_coords, ring_type_only: bool = False, is_cancelled=None, stop_at_limit: bool = False, page_to_distance: bool = False) -> List[Dict]:
+    def _search_spansh_with_filters(self, reference_system: str, material_filter: str, specific_material: str, max_distance: float, max_results: int, reference_coords, ring_type_only: bool = False, is_cancelled=None, stop_at_limit: bool = False) -> List[Dict]:
         """Search Spansh API with proper filters for hotspot fallback (EDMC approach)
 
         Args:
@@ -837,22 +837,11 @@ class RingFinderSearchMixin:
             if ring_type_english != 'All':
                 filters['rings'] = [{'type': [ring_type_english]}]
             
-            # For "All Minerals" or "All Ring Types" or "Ring Type Only" searches, use pagination to get more results covering larger distances
-            # Spansh returns bodies sorted by distance, but with no filters there are many bodies
-            # so 500 results might only cover 10-15 LY per page in dense regions. Fetch multiple pages to reach max_distance.
-            # page_to_distance: two-mineral searches need both lists to reach the full radius
-            use_pagination = (self._is_all_minerals(specific_material) or ring_type_english == 'All'
-                              or ring_type_only or page_to_distance)
-            page_size = 500 if use_pagination else 200
-            
-            # Ring Type Only mode: allow many pages to reach 300 LY (for finding distant rings)
-            # Normal hotspot searches: balanced page count for reasonable performance
-            if ring_type_only:
-                max_pages = 30  # Up to 15,000 results - reach 300 LY even in dense regions
-            elif use_pagination:
-                max_pages = 10  # Up to 5,000 results - balance between distance coverage and speed
-            else:
-                max_pages = 1   # Single page for specific material searches
+            # Every search pages until Max Distance (or enough rings): one page of a specific
+            # mineral in one ring type can end far short of the radius in dense regions.
+            page_size = 500
+            # Ring Type Only allows more pages to reach 300 LY even in dense regions
+            max_pages = 30 if ring_type_only else 10
             
             payload_template = {
                 'filters': filters,
@@ -875,7 +864,7 @@ class RingFinderSearchMixin:
                     break
 
                 # Update status message for pagination (especially for "All Minerals" searches)
-                if use_pagination and page_num > 0:
+                if page_num > 0:
                     progress_msg = t('ring_finder.spansh_fetching_page').format(page=page_num + 1, total=max_pages)
                     self.parent.after(0, lambda msg=progress_msg: self.status_var.set(msg)
                                       if self.parent.winfo_exists() and not (is_cancelled and is_cancelled()) else None)
@@ -1140,7 +1129,7 @@ class RingFinderSearchMixin:
             filtered.append(h)
         return filtered, enrichment
 
-    def _get_hotspots(self, reference_system: str, material_filter: str, specific_material: str, confirmed_only: bool, max_distance: float, max_results: int = None, data_source: str = None, ring_type_only_active: bool = False, is_cancelled=None, spansh_stop_at_limit: bool = False, force_database: bool = False, reference_coords=None, cached_spansh=None, spansh_fetched=None, page_to_distance: bool = False) -> List[Dict]:
+    def _get_hotspots(self, reference_system: str, material_filter: str, specific_material: str, confirmed_only: bool, max_distance: float, max_results: int = None, data_source: str = None, ring_type_only_active: bool = False, is_cancelled=None, spansh_stop_at_limit: bool = False, force_database: bool = False, reference_coords=None, cached_spansh=None, spansh_fetched=None) -> List[Dict]:
         """Get hotspot data based on user's data source selection.
 
         cached_spansh: Spansh rows to reuse instead of asking Spansh again.
@@ -1203,8 +1192,7 @@ class RingFinderSearchMixin:
                         reference_coords if reference_coords else self.current_system_coords,
                         ring_type_only=ring_type_only_active,
                         is_cancelled=is_cancelled,
-                        stop_at_limit=spansh_stop_at_limit,
-                        page_to_distance=page_to_distance
+                        stop_at_limit=spansh_stop_at_limit
                     )
                     print(f"[SEARCH] Spansh returned {len(spansh_results)} results")
                     if spansh_fetched is not None:

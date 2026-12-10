@@ -1,7 +1,7 @@
 # <img src="https://github.com/Viper-Dude/EliteMining/blob/main/app/Images/logo_multi.ico" width="32" height="32"> EliteMining
 **Release Date:** 2026-December-09
 
-**HOTFIX**
+**HOTFIX - Ship presets Cleanup**
 
 [Previous version: v5.8.3 patch notes](https://github.com/Viper-Dude/EliteMining/blob/main/docs/PATCHNOTES_v5.8.3.md)
 

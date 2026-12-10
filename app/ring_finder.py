@@ -2260,9 +2260,10 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         
         return False
     
-    def _reset_filters(self, reset_powerplay=False):
+    def _reset_filters(self, reset_powerplay=False, keep_data_source=False):
         """Reset all filters to default values. The PowerPlay lookup tick is only cleared
-        when the user presses Reset Filters; the automatic resets (startup, each jump) keep it."""
+        when the user presses Reset Filters; the automatic resets (startup, each jump) keep it,
+        and keep the Data Source too."""
         # Max Distance / Max Results - back to the 50/50 default (auto-search on jump
         # relies on this so it always searches a fixed radius, not whatever distance
         # was left over from a manual search).
@@ -2284,8 +2285,12 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         self.second_material_var.set(t('ring_finder.second_mineral_none'))
         self.second_scope_var.set("system")
 
-        # Data Source - set to Local (database)
-        self.data_source_var.set("database")
+        # Data Source - Local, unless kept; Mined Only's forced Local gives way to the source it replaced
+        source = "database"
+        if keep_data_source:
+            source = ((self.mined_only_var.get() and getattr(self, '_mined_only_stashed_source', None))
+                      or self.data_source_var.get())
+        self.data_source_var.set(source)
         if reset_powerplay:
             # Switching back from Spansh/Both restores the stashed PowerPlay tick, so clear it too
             self._spansh_pp_stashed = False
@@ -2373,7 +2378,8 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 "distance": distance_to_save,
                 "max_results": max_results_value,
                 "min_hotspots": self.min_hotspots_var.get(),
-                "data_source": self.data_source_var.get(),  # Save data source preference
+                # A jump's Local-only auto-search shows Local only while it runs
+                "data_source": getattr(self, '_saved_data_source', None) or self.data_source_var.get(),
                 "unvisited_only": self.unvisited_only_var.get(),  # Save unvisited filter
                 "favourites_only": self.favourites_only_var.get(),  # Save favourites filter
                 "mined_only": self.mined_only_var.get(),
@@ -5335,7 +5341,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                     cargo_monitor._last_refreshed_rings = set()
             
             # Reset filters before auto-search so results aren't filtered from previous session
-            self._reset_filters()
+            self._reset_filters(keep_data_source=True)
 
             # Trigger search with database only (don't query Spansh on auto-search)
             self._show_search_overlay(system_name)
@@ -5675,10 +5681,9 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             if current_system:
                 # Reset filters before the very first search on app start — same as clicking
                 # "Reset Search Filters" and same as every subsequent auto-search on jump
-                # (_auto_search_new_system) already does. This includes Data Source: it stays
-                # on Local after a reset, same as the button, rather than restoring whatever
-                # was selected last session.
-                self._reset_filters()
+                # (_auto_search_new_system) already does, except Data Source: the last
+                # session's choice is kept (Local would also grey out Auto-Save).
+                self._reset_filters(keep_data_source=True)
 
                 self.status_var.set(f"Auto-search: {current_system}")
                 self.system_var.set(current_system)

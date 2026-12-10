@@ -779,6 +779,11 @@ class SpanshPagingTests(unittest.TestCase):
         self.search(limit=150, stop_at_limit=False)
         self.assertEqual(len(self.payloads), 10)
 
+    def test_one_mineral_in_one_ring_type_pages_to_the_radius(self):
+        self.serve()
+        self.finder._search_spansh_with_filters('Sol', 'Icy', 'Painite', 100, 150, dict(x=0, y=0, z=0))
+        self.assertEqual(len(self.payloads), 10)
+
     def test_short_page_ends_paging(self):
         self.serve(pages=1, page_size=40)
         self.search(stop_at_limit=False)
@@ -1045,8 +1050,24 @@ class ResetFiltersPowerPlayTests(unittest.TestCase):
         finder = Mock()
         finder.spansh_pp_var = Mock()
         finder._spansh_pp_stashed = True
+        finder.data_source_var.get.return_value = 'spansh'
+        finder.mined_only_var.get.return_value = False
         RingFinder._reset_filters(finder, **kwargs)
         return finder
+
+    def test_button_reset_sets_local_and_automatic_reset_keeps_the_source(self):
+        self.run_reset(reset_powerplay=True).data_source_var.set.assert_called_once_with('database')
+        self.run_reset(keep_data_source=True).data_source_var.set.assert_called_once_with('spansh')
+
+    def test_automatic_reset_ends_mined_only_on_the_source_it_replaced(self):
+        with patch.object(sys, 'path', [str(ROOT / 'app')] + sys.path):
+            from ring_finder import RingFinder
+        finder = Mock()
+        finder.data_source_var.get.return_value = 'database'
+        finder.mined_only_var.get.return_value = True
+        finder._mined_only_stashed_source = 'both'
+        RingFinder._reset_filters(finder, keep_data_source=True)
+        finder.data_source_var.set.assert_called_once_with('both')
 
     def test_button_reset_clears_the_tick_and_the_stash(self):
         finder = self.run_reset(reset_powerplay=True)
