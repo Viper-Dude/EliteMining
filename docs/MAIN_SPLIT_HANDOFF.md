@@ -1,6 +1,6 @@
 # Splitting main.py — Handover
 
-Start a new chat with: "Read docs/MAIN_SPLIT_HANDOFF.md and continue with the next step."
+**Stopped 10 Dec 2026 (user decision) after Step 6.** No further queue is planned; move code into its own module only when a task already touches it (Step 3 rule). The largest file is now about 3,300 lines.
 
 ## Goal
 
