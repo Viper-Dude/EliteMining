@@ -337,8 +337,7 @@ class CarrierUIChecks(unittest.TestCase):
         self.tab._refresh(self.cd)
         market = [self.tab._market_tree.item(i, 'values') for i in self.tab._market_tree.get_children()]
         self.assertEqual(market[0], ('Platinum', 'Metals', '-', '-', '1,000 cr', '10', '10,000 cr', '-'))
-        self.assertEqual(market[1:], [('Meta-Alloys', 'Industrial Materials', '-', '-', '900 cr', '-', '-', '-'),
-                                      ('Osmium', 'Metals', '5,000 cr', '200', '-', '-', '-', '500')])
+        self.assertEqual(market[1:], [('Osmium', 'Metals', '5,000 cr', '200', '-', '-', '-', '500')])
         self.assertIn('10,000 cr', self.tab._market_info.cget('text'))
         delivered = [self.tab._delivered_tree.item(i, 'values') for i in self.tab._delivered_tree.get_children()]
         self.assertEqual(delivered, [('Platinum', 'Metals', '5', '12', '12'), ('Painite', 'Minerals', '0', '0', '9'),
@@ -346,13 +345,13 @@ class CarrierUIChecks(unittest.TestCase):
 
         names = lambda: [self.tab._market_tree.item(i, 'values')[0] for i in self.tab._market_tree.get_children()]
         self.tab._sort_table(self.tab._market_tree, 'supply')
-        self.assertEqual(names(), ['Platinum', 'Meta-Alloys', 'Osmium'])
+        self.assertEqual(names(), ['Platinum', 'Osmium'])
         self.tab._sort_table(self.tab._market_tree, 'commodity')
         self.tab._sort_table(self.tab._market_tree, 'commodity')
-        self.assertEqual(names(), ['Platinum', 'Osmium', 'Meta-Alloys'])
+        self.assertEqual(names(), ['Platinum', 'Osmium'])
         self.assertTrue(self.tab._market_tree.heading('commodity', 'text').endswith('▼'))
         self.tab._refresh(self.cd)
-        self.assertEqual(names(), ['Platinum', 'Osmium', 'Meta-Alloys'])
+        self.assertEqual(names(), ['Platinum', 'Osmium'])
 
     def test_orders_newer_than_market_replace_its_prices(self):
         self.cd.update(
@@ -369,10 +368,9 @@ class CarrierUIChecks(unittest.TestCase):
         self.tab._refresh(self.cd)
         market = {v[0]: v for v in (self.tab._market_tree.item(i, 'values')
                                     for i in self.tab._market_tree.get_children())}
-        self.assertEqual(set(market), {'Platinum', 'Osmium', 'Gold', 'Painite'})
+        self.assertEqual(set(market), {'Platinum', 'Osmium', 'Painite'})
         self.assertEqual(market['Platinum'][2:], ('2,000 cr', '40', '-', '-', '-', '40'))
         self.assertEqual(market['Osmium'][2:], ('5,000 cr', '200', '-', '-', '-', '999'))
-        self.assertEqual(market['Gold'][2:], ('-',) * 6)
         self.assertEqual(market['Painite'][2:], ('-', '-', '100 cr', '3', '300 cr', '-'))
 
     def test_small_wheel_steps_accumulate(self):

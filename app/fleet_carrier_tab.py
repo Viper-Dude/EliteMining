@@ -131,9 +131,10 @@ def market_rows(cd: dict) -> tuple[list[tuple], int]:
         items[key] = item
     rows = []
     for item in items.values():
-        if not _is_commodity(item["key"]):
-            continue
         key, stock, demand = item["key"], item["stock"], item["demand"]
+        # Market.json keeps old prices for goods with no stock or demand; the game doesn't list them
+        if not _is_commodity(key) or not (stock or demand):
+            continue
         selling = bool(stock and item["sale_price"])
         purchase = (orders.get(key) or {}).get("purchase")
         value = stock * item["sale_price"] if selling else None
