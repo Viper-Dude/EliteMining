@@ -197,9 +197,11 @@ class ServiceStatusChecks(unittest.TestCase):
         start = source.index('        _ind_frame = tk.Frame(actions, bg=_info_bg)')
         end = source.index('        # Load CMDR name in background', start)
         block = '\n'.join(line[8:] for line in source[start:end].splitlines())
-        tree = ast.parse(source)
+        trees = (ast.parse(source),
+                 ast.parse((ROOT / 'app/theme_language.py').read_text(encoding='utf-8-sig')))
         names = ('_update_market_api_status', '_update_footer_indicator')
-        methods = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name in names]
+        methods = [n for tree in trees for n in ast.walk(tree)
+                   if isinstance(n, ast.FunctionDef) and n.name in names]
         from ui.theme import get_theme_colors
 
         class Tip:

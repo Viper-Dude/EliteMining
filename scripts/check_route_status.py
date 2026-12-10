@@ -14,8 +14,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app'))
 
-TREE = ast.parse((ROOT / 'app/main.py').read_text(encoding='utf-8-sig'))
-APP = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == 'App')
+TREE = ast.parse((ROOT / 'app/system_tracking.py').read_text(encoding='utf-8-sig'))
+APP = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == 'SystemTrackingMixin')
 METHODS = {n.name: n for n in APP.body if isinstance(n, ast.FunctionDef)}
 SELECTED = ('_latest_journal_for_route', '_poll_route_status')
 
@@ -42,7 +42,7 @@ class RouteStatusChecks(unittest.TestCase):
             name='Harness', bases=[], keywords=[], decorator_list=[],
             body=[METHODS[name] for name in SELECTED])], type_ignores=[])
         ast.fix_missing_locations(module)
-        exec(compile(module, str(ROOT / 'app/main.py'), 'exec'), ns)
+        exec(compile(module, str(ROOT / 'app/system_tracking.py'), 'exec'), ns)
         self.app = ns['Harness']()
         self.written = []
         self.scheduled = []

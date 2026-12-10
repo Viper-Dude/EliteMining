@@ -21,7 +21,17 @@ from va_keybind_applier import COMMAND_ELEMENT_ORDER
 TREE = ast.parse((ROOT / 'app/main.py').read_text(encoding='utf-8-sig'))
 APP = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == 'App')
 METHODS = {n.name: n for n in APP.body if isinstance(n, ast.FunctionDef)}
-VA_TAB_TREE = ast.parse((ROOT / 'app/voiceattack_controls_tab.py').read_text(encoding='utf-8-sig'))
+PREFS_TREE = ast.parse((ROOT / 'app/app_preferences.py').read_text(encoding='utf-8-sig'))
+METHODS.update({n.name: n for n in next(n for n in PREFS_TREE.body if isinstance(n, ast.ClassDef)).body
+                if isinstance(n, ast.FunctionDef)})
+PRESETS_TREE = ast.parse((ROOT / 'app/ship_presets.py').read_text(encoding='utf-8-sig'))
+METHODS.update({n.name: n for n in next(n for n in PRESETS_TREE.body if isinstance(n, ast.ClassDef)
+                                         and n.name == 'ShipPresetsMixin').body
+                if isinstance(n, ast.FunctionDef)})
+BRIDGE_TREE = ast.parse((ROOT / 'app/va_bridge.py').read_text(encoding='utf-8-sig'))
+METHODS.update({n.name: n for n in next(n for n in BRIDGE_TREE.body if isinstance(n, ast.ClassDef)).body
+                if isinstance(n, ast.FunctionDef)})
+VA_TAB_TREE =ast.parse((ROOT / 'app/voiceattack_controls_tab.py').read_text(encoding='utf-8-sig'))
 VA_TAB_METHODS = {n.name: n for n in next(n for n in VA_TAB_TREE.body if isinstance(n, ast.ClassDef)).body
                   if isinstance(n, ast.FunctionDef)}
 SELECTED = {

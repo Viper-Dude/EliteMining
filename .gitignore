@@ -38,6 +38,7 @@ app/Settings/*.json.backup
 app/Reports/
 *.log
 backup_*
+!app/backup_restore.py
 
 # User-specific runtime files
 /config.json

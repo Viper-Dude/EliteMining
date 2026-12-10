@@ -40,10 +40,11 @@ def load_methods(class_name, names, filename='app/main.py'):
     return namespace[class_name]
 
 
-App = load_methods('App', {
-    '_test_api_connection', '_finish_api_connection_test',
-    '_fetch_reserve_levels_for_system', '_trigger_ring_auto_search',
-})
+Prefs = load_methods('PreferencesMixin', {'_test_api_connection', '_finish_api_connection_test'},
+                     'app/app_preferences.py')
+App = type('App', (load_methods('App', {'_trigger_ring_auto_search'}),
+                   load_methods('SystemTrackingMixin', {'_fetch_reserve_levels_for_system'},
+                                'app/system_tracking.py'), Prefs), {})
 Monitor = load_methods('CargoMonitor', {'_process_scan_event', '_process_journal_event_impl'},
                        'app/cargo_monitor.py')
 from localization import t

@@ -16,11 +16,11 @@ from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / 'app/main.py').read_text(encoding='utf-8-sig')
+SOURCE = (ROOT / 'app/app_preferences.py').read_text(encoding='utf-8-sig')
 TREE = ast.parse(SOURCE)
 CARGO_TREE = ast.parse((ROOT / 'app/cargo_monitor.py').read_text(encoding='utf-8-sig'))
 CARGO = next(n for n in CARGO_TREE.body if isinstance(n, ast.ClassDef) and n.name == 'CargoMonitor')
-APP = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == 'App')
+PREFS = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == 'PreferencesMixin')
 HELPERS = [n for n in CARGO_TREE.body
            if (isinstance(n, ast.FunctionDef) and n.name == '_is_limpet_type')
            or (isinstance(n, ast.Assign) and any(getattr(t, 'id', None) == 'LIMPET_KEY' for t in n.targets))]
@@ -174,7 +174,7 @@ class CargoTrackingChecks(unittest.TestCase):
         self.assertFalse(m.journal_monitor_active)
 
     def test_old_popup_preferences_are_ignored_and_active_settings_save(self):
-        methods = [n for n in APP.body if isinstance(n, ast.FunctionDef)
+        methods = [n for n in PREFS.body if isinstance(n, ast.FunctionDef)
                    and n.name in {'_load_cargo_preferences', '_save_cargo_preferences'}]
         values = {name: Mock(get=Mock(return_value=value)) for name, value in {
             'cargo_max_capacity': 256, 'cargo_show_in_overlay': True, 'overlay_only_game_focused': False,

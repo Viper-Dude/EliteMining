@@ -19,6 +19,9 @@ METHODS = {n.name: n for n in APP.body if isinstance(n, ast.FunctionDef)}
 PRESETS_TREE = ast.parse((ROOT / 'app/ship_presets.py').read_text(encoding='utf-8-sig'))
 PRESETS_CLASS = next(n for n in PRESETS_TREE.body if isinstance(n, ast.ClassDef) and n.name == 'ShipPresetsMixin')
 METHODS.update({n.name: n for n in PRESETS_CLASS.body if isinstance(n, ast.FunctionDef)})
+SIDEBAR_SOURCE = (ROOT / 'app/main_sidebar.py').read_text(encoding='utf-8-sig')
+SIDEBAR_CLASS = next(n for n in ast.parse(SIDEBAR_SOURCE).body if isinstance(n, ast.ClassDef) and n.name == 'MainSidebarMixin')
+METHODS.update({n.name: n for n in SIDEBAR_CLASS.body if isinstance(n, ast.FunctionDef)})
 SELECTED = {
     '_apply_mapping', '_on_preset_double_click', '_ask_new_preset_name',
     '_ask_edit_preset_name', '_ask_import_preset_name', '_load_ship_preset',
@@ -110,7 +113,7 @@ class SidebarChecks(unittest.TestCase):
             a._load_ship_preset('Ship Build')
             self.assertEqual(calls, [])
         # Startup must take this same path rather than apply only the ship mapping.
-        sidebar = ast.get_source_segment(SOURCE, METHODS['_create_main_sidebar'])
+        sidebar = ast.get_source_segment(SIDEBAR_SOURCE, METHODS['_create_main_sidebar'])
         self.assertIn('self._load_ship_preset(active_name)', sidebar)
 
     def test_modern_sash_saved_positions_restore_at_scales_and_orders(self):

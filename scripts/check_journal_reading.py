@@ -46,7 +46,7 @@ Monitor = load_methods('app/cargo_monitor.py', 'CargoMonitor', {
     '_start_background_monitoring',
 })
 Panel = load_methods('app/prospector_panel.py', 'ProspectorPanel', {'_attach_journal', '_handle_journal_events'})
-App = load_methods('app/main.py', 'App', {
+App = load_methods('app/journal_catchup.py', 'JournalCatchupMixin', {
     '_process_journals_for_catchup', '_get_new_journals_since_checkpoint',
 })
 

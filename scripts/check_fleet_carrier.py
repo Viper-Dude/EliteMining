@@ -18,7 +18,7 @@ from journal_parser import JournalParser
 from fleet_carrier_tab import FleetCarrierTab
 from check_ring_finder_search import load_methods
 
-App = load_methods('app/main.py', 'App', {
+App = load_methods('app/journal_catchup.py', 'JournalCatchupMixin', {
     '_process_journals_for_catchup', '_process_journals_for_catchup_with_progress',
 })
 App._process_journals_for_catchup.__globals__.update(os=os, log=logging.getLogger('fc-test'))

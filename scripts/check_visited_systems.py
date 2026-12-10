@@ -38,10 +38,13 @@ def database(path):
     return db
 
 
-App = load_methods('app/main.py', 'App', {
-    '_process_journals_for_catchup', '_process_journals_for_catchup_with_progress', 'record_system_visit',
+_Catchup = load_methods('app/journal_catchup.py', 'JournalCatchupMixin', {
+    '_process_journals_for_catchup', '_process_journals_for_catchup_with_progress',
 })
-App.record_system_visit.__globals__.update(os=os, log=logging.getLogger('visit-test'))
+_Tracking = load_methods('app/system_tracking.py', 'SystemTrackingMixin', {'record_system_visit'})
+App = type('App', (_Catchup, _Tracking), {})
+for _method in (_Catchup._process_journals_for_catchup, _Tracking.record_system_visit):
+    _method.__globals__.update(os=os, log=logging.getLogger('visit-test'))
 
 
 class VisitDataChecks(unittest.TestCase):

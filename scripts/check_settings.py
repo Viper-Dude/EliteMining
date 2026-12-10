@@ -25,6 +25,15 @@ METHODS = {n.name: n for n in APP.body if isinstance(n, ast.FunctionDef)}
 GS_TREE = ast.parse((ROOT / 'app/general_settings_tab.py').read_text(encoding='utf-8-sig'))
 GS_METHODS = {n.name: n for n in next(n for n in GS_TREE.body if isinstance(n, ast.ClassDef)).body
               if isinstance(n, ast.FunctionDef)}
+AN_TREE = ast.parse((ROOT / 'app/announcements_tab.py').read_text(encoding='utf-8-sig'))
+METHODS.update({n.name: n for n in next(n for n in AN_TREE.body if isinstance(n, ast.ClassDef)).body
+                if isinstance(n, ast.FunctionDef)})
+BR_TREE = ast.parse((ROOT / 'app/backup_restore.py').read_text(encoding='utf-8-sig'))
+METHODS.update({n.name: n for n in next(n for n in BR_TREE.body if isinstance(n, ast.ClassDef)).body
+                if isinstance(n, ast.FunctionDef)})
+TL_TREE = ast.parse((ROOT / 'app/theme_language.py').read_text(encoding='utf-8-sig'))
+METHODS.update({n.name: n for n in next(n for n in TL_TREE.body if isinstance(n, ast.ClassDef)).body
+                if isinstance(n, ast.FunctionDef)})
 
 
 class Var:

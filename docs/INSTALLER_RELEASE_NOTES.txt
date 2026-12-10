@@ -1,11 +1,9 @@
-﻿What's new in EliteMining v5.8.4
-
-HOTFIX - Ship presets Cleanup
+﻿What's new in EliteMining v5.8.6
 
 New Features & Improvements
-- Open Mining Report in Hotspots and Open Session Report in Statistics now show the report in the Reports tab instead of a text file.
-- New Mined Only filter in Hotspots shows every ring you have mined before, at any distance.
-- An empty Reports list now tells you when your filters hide matching reports, with a Show all link.
+- Fleet Carrier Commodities now shows when you set new buy and sell orders right away, without reopening the carrier market.
 
 Bug Fixes
-- Two test ship presets included by mistake in the last update are now removed.
+- Hotspots Finder no longer stops short of your Max Distance when searching Spansh for one mineral in one ring type.
+- Hotspots Finder now keeps your chosen data source after an app restart, so Auto-Save stays available.
+- Fleet Carrier Commodities now lists only goods your carrier is actually buying or selling, without old prices for goods it has none of.

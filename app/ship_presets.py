@@ -6,10 +6,13 @@ import os
 import shutil
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
-from typing import Dict, Optional, Any
+from typing import Dict, Optional, Any, List
 
 from app_utils import get_app_icon_path
-from core.constants import PRESET_EXCLUDED_TOGGLES
+from core.constants import (
+    FIREGROUPS, NATO, NATO_REVERSE, VA_VARS, TOOL_ORDER,
+    ANNOUNCEMENT_TOGGLES, TOGGLES, PRESET_EXCLUDED_TOGGLES, TIMERS,
+)
 from localization import t
 from ui.dialogs import center_window
 from ui.theme import modern_color
@@ -1141,3 +1144,434 @@ class ShipPresetsMixin:
         self._refresh_preset_list()
         self._select_preset_by_name(name)
     
+
+    def _import_all_from_txt(self) -> None:
+        """Import all VoiceAttack settings from Variables folder on startup"""
+        print("[STARTUP] Importing VoiceAttack settings from Variables folder...")
+        print(f"[STARTUP] Variables path: {self.vars_dir}")
+        
+        # Set flag to prevent auto-save during import
+        self._importing = True
+        
+        found: List[str] = []
+        missing: List[str] = []
+        try:
+            # Firegroups + buttons
+            for tool in TOOL_ORDER:
+                fg_name = VA_VARS[tool]["fg"]
+                btn_name = VA_VARS[tool]["btn"]
+
+                if fg_name:
+                    raw = self._read_var_text(fg_name)
+                    if raw is not None:
+                        val = NATO_REVERSE.get(raw.upper(), raw.upper())
+                        if val in FIREGROUPS:
+                            self.tool_fg[tool].set(val)
+                            found.append(fg_name)
+                        else:
+                            missing.append(fg_name)
+                    else:
+                        missing.append(fg_name)
+
+                if btn_name:
+                    rawb = self._read_var_text(btn_name)
+                    if rawb is not None:
+                        s = rawb.strip().lower()
+                        btn = 1 if s == "primary" else 2 if s == "secondary" else None
+                        if btn is None:
+                            try:
+                                num = int(s)
+                                if num in (1, 2):
+                                    btn = num
+                            except Exception:
+                                btn = None
+                        if btn in (1, 2):
+                            self.tool_btn[tool].set(btn)
+                            found.append(btn_name)
+                        else:
+                            missing.append(btn_name)
+                    else:
+                        missing.append(btn_name)
+
+            # Toggles
+            for name, (fname, _help) in TOGGLES.items():
+                base = os.path.splitext(fname)[0]
+                raw = self._read_var_text(base)
+                if raw is not None:
+                    try:
+                        if name == "Auto Honk":
+                            self.toggle_vars[name].set(1 if raw.strip().lower() == "enabled" else 0)
+                        elif name == "Headtracker Docking Control":
+                            self.toggle_vars[name].set(1 if raw.strip() == "1" else 0)
+                        else:
+                            self.toggle_vars[name].set(int(raw))
+                        found.append(fname)
+                    except Exception:
+                        missing.append(fname)
+                else:
+                    missing.append(fname)
+
+            # Timers
+            for name, (fname, lo, hi, _help) in TIMERS.items():
+                base = os.path.splitext(fname)[0]
+                raw = self._read_var_text(base)
+                if raw is not None:
+                    try:
+                        val = float(raw) if name in self._DECIMAL_TIMERS else int(raw)
+                        if lo <= val <= hi:
+                            self.timer_vars[name].set(val)
+                            found.append(fname)
+                        else:
+                            missing.append(fname)
+                    except Exception:
+                        missing.append(fname)
+                else:
+                    missing.append(fname)
+
+            # Announcement Toggles  
+            for name, (fname, _help) in ANNOUNCEMENT_TOGGLES.items():
+                # Skip items with no txt file (config.json only)
+                if fname is None:
+                    continue
+                    
+                base = os.path.splitext(fname)[0]
+                raw = self._read_var_text(base)
+                if raw is not None:
+                    try:
+                        value = int(raw)
+                        self.announcement_vars[name].set(value)
+                        found.append(fname)
+                    except Exception:
+                        missing.append(fname)
+                else:
+                    missing.append(fname)
+
+            # Laser Mining Extra Repeat Count
+            if hasattr(self, 'laser_extra_repeat_var'):
+                repeat_count_file = "laserminingextra_count"
+                print(f"[IMPORT DEBUG] vars_dir = {self.vars_dir}")
+                raw = self._read_var_text(repeat_count_file)
+                print(f"[IMPORT DEBUG] Read {repeat_count_file}: '{raw}'")
+                if raw is not None:
+                    try:
+                        count = int(raw)
+                        # Clamp to valid range (1-10)
+                        count = max(1, min(10, count))
+                        self.laser_extra_repeat_var.set(count)
+                        # Update status label
+                        if hasattr(self, 'laser_extra_status_label'):
+                            times_text = t('voiceattack.time') if count == 1 else t('voiceattack.times')
+                            self.laser_extra_status_label.config(text=f"({t('voiceattack.will_run')} {count} {times_text})")
+                        found.append(f"{repeat_count_file}.txt")
+                        print(f"[IMPORT] Loaded laser extra repeat count: {count}")
+                    except Exception as e:
+                        missing.append(f"{repeat_count_file}.txt")
+                        log.error(f"[IMPORT] Error loading laser extra repeat count: {e}")
+                else:
+                    missing.append(f"{repeat_count_file}.txt")
+
+            # Prospector Delay
+            if hasattr(self, 'prospector_delay_var'):
+                prospector_delay_file = "delayprospector"
+                raw = self._read_var_text(prospector_delay_file)
+                if raw is not None:
+                    try:
+                        delay = float(raw)
+                        # Clamp to valid range (0.0-6.0)
+                        delay = max(0.0, min(6.0, delay))
+                        self.prospector_delay_var.set(delay)
+                        found.append(f"{prospector_delay_file}.txt")
+                        print(f"[IMPORT] Loaded prospector delay: {delay:.1f}s")
+                    except Exception as e:
+                        missing.append(f"{prospector_delay_file}.txt")
+                        log.error(f"[IMPORT] Error loading prospector delay: {e}")
+                else:
+                    missing.append(f"{prospector_delay_file}.txt")
+
+            # Thrust Key Hold Duration
+            if hasattr(self, 'thrust_upduration_var'):
+                thrust_upduration_file = "thrustUpduration"
+                raw = self._read_var_text(thrust_upduration_file)
+                if raw is not None:
+                    try:
+                        delay = float(raw)
+                        delay = max(0.5, min(3.5, delay))
+                        self.thrust_upduration_var.set(delay)
+                        found.append(f"{thrust_upduration_file}.txt")
+                        print(f"[IMPORT] Loaded thrust upduration: {delay:.1f}s")
+                    except Exception as e:
+                        missing.append(f"{thrust_upduration_file}.txt")
+                        log.error(f"[IMPORT] Error loading thrust upduration: {e}")
+                else:
+                    missing.append(f"{thrust_upduration_file}.txt")
+
+            # Thrust Closed Timing
+            if hasattr(self, 'thrust_closed_var'):
+                thrust_closed_file = "thrustScoopClosed"
+                raw = self._read_var_text(thrust_closed_file)
+                if raw is not None:
+                    try:
+                        delay = float(raw)
+                        # Clamp to valid range (0.0-5.0)
+                        delay = max(0.0, min(5.0, delay))
+                        self.thrust_closed_var.set(delay)
+                        found.append(f"{thrust_closed_file}.txt")
+                        print(f"[IMPORT] Loaded thrust closed: {delay:.1f}s")
+                    except Exception as e:
+                        missing.append(f"{thrust_closed_file}.txt")
+                        log.error(f"[IMPORT] Error loading thrust closed: {e}")
+                else:
+                    missing.append(f"{thrust_closed_file}.txt")
+
+            # Thrust Open Timing
+            if hasattr(self, 'thrust_open_var'):
+                thrust_open_file = "thrustScoopOpen"
+                raw = self._read_var_text(thrust_open_file)
+                if raw is not None:
+                    try:
+                        delay = float(raw)
+                        # Clamp to valid range (1.0-5.0)
+                        delay = max(1.0, min(5.0, delay))
+                        self.thrust_open_var.set(delay)
+                        found.append(f"{thrust_open_file}.txt")
+                        print(f"[IMPORT] Loaded thrust open: {delay:.1f}s")
+                    except Exception as e:
+                        missing.append(f"{thrust_open_file}.txt")
+                        log.error(f"[IMPORT] Error loading thrust open: {e}")
+                else:
+                    missing.append(f"{thrust_open_file}.txt")
+
+            msg = f"Imported {len(found)} VoiceAttack values"
+            if missing:
+                msg += f"; {len(missing)} missing/invalid"
+            self._set_status(msg, 5000)  # Show for 5 seconds
+            
+            # Print import summary to console prominently
+            print(f"")
+            print(f"========== VOICEATTACK IMPORT COMPLETE ==========")
+            print(f"[STARTUP] Imported {len(found)} values from Variables folder")
+            if missing:
+                print(f"[STARTUP] Missing files: {missing}")
+        except Exception as e:
+            log.error(f"[STARTUP] Import failed with error: {e}")
+            import traceback
+            traceback.print_exc()
+            messagebox.showerror("Import failed", str(e))
+        finally:
+            # Clear import flag
+            self._importing = False
+
+    def _save_all_to_txt(self) -> None:
+        try:
+            # Firegroups + buttons
+            for tool in TOOL_ORDER:
+                fg_name = VA_VARS[tool]["fg"]
+                btn_name = VA_VARS[tool]["btn"]
+
+                if fg_name:
+                    letter = self.tool_fg[tool].get()
+                    if letter in FIREGROUPS:
+                        self._write_var_text(fg_name, NATO.get(letter, letter))
+
+                if btn_name:
+                    v = self.tool_btn[tool].get()
+                    if v in (1, 2):
+                        self._write_var_text(btn_name, "primary" if v == 1 else "secondary")
+
+            # Toggles
+            for name, (fname, _help) in TOGGLES.items():
+                base = os.path.splitext(fname)[0]
+                if name == "Auto Honk":
+                    val = "enabled" if self.toggle_vars[name].get() else "disabled"
+                    self._write_var_text(base, val)
+                elif name == "Headtracker Docking Control":
+                    self._write_var_text(base, "1" if self.toggle_vars[name].get() else "0")
+                else:
+                    self._write_var_text(base, str(self.toggle_vars[name].get()))
+
+            # Announcement Toggles - now handled by config.json only, skip .txt files
+            # Save announcement preferences to config.json
+            self._save_announcement_preferences()
+
+            # Timers (clamped to allowed range)
+            for name, spec in TIMERS.items():
+                fname, lo, hi, _help = spec
+                base = os.path.splitext(fname)[0]
+                try:
+                    raw = self.timer_vars[name].get()
+                    raw = round(raw, 1) if name in self._DECIMAL_TIMERS else int(raw)
+                except Exception:
+                    raw = lo
+                val = max(lo, min(hi, raw))
+                self.timer_vars[name].set(val)
+                self._write_var_text(base, str(val))
+
+            # Laser Mining Extra Repeat Count
+            if hasattr(self, 'laser_extra_repeat_var'):
+                try:
+                    count = self.laser_extra_repeat_var.get()
+                    # Clamp to valid range (1-10)
+                    count = max(1, min(10, count))
+                    self._write_var_text("laserminingextra_count", str(count))
+                    print(f"[SAVE] Saved laser extra repeat count: {count}")
+                except Exception as e:
+                    log.error(f"[SAVE] Error saving laser extra repeat count: {e}")
+
+            self._set_status("Settings saved to VoiceAttack Variables.")
+        except Exception as e:
+            messagebox.showerror("Save failed", str(e))
+
+    def _current_mapping(self) -> Dict[str, Any]:
+        # Exclude Core/Non-Core settings from ship presets
+        announcement_settings = {}
+        for k, v in self.announcement_vars.items():
+            if k not in ("Core Asteroids", "Non-Core Asteroids"):
+                announcement_settings[k] = v.get()
+        
+        preset_data = {
+            "Firegroups": {
+                t: {"fg": self.tool_fg[t].get(),
+                    "btn": (self.tool_btn[t].get() if t in self.tool_btn else None)}
+                for t in TOOL_ORDER
+            },
+            "Toggles": {k: v.get() for k, v in self.toggle_vars.items() if k not in PRESET_EXCLUDED_TOGGLES},
+            "Announcements": announcement_settings,
+            "Timers": {k: v.get() for k, v in self.timer_vars.items()},
+        }
+        
+        # Add laser mining extra repeat count if available
+        if hasattr(self, 'laser_extra_repeat_var'):
+            preset_data["LaserExtraRepeatCount"] = self.laser_extra_repeat_var.get()
+        
+        # Add prospector delay if available
+        if hasattr(self, 'prospector_delay_var'):
+            preset_data["ProspectorDelay"] = self.prospector_delay_var.get()
+
+        # Add linked announcement preset slot
+        if self._active_ship_announcement_slot:
+            preset_data["AnnouncementPresetSlot"] = self._active_ship_announcement_slot
+        
+        # Add thrust timing values if available
+        if hasattr(self, 'thrust_upduration_var'):
+            preset_data["ThrustUpDuration"] = self.thrust_upduration_var.get()
+        if hasattr(self, 'thrust_closed_var'):
+            preset_data["ThrustClosed"] = self.thrust_closed_var.get()
+        if hasattr(self, 'thrust_open_var'):
+            preset_data["ThrustOpen"] = self.thrust_open_var.get()
+        
+        return preset_data
+
+    def _apply_mapping(self, data: Dict[str, Any]) -> None:
+        for tool, spec in data.get("Firegroups", {}).items():
+            fg = spec.get("fg")
+            if isinstance(fg, str) and fg in FIREGROUPS and tool in self.tool_fg:
+                self.tool_fg[tool].set(fg)
+            btn = spec.get("btn")
+            if tool in self.tool_btn and isinstance(btn, int) and btn in (1, 2):
+                self.tool_btn[tool].set(btn)
+        toggles_data = data.get("Toggles", {}).copy()
+        for old_key in ("Target", "Auto Deselect Target"):
+            if old_key in toggles_data:
+                toggles_data.setdefault("Auto Deselect Prospector", toggles_data.pop(old_key))
+        for k, v in toggles_data.items():
+            if k in self.toggle_vars and k not in PRESET_EXCLUDED_TOGGLES:
+                self.toggle_vars[k].set(int(v))
+        # Toggles missing from an older preset default to off, so a discarded
+        # in-memory change doesn't survive after re-loading the preset
+        for k in self.toggle_vars:
+            if k not in toggles_data and k not in PRESET_EXCLUDED_TOGGLES:
+                self.toggle_vars[k].set(0)
+        
+        # Handle announcements: if section exists, load it; if not, set all to disabled (0)
+        # BUT exclude Core/Non-Core settings from ship presets
+        announcements_data = data.get("Announcements", {})
+        if announcements_data:
+            # Load announcement settings from preset (excluding Core/Non-Core)
+            for k, v in announcements_data.items():
+                if k in self.announcement_vars and k not in ("Core Asteroids", "Non-Core Asteroids"):
+                    self.announcement_vars[k].set(int(v))
+        else:
+            # No announcements in preset (old preset): set non-Core/Non-Core to disabled for consistency
+            for k in self.announcement_vars:
+                if k not in ("Core Asteroids", "Non-Core Asteroids"):
+                    self.announcement_vars[k].set(0)
+        
+        for k, v in data.get("Timers", {}).items():
+            # Migrate old timer key to new key
+            if k == "Delay before selecting prospector target after laser mining":
+                k = "Delay before targeting the prospector after launching"
+            if k == "Duration for additional laser periods (per cycle)":
+                k = "Duration for repeated mining cycles (per cycle)"
+            if k == "Boost Interval (For Core Mining Boost sequense )":
+                k = "Boost Interval (Core Mining)"
+            if k in self.timer_vars:
+                self.timer_vars[k].set(float(v) if k in self._DECIMAL_TIMERS else int(v))
+
+        # Load laser mining extra repeat count if available
+        if "LaserExtraRepeatCount" in data and hasattr(self, 'laser_extra_repeat_var'):
+            try:
+                count = int(data["LaserExtraRepeatCount"])
+                # Clamp to valid range (1-10)
+                count = max(1, min(10, count))
+                self.laser_extra_repeat_var.set(count)
+                # Update the status label
+                if hasattr(self, 'laser_extra_status_label'):
+                    times_text = t('voiceattack.time') if count == 1 else t('voiceattack.times')
+                    self.laser_extra_status_label.config(text=f"({t('voiceattack.will_run')} {count} {times_text})")
+                print(f"[PRESET] Loaded laser extra repeat count: {count}")
+            except Exception as e:
+                log.error(f"[PRESET] Error loading laser extra repeat count: {e}")
+        
+        # Load linked announcement preset slot
+        self._active_ship_announcement_slot = data.get("AnnouncementPresetSlot") or None
+
+        # Load prospector delay if available
+        if "ProspectorDelay" in data and hasattr(self, 'prospector_delay_var'):
+            try:
+                delay = float(data["ProspectorDelay"])
+                # Clamp to valid range (0.0-6.0)
+                delay = max(0.0, min(6.0, delay))
+                self.prospector_delay_var.set(delay)
+                self._save_prospector_delay()
+                print(f"[PRESET] Loaded prospector delay: {delay:.1f}s")
+            except Exception as e:
+                log.error(f"[PRESET] Error loading prospector delay: {e}")
+        
+        # Load thrust key hold duration if available
+        if "ThrustUpDuration" in data and hasattr(self, 'thrust_upduration_var'):
+            try:
+                delay = float(data["ThrustUpDuration"])
+                delay = max(0.5, min(3.5, delay))
+                self.thrust_upduration_var.set(delay)
+                self._save_thrust_upduration()
+                print(f"[PRESET] Loaded thrust up duration: {delay:.1f}s")
+            except Exception as e:
+                log.error(f"[PRESET] Error loading thrust up duration: {e}")
+
+        # Load thrust closed timing if available
+        if "ThrustClosed" in data and hasattr(self, 'thrust_closed_var'):
+            try:
+                delay = float(data["ThrustClosed"])
+                # Clamp to valid range (0.0-5.0)
+                delay = max(0.0, min(5.0, delay))
+                self.thrust_closed_var.set(delay)
+                self._save_thrust_closed()
+                print(f"[PRESET] Loaded thrust closed timing: {delay:.1f}s")
+            except Exception as e:
+                log.error(f"[PRESET] Error loading thrust closed timing: {e}")
+        
+        # Load thrust open timing if available
+        if "ThrustOpen" in data and hasattr(self, 'thrust_open_var'):
+            try:
+                delay = float(data["ThrustOpen"])
+                # Clamp to valid range (1.0-5.0)
+                delay = max(1.0, min(5.0, delay))
+                self.thrust_open_var.set(delay)
+                self._save_thrust_open()
+                print(f"[PRESET] Loaded thrust open timing: {delay:.1f}s")
+            except Exception as e:
+                log.error(f"[PRESET] Error loading thrust open timing: {e}")
+        
+        # IMPORTANT: Save all loaded values to Variables folder immediately
+        self._save_all_to_txt()
+        self._ship_preset_done('loaded')
