@@ -98,14 +98,17 @@ class AutoPricesTests(unittest.TestCase):
         view._show_best_prices.assert_not_called()
 
     def test_auto_prices_only_runs_when_enabled(self):
-        source = (ROOT / 'app' / 'ring_finder.py').read_text(encoding='utf-8-sig').splitlines()
-        calls = [i for i, line in enumerate(source)
-                 if re.search(r'self\._(present_auto_prices|prefetch_prices_new_system)\(', line)
-                 and 'def ' not in line]
-        self.assertTrue(calls)
-        for i in calls:
-            window = '\n'.join(source[max(0, i - 6):i + 1])
-            self.assertIn('prefetch_prices_var.get()', window, f'unguarded call at line {i + 1}')
+        found = False
+        for name in ('ring_finder.py', 'ring_finder_auto.py'):
+            source = (ROOT / 'app' / name).read_text(encoding='utf-8-sig').splitlines()
+            calls = [i for i, line in enumerate(source)
+                     if re.search(r'self\._(present_auto_prices|prefetch_prices_new_system)\(', line)
+                     and 'def ' not in line]
+            found = found or bool(calls)
+            for i in calls:
+                window = '\n'.join(source[max(0, i - 6):i + 1])
+                self.assertIn('prefetch_prices_var.get()', window, f'unguarded call in {name} line {i + 1}')
+        self.assertTrue(found)
 
 
 class RequestTests(unittest.TestCase):

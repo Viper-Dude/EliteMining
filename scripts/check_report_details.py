@@ -656,7 +656,7 @@ class ViewChecks(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         for target in ('report_details_view.get_reports_dir', 'reports_tab.get_reports_dir',
-                       'prospector_panel.get_reports_dir'):
+                       'prospector_panel.get_reports_dir', 'session_reports.get_reports_dir'):
             patcher = patch(target, return_value=str(self.dir))
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -874,7 +874,7 @@ class ViewChecks(unittest.TestCase):
             with self.subTest(writer=name), patch('config.os.replace', side_effect=locked_index) as replace_mock, \
                     patch.object(p, '_show_custom_comment_dialog', return_value='Unsaved'), \
                     patch('reports_tab.centered_info_dialog') as error_dialog, \
-                    patch('reports_tab.log'), patch('prospector_panel.log'):
+                    patch('reports_tab.log'), patch('prospector_panel.log'), patch('session_reports.log'):
                 action()
                 self.assertEqual([Path(call.args[1]) for call in replace_mock.call_args_list], destinations)
                 self.assertEqual(csv_path.read_bytes(), original_csv)
@@ -971,7 +971,8 @@ class ViewChecks(unittest.TestCase):
         (detailed / 'detailed_report_mappings.json').write_text(
             json.dumps({'11/16/26 12:00_Sol_A Ring': 'old.html'}), encoding='utf-8')
         p = self.panel
-        with patch('prospector_panel.get_reports_dir', return_value=str(self.dir)):
+        with patch('prospector_panel.get_reports_dir', return_value=str(self.dir)), \
+                patch('session_reports.get_reports_dir', return_value=str(self.dir)):
             p._show_report_details(self.item)
             p._rd_set_page('analysis')
             texts = self._texts(p._rd_page_body)

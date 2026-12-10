@@ -335,7 +335,7 @@ class StringTests(unittest.TestCase):
             self.assertEqual(missing, [], lang)
 
     def test_view_is_wired_into_the_results_switch(self):
-        rf = (ROOT / 'app' / 'ring_finder.py').read_text(encoding='utf-8')
+        rf = (ROOT / 'app' / 'ring_finder_ui.py').read_text(encoding='utf-8')
         self.assertIn("('best_mining', t('ring_finder.view_where_to_mine'))", rf)
         bmv = (ROOT / 'app' / 'best_minerals_view.py').read_text(encoding='utf-8')
         self.assertIn("view == 'best_mining'", bmv)

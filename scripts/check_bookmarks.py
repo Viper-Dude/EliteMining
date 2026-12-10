@@ -27,9 +27,9 @@ from user_database import UserDatabase
 from journal_parser import JournalParser
 from ui.striped_treeview import StripedTreeview
 
-Panel = load_methods('app/prospector_panel.py', 'ProspectorPanel', {
+Bookmarks = load_methods('app/bookmarks_panel.py', 'BookmarksPanelMixin', {
     '_save_bookmarks', '_bookmark_location_key', '_find_bookmark', '_bookmark_ring_type',
-    '_bookmark_yield', '_bookmark_material_key', '_canonical_material_name', '_bookmark_materials_display', '_bookmark_screenshot_folder', '_bookmark_screenshot_paths',
+    '_bookmark_yield', '_bookmark_material_key', '_bookmark_materials_display', '_bookmark_screenshot_folder', '_bookmark_screenshot_paths',
     '_cleanup_bookmark_screenshots', '_commit_bookmark', '_refresh_bookmarks',
     '_sort_bookmarks', '_bookmark_note_text', '_edit_bookmark_dialog', '_delete_bookmark',
     '_on_bookmark_search_changed', '_on_bookmark_filter_changed', '_sync_bookmark_last_mined',
@@ -37,7 +37,10 @@ Panel = load_methods('app/prospector_panel.py', 'ProspectorPanel', {
     '_add_bookmark_dialog', '_setup_bookmark_context_menu', '_show_bookmark_context_menu',
     '_copy_system_to_clipboard',
 })
-G = Panel._save_bookmarks.__globals__
+# Shared with the session code, so it stays in prospector_panel.py.
+Shared = load_methods('app/prospector_panel.py', 'ProspectorPanel', {'_canonical_material_name'})
+Panel = type('ProspectorPanel', (Bookmarks, Shared), {})
+G = Bookmarks._save_bookmarks.__globals__
 G.update(os=os, json=json, tempfile=tempfile, re=re, dt=dt, tk=tk, ttk=ttk,
          log=logging.getLogger('bookmarks-check'), centered_message=Mock(),
          centered_askyesno=Mock(return_value=True), session_date=session_date, JournalParser=JournalParser,
@@ -45,10 +48,11 @@ G.update(os=os, json=json, tempfile=tempfile, re=re, dt=dt, tk=tk, ttk=ttk,
          t=localization.t, get_material=localization.get_material,
          get_abbr=localization.get_abbr, to_english=localization.to_english,
          scaled_font=lambda size, *style: ('Segoe UI', size, *style), scaled_px=lambda n: n)
+Shared._canonical_material_name.__globals__.update(JournalParser=JournalParser, to_english=localization.to_english)
 
 # Load the UI builder with its Tk annotation, without importing or starting main.py.
-source = ast.parse((ROOT / 'app/prospector_panel.py').read_text(encoding='utf-8-sig'))
-original = next(n for n in source.body if isinstance(n, ast.ClassDef) and n.name == 'ProspectorPanel')
+source = ast.parse((ROOT / 'app/bookmarks_panel.py').read_text(encoding='utf-8-sig'))
+original = next(n for n in source.body if isinstance(n, ast.ClassDef) and n.name == 'BookmarksPanelMixin')
 builder = next(n for n in original.body if isinstance(n, ast.FunctionDef) and n.name == '_create_bookmarks_panel')
 exec(compile(ast.Module(body=[builder], type_ignores=[]), '<bookmarks-ui>', 'exec'), G)
 Panel._create_bookmarks_panel = G['_create_bookmarks_panel']

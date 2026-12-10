@@ -3,6 +3,7 @@ import csv
 import datetime as dt
 import glob
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -17,7 +18,10 @@ from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app'))
+from journal_parser import JournalParser
 from journal_reader import journal_resume_offset, read_complete_journal_lines
+from mining_statistics import MINERAL_SECTION, YIELD_SECTION, mineral_report_lines, yield_distribution, yield_report_lines
+from ring_refill import REFILL_LABEL_EVENTS
 
 
 def load_methods(path, names, namespace):
@@ -29,14 +33,17 @@ def load_methods(path, names, namespace):
 
 
 NAMESPACE = dict(globals(), MISSIONS_AVAILABLE=False, CHARTS_AVAILABLE=False,
+                 log=logging.getLogger('session-location-check'),
+                 announcer=Mock(), asteroid_log=Mock(), get_mission_tracker=lambda: None,
                  t=lambda key: key, _clean_name=lambda name: name,
                  _atomic_write_text=lambda path, text: Path(path).write_text(text, encoding='utf-8'))
 METHODS = load_methods(ROOT / 'app/prospector_panel.py', {
     '_read_initial_location_from_journal', '_extract_location_display',
-    '_attach_journal', '_handle_journal_events', '_session_start', '_session_stop',
-    '_save_session_report_with_timestamp', '_resolve_session_ring',
+    '_attach_journal', '_handle_journal_events', '_resolve_session_ring',
     'get_last_mined_lookup', '_get_csv_path',
 }, NAMESPACE)
+METHODS.update(load_methods(ROOT / 'app/session_lifecycle.py', {'_session_start', '_session_stop'}, NAMESPACE))
+METHODS.update(load_methods(ROOT / 'app/session_reports.py', {'_save_session_report_with_timestamp'}, NAMESPACE))
 DB_METHODS = load_methods(ROOT / 'app/user_database.py',
                           {'_normalize_body_name', 'bulk_get_ring_types'}, dict(globals()))
 
@@ -54,6 +61,12 @@ class Value:
 
 class SessionLocationChecks(unittest.TestCase):
     def setUp(self):
+        # A failed save must fail the test, not open an error window and wait for a click.
+        def no_dialog(title, message, *args, **kwargs):
+            raise AssertionError(message)
+        dialog = patch('tkinter.messagebox.showerror', side_effect=no_dialog)
+        dialog.start()
+        self.addCleanup(dialog.stop)
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.journal = Path(self.folder.name) / 'Journal.2026-11-17T191720.01.log'
@@ -87,6 +100,8 @@ class SessionLocationChecks(unittest.TestCase):
         p._pending_prospector_launches = 0
         p.session_analytics.get_live_summary.return_value = {}
         p.session_analytics.get_session_info.return_value = {}
+        p.session_analytics.get_yield_distribution.return_value = yield_distribution([])
+        p.session_analytics.get_mineral_distribution.return_value = {}
         p._read_initial_location_from_journal()
         p._session_start()
         p._attach_journal()

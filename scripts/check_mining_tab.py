@@ -93,6 +93,7 @@ class ReportChecks(unittest.TestCase):
         tracker = Mock()
         tracker.get_active_missions.return_value = []
         with patch('prospector_panel.get_reports_dir', return_value=self.folder.name), \
+             patch('session_reports.get_reports_dir', return_value=self.folder.name), \
              patch('prospector_panel.get_variables_dir', return_value=self.folder.name), \
              patch('path_utils.get_bookmarks_file', return_value=str(Path(self.folder.name) / 'bookmarks.json')), \
              patch('prospector_panel._load_cfg', return_value={}), \

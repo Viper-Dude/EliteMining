@@ -53,7 +53,8 @@ EDSM_GLOBALS.update(log=logging.getLogger('edsm-fill-test'),
                     translate_ring_type=lambda value: f'{value} (translated)',
                     translate_reserve_level=lambda value: value)
 Database = load_methods('app/user_database.py', 'UserDatabase', {'_normalize_body_name'})
-Saves = load_methods('app/ring_finder.py', 'RingFinder', {'_save_filter_settings', '_save_auto_search_state'})
+Saves = type('RingFinder', (load_methods('app/ring_finder.py', 'RingFinder', {'_save_filter_settings'}),
+                             load_methods('app/ring_finder_auto.py', 'RingFinderAutoMixin', {'_save_auto_search_state'})), {})
 
 
 class Parent:
@@ -996,8 +997,10 @@ class LocalRangeQueryTests(unittest.TestCase):
         self.finder._get_system_coords_from_edsm.assert_not_called()
 
 
-Display = load_methods('app/ring_finder.py', 'RingFinder', {'_finish_update_results', '_auto_search_new_system'})
-Display._auto_search_new_system.__globals__['log'] = logging.getLogger('auto-search-test')
+Display = type('RingFinder', (load_methods('app/ring_finder.py', 'RingFinder', {'_finish_update_results'}),
+                               load_methods('app/ring_finder_auto.py', 'RingFinderAutoMixin', {'_auto_search_new_system'})), {})
+for _method in (Display._finish_update_results, Display._auto_search_new_system):
+    _method.__globals__['log'] = logging.getLogger('auto-search-test')
 
 
 class StatusAndAutoSearchTests(unittest.TestCase):
@@ -1082,7 +1085,8 @@ class ResetFiltersPowerPlayTests(unittest.TestCase):
 
 class RingFinderSaveFailureTests(unittest.TestCase):
     def setUp(self):
-        Saves._save_filter_settings.__globals__.update(os=os, log=logging.getLogger('ring-save-test'))
+        for method in (Saves._save_filter_settings, Saves._save_auto_search_state):
+            method.__globals__.update(os=os, log=logging.getLogger('ring-save-test'))
         app_path = patch.object(sys, 'path', [str(ROOT / 'app')] + sys.path)
         app_path.start()
         self.addCleanup(app_path.stop)

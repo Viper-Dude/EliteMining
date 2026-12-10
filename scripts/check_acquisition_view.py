@@ -205,7 +205,7 @@ class PowerAndMenuTests(unittest.TestCase):
         self.assertIsNone(thread.call_args.kwargs['args'][2])
 
     def test_hotspot_menu_groups_view_items(self):
-        src = (ROOT / 'app' / 'ring_finder.py').read_text(encoding='utf-8')
+        src = (ROOT / 'app' / 'ring_finder_actions.py').read_text(encoding='utf-8')
         rank = src.index("('rank_minerals', 'context_menu.best_minerals_to_mine'")
         acq = src.index("('acquisition', 'context_menu.find_acquisition_targets'")
         self.assertLess(rank, acq)

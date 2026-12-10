@@ -18,7 +18,7 @@ from session_statistics_panel import (SessionStatisticsPanel, material_names, pr
 from mining_statistics import parse_mineral_performance
 
 methods = []
-for source in ('app/prospector_panel.py', 'app/reports_tab.py'):
+for source in ('app/session_reports.py', 'app/reports_tab.py'):
     tree = ast.parse((ROOT / source).read_text(encoding='utf-8'))
     for cls in (node for node in tree.body if isinstance(node, ast.ClassDef)):
         methods += [node for node in cls.body if isinstance(node, ast.FunctionDef) and node.name in

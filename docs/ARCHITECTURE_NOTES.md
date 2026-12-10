@@ -37,7 +37,7 @@ def _worker(self, arg):
     self.parent.after(0, lambda: self._complete(result))
 ```
 
-`ring_finder.py` imports `SystemFinderAPI` inline inside thread worker methods, not at module top.
+`ring_finder.py` and `ring_finder_save.py` import `SystemFinderAPI` inline inside thread worker methods, not at module top.
 
 ## Ring Finder Powerplay Fetch (Inara)
 
