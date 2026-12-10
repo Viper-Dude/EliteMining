@@ -55,6 +55,7 @@ Make `app/main.py` (and later `prospector_panel.py` and `ring_finder.py`) smalle
 | 4e | Reports rebuild and export methods into `app/reports_tab.py` | Done 29 Nov 2026, checks OK, app test pending | prospector_panel.py 7,525 |
 | 4f | Session tab builder (the Session block of `_build_ui`) into `app/session_tab.py` (`SessionTabMixin._build_session_tab(nb)`) | Done 8 Dec 2026; checks OK, app test pending | prospector_panel.py 6,949 (−664 from the move) |
 | 4g | Deleted the five unused standalone edit dialogs (`_show_edit_hotspots_dialog`, `_show_edit_visits_dialog`, `_show_overlap_dialog`, `_show_res_dialog`, `_show_edit_ring_type_dialog`); moved Edit Ring Data, Edit Comment and the six `_refresh_row_*` helpers into `app/ring_edit_dialogs.py` (`RingEditDialogsMixin`, logger `ring_finder`); shared display/parse helpers stay in `ring_finder.py` | Done 10 Dec 2026; moved methods AST-identical, the other 141 unchanged, undefined-name scans clean, `check_ring_finder_search.py` 68 OK, `check_search_stop.py` 32 OK; app test pending | ring_finder.py 5,842 (−1,238) |
+| 6 | Remaining `prospector_panel.py` and `ring_finder.py` blocks, one per chat (see Step 6) | Planned 10 Dec 2026 | prospector_panel.py 6,861, ring_finder.py 5,842 at the start |
 
 Line counts are physical lines, including blank lines.
 
@@ -124,3 +125,29 @@ Per-step procedure:
 6. Add the Progress row with main.py's new line count.
 
 Re-read the method list before patching, because parallel chats may have changed it. No commit between steps unless the user asks.
+
+## Step 6 — prospector_panel.py and ring_finder.py queue
+
+Same rules and per-step procedure as Step 5, one step per chat, in queue order. Start with: "Read docs/MAIN_SPLIT_HANDOFF.md and do step 6.N." Ranges are inclusive method ranges in the class as of 10 Dec 2026 (re-list them with an AST listing first). "Check scripts" lists scripts that mention a moved name; some only mock it, so read how each one loads the class before repointing. "Other modules" use some of the same names, usually on their own classes or via the instance, which a mixin keeps working.
+
+Extra rules for these two classes:
+
+- `RingFinder` mixins go before `ColumnVisibilityMixin`, as `RingEditDialogsMixin` did. `ProspectorPanel` mixins go after `SessionTabMixin`; `tk.Frame` stays the first base.
+- A method defined in the class beats every mixin; once it moves, the base order decides. Before patching, check that no moved name is also defined in another base (including `tk.Frame`/`tk.Misc` for `ProspectorPanel`), and afterwards assert each moved name resolves to the new mixin via `__mro__`. No clashes existed on 10 Dec 2026.
+- Use `logging.getLogger('ring_finder')` in `ring_finder.py` mixins, as `best_minerals_view.py` does, so log lines keep their source. For `prospector_panel.py` mixins, use whatever logger `prospector_panel.py` uses.
+- Moving a block can leave shared helpers behind. Keep a helper in the original file when other blocks or other modules use it; move it only when the moved block is its sole user.
+
+| Step | Module / mixin | Methods (inclusive range) | ~Lines | Check scripts | Risk, model |
+|---|---|---|---|---|---|
+| 6.1 | `bookmarks_panel.py` / `BookmarksPanelMixin` (from `prospector_panel.py`) | `_load_bookmarks` … `_copy_system_to_clipboard` (31 methods: bookmark file, panel, refresh, sort, filters, dialog, right-click menu) | 1,425 | `check_bookmarks.py`, `check_report_details.py`, `check_voiceattack_controls.py` | Low–medium (writes the bookmarks file); other modules: `ring_finder.py`, `reports_tab.py`, `report_details_view.py`, `va_bridge.py`, `backup_restore.py`, `main.py`. Opus medium |
+| 6.2 | `ring_finder_actions.py` / `RingFinderActionsMixin` | `_create_context_menu` … `_format_data_age` (26 methods: right-click menu, density menu, CSV export, copy, open Inara/EDSM/Spansh, find sell station, mineral picker) | 850 | `check_ring_finder_search.py`, `check_best_mining_view.py`, `check_merit_miner_view.py` | Low; keep `_ring_comment_text` and `_density_label` in the range only if nothing outside it uses them (the results tooltip uses `_ring_comment_text`). Opus medium |
+| 6.3 | `ring_finder_ui.py` / `RingFinderUiMixin` | `setup_ui` (one 979-line builder, as in step 4f) | 980 | None reference it; run `check_ring_finder_search.py`, `check_search_stop.py` | Medium (layout, Modern-only styling, nested functions); Opus high |
+| 6.4 | `prospector_overlay.py` / `ProspectorOverlayMixin` (from `prospector_panel.py`) | `_show_prospector_overlay_or_standard` … `_enhance_materials_with_yields_and_tph` (10 methods: overlay dispatch and formatting, yield and T/hr) | 460 | `check_mining_tab.py` | Low–medium (master overlay switch); other modules: `cargo_monitor.py`, `reports_tab.py`. Opus medium |
+| 6.5 | `ring_finder_auto.py` / `RingFinderAutoMixin` | `_setup_status_monitoring` … `_startup_auto_search` (21 methods: journal listener, Auto Search, Auto Prices prefetch, Auto Options menu, auto states) | 470 | `check_ring_finder_search.py`, `check_network_responsiveness.py`, `check_settings.py`, `check_route_planner.py` | Medium (Auto Switch idle guard, request-id guards, master overlay switch); other modules: `app_preferences.py`, `general_settings_tab.py`, `route_tab.py`, `main.py`. Opus high |
+| 6.6 | `ring_finder_save.py` / `RingFinderSaveMixin` | `_has_unsaved_spansh_rows` … `_fetch_reserve_levels_for_system` (15 methods: save to database, PowerPlay fetch, reserve update) | 660 | `check_ring_finder_search.py`, `check_network_responsiveness.py` | High (database writes, background threads); read `docs/ARCHITECTURE_NOTES.md` first; other modules: `best_minerals_view.py`, `cargo_monitor.py`, `system_tracking.py`, `main.py`. Opus high |
+| 6.7 | `session_lifecycle.py` / `SessionLifecycleMixin` (from `prospector_panel.py`) | `_session_start` … `_session_cancel` (12 methods: start, auto start/end and prompt-on-full toggles, cargo-full idle check and prompt, comment dialogs, stop, pause, cancel) | 825 | `check_mining_tab.py`, `check_journal_reading.py`, `check_report_details.py`, `check_session_location.py`, `check_settings.py` | High (ending and saving sessions); read `docs/FEATURE_RULES.md` first; many other modules call these. Opus high |
+| 6.8 | `session_reports.py` / `SessionReportsMixin` (from `prospector_panel.py`) | Session report save (`_save_session_report`, `_save_session_report_with_timestamp`), `_update_csv_with_session`, `_update_existing_csv_row`, the CSV validation/rebuild methods, `_calculate_session_statistics` … `_extract_session_type_from_data` (statistics, report screenshots, enhanced report mappings). Not contiguous: list exact names with an AST listing and grep check scripts before patching | 1,000 | Grep first | High (existing report files and CSV); read `docs/FEATURE_RULES.md` first. Opus high |
+
+Stay put: `_handle_journal_events` and `_summaries_from_event` (mining hot path), `_update_results` and `_insert_row_batch`/`_finish_update_results` (search hot path), the filter and status methods in `ring_finder.py`, and `user_database.py` (one class of independent DB methods). Steps 6.1–6.5 give most of the gain; do 6.6–6.8 only when work in those areas is planned.
+
+Each step adds its own Progress row (6.N) with the line count of the file it shrank.
