@@ -273,7 +273,8 @@ class JournalParser:
             'market_items': [],  # every commodity the own carrier's Market.json lists
             'market_updated': None,
             'commodity_names': {},
-            'trade_orders': {},  # commodity key -> {'sale'|'purchase': amount, 'price': price}
+            # commodity key -> {'sale'|'purchase': amount, 'price': price, 'timestamp': ts} or {'cancelled': True, 'timestamp': ts}
+            'trade_orders': {},
             'deliveries': {},  # local date -> {commodity key: tons moved or sold to the carrier}
             'deliveries_last_ts': None,
             'deliveries_backfilled': False,
@@ -550,6 +551,9 @@ class JournalParser:
         if event.get('CarrierType', 'FleetCarrier') != 'FleetCarrier':
             return
         if kind in self._CARRIER_CARGO_EVENTS and self._apply_carrier_cargo_event(self.carrier_data, event):
+            if kind == 'CarrierTradeOrder' and not getattr(self, '_suppress_carrier_notifications', False):
+                order = self.carrier_data['trade_orders'].get(self._commodity_key(event.get('Commodity')))
+                log.info(f"[FC] Carrier trade order {event.get('Commodity')}: {order}")
             self._notify_carrier_updated()
         handler = self._CARRIER_EVENT_HANDLERS.get(kind)
         if handler:
@@ -643,6 +647,9 @@ class JournalParser:
                 if k in self.carrier_data:
                     self.carrier_data[k] = v
             self.carrier_data['jump_history'] = self._clean_jump_history(self.carrier_data['jump_history'])
+            # Orders saved before they carried a time are rebuilt once from the journals
+            if any('timestamp' not in order for order in self.carrier_data['trade_orders'].values()):
+                self.carrier_data['deliveries_backfilled'] = False
             log.debug(f"[FC] Loaded saved carrier data for {self.carrier_data.get('name')}")
         except Exception as e:
             log.warning(f"[FC] Could not load saved carrier data: {e}")
@@ -738,12 +745,16 @@ class JournalParser:
             if not self._is_own_carrier(event):
                 return False
             key = self._commodity_key(event.get('Commodity'))
+            timestamp = event.get('timestamp') or ''
+            # Cancellations are kept so a cancel newer than the last Market.json can clear that row
             if event.get('CancelTrade'):
-                state['trade_orders'].pop(key, None)
+                state['trade_orders'][key] = {'cancelled': True, 'timestamp': timestamp}
             elif 'PurchaseOrder' in event:
-                state['trade_orders'][key] = {'purchase': event['PurchaseOrder'], 'price': event.get('Price')}
+                state['trade_orders'][key] = {'purchase': event['PurchaseOrder'], 'price': event.get('Price'),
+                                              'timestamp': timestamp}
             elif 'SaleOrder' in event:
-                state['trade_orders'][key] = {'sale': event['SaleOrder'], 'price': event.get('Price')}
+                state['trade_orders'][key] = {'sale': event['SaleOrder'], 'price': event.get('Price'),
+                                              'timestamp': timestamp}
             return True
         if kind == 'CargoTransfer':
             if not state['docked_at_carrier']:
@@ -811,6 +822,7 @@ class JournalParser:
             cd = self.carrier_data
             timestamp = market.get('timestamp') or ''
             if cd.get('market_updated') and timestamp <= cd['market_updated']:
+                log.info(f"[FC] Carrier market unchanged: Market.json from {timestamp} is not newer than stored data")
                 return
             items = []
             for item in market.get('Items', []):
@@ -821,6 +833,7 @@ class JournalParser:
                               'sale_price': item.get('BuyPrice', 0), 'buy_price': item.get('SellPrice', 0)})
             cd['market_items'] = items
             cd['market_updated'] = timestamp
+            log.info(f"[FC] Carrier market updated from Market.json: {len(items)} items, written {timestamp}")
             self._notify_carrier_updated()
         except Exception as e:
             log.warning(f"Error processing carrier Market.json: {e}")

@@ -119,6 +119,8 @@ class MarketHandler:
             
             # Record mtime only after a successful parse so a partial/empty write doesn't poison it
             self.last_market_mtime = file_mtime
+            log.info(f"Read Market.json: {station_name} ({market_data.get('StationType')}), "
+                     f"{len(commodities)} items, written {market_data.get('timestamp')}")
             if self.on_market_data:
                 try:
                     self.on_market_data(market_data)

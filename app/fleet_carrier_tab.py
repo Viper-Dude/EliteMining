@@ -117,8 +117,20 @@ def market_rows(cd: dict) -> tuple[list[tuple], int]:
     """Return the table rows, highest value first, and the total value for sale."""
     names = cd.get("commodity_names") or {}
     orders = cd.get("trade_orders") or {}
+    items = {item["key"]: item for item in cd.get("market_items") or []}
+    # Orders set after the last Market.json replace its prices; a commodity has one order at a time
+    updated = cd.get("market_updated") or ""
+    for key, order in orders.items():
+        if (order.get("timestamp") or "") <= updated or (order.get("cancelled") and key not in items):
+            continue
+        item = dict(key=key, stock=0, demand=0, sale_price=0, buy_price=0)
+        if "purchase" in order:
+            item.update(demand=order["purchase"], buy_price=order.get("price") or 0)
+        elif "sale" in order:
+            item.update(stock=order["sale"], sale_price=order.get("price") or 0)
+        items[key] = item
     rows = []
-    for item in cd.get("market_items") or []:
+    for item in items.values():
         if not _is_commodity(item["key"]):
             continue
         key, stock, demand = item["key"], item["stock"], item["demand"]

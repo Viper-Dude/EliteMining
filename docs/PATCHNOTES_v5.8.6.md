@@ -3,6 +3,7 @@
 
 ## New Features & Improvements
 
+- Fleet Carrier Commodities now shows new buy and sell orders right away, without reopening the carrier market.
 
 
 ## Bug Fixes
@@ -11,7 +12,7 @@
 - Hotspots Finder now keeps your chosen data source after an app restart, so Auto-Save stays available.
 
 
-### Voiceattack Profile
+### Voiceattack Profile - no  update (v5.8.0)
 
 
 

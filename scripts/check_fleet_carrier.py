@@ -106,7 +106,9 @@ class CarrierChecks(unittest.TestCase):
             self.parser.process_carrier_event(event)
         cd = self.parser.carrier_data
         self.assertEqual(list(cd['deliveries'].values()), [{'platinum': 100, 'painite': 7}])
-        self.assertEqual(cd['trade_orders'], {'osmium': {'purchase': 500, 'price': 1000}})
+        self.assertEqual(cd['trade_orders'], {
+            'osmium': {'purchase': 500, 'price': 1000, 'timestamp': '2026-11-01T11:04:00Z'},
+            'gold': {'cancelled': True, 'timestamp': '2026-11-01T11:06:00Z'}})
         self.assertFalse(cd['docked_at_carrier'])
         self.assertEqual(cd['commodity_names'], {'painite': 'Painite Journal'})
 
@@ -118,7 +120,7 @@ class CarrierChecks(unittest.TestCase):
         cd = self.parser.carrier_data
         self.assertTrue(cd['deliveries_backfilled'])
         self.assertEqual(list(cd['deliveries'].values()), [{'platinum': 100, 'painite': 7}])
-        self.assertEqual(set(cd['trade_orders']), {'osmium'})
+        self.assertEqual(set(cd['trade_orders']), {'osmium', 'gold'})
         self.assertEqual(cd['commodity_names'], {'painite': 'Painite Journal'})
         cd['deliveries'] = {}
         self.parser.backfill_carrier_deliveries([str(path)])
@@ -351,6 +353,27 @@ class CarrierUIChecks(unittest.TestCase):
         self.assertTrue(self.tab._market_tree.heading('commodity', 'text').endswith('▼'))
         self.tab._refresh(self.cd)
         self.assertEqual(names(), ['Platinum', 'Osmium', 'Meta-Alloys'])
+
+    def test_orders_newer_than_market_replace_its_prices(self):
+        self.cd.update(
+            market_updated='2026-11-27T00:49:11Z',
+            market_items=[dict(key='platinum', stock=10, demand=0, sale_price=1000, buy_price=0),
+                          dict(key='osmium', stock=0, demand=200, sale_price=0, buy_price=5000),
+                          dict(key='gold', stock=5, demand=0, sale_price=300, buy_price=0)],
+            trade_orders={'platinum': {'purchase': 40, 'price': 2000, 'timestamp': '2026-11-28T00:00:00Z'},
+                          'osmium': {'purchase': 999, 'price': 1, 'timestamp': '2026-11-26T00:00:00Z'},
+                          'gold': {'cancelled': True, 'timestamp': '2026-11-28T00:00:00Z'},
+                          'painite': {'sale': 3, 'price': 100, 'timestamp': '2026-11-28T00:00:00Z'},
+                          'silver': {'cancelled': True, 'timestamp': '2026-11-28T00:00:00Z'}},
+            deliveries={})
+        self.tab._refresh(self.cd)
+        market = {v[0]: v for v in (self.tab._market_tree.item(i, 'values')
+                                    for i in self.tab._market_tree.get_children())}
+        self.assertEqual(set(market), {'Platinum', 'Osmium', 'Gold', 'Painite'})
+        self.assertEqual(market['Platinum'][2:], ('2,000 cr', '40', '-', '-', '-', '40'))
+        self.assertEqual(market['Osmium'][2:], ('5,000 cr', '200', '-', '-', '-', '999'))
+        self.assertEqual(market['Gold'][2:], ('-',) * 6)
+        self.assertEqual(market['Painite'][2:], ('-', '-', '100 cr', '3', '300 cr', '-'))
 
     def test_small_wheel_steps_accumulate(self):
         self.tab._canvas.yview_scroll = Mock()
