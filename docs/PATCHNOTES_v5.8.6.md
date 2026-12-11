@@ -5,15 +5,13 @@
 
 - Fleet Carrier Commodities now shows when you set new buy and sell orders right away, without reopening the carrier market.
 
-
 ## Bug Fixes
 
 - Hotspots Finder no longer stops short of your Max Distance when searching Spansh for one mineral in one ring type.
 - Hotspots Finder now keeps your chosen data source after an app restart, so Auto-Save stays available.
 - Fleet Carrier Commodities now lists only goods your carrier is actually buying or selling, without old prices for goods it has none of.
 
-
 ### Voiceattack Profile - no  update (v5.8.0)
-
+After the latest Elite Dangerous game update, there may be some EliteAPI keybinds that no longer work and need to be set in the game's control settings.
 
 [![Discord](https://img.shields.io/badge/Discord%20Community-Join%20Server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/5dsF3UshRR)
