@@ -83,8 +83,7 @@ def make_view(reference='HIP 39418'):
     v.user_db = temp_db()
     v._lookup_system_coords = lambda name, is_cancelled=None: {'x': 0.0, 'y': 0.0, 'z': 0.0}
     v._sm_distance_var = Var('30')
-    v._sm_body_types = {'Rocky': 'Rocky body'}
-    v._sm_body_type_var = Var('Rocky')
+    v._sm_body_combo = Mock(selected=lambda: ['Rocky body', 'Icy body'])
     v._sm_volcanic_var = Var(True)
     v._sm_control = Mock(running=False)
     v._sm_refresh_controls = Mock()
@@ -132,8 +131,8 @@ class PayloadTests(unittest.TestCase):
         self.assertEqual((p['reference_system'], p['page']), ('Sol', 0))
 
     def test_body_type_and_volcanic_only(self):
-        f = SurfaceMiningMixin._sm_payload('Sol', 30, 'Rocky body', True, 1)['filters']
-        self.assertEqual(f['subtype'], {'value': ['Rocky body']})
+        f = SurfaceMiningMixin._sm_payload('Sol', 30, ['Rocky body', 'Icy body'], True, 1)['filters']
+        self.assertEqual(f['subtype'], {'value': ['Rocky body', 'Icy body']})
         self.assertNotIn('No volcanism', f['volcanism_type']['value'])
         self.assertEqual(len(f['volcanism_type']['value']), 21)
         self.assertEqual(len(set(VOLCANIC_TYPES)), 21)
@@ -281,6 +280,8 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual([r['system_name'] for r in self.db.search_surface_bodies(ref, 30)], ['Near', 'Icy', 'Mid'])
         self.assertEqual([r['system_name'] for r in self.db.search_surface_bodies(ref, 30, 'Rocky body')],
                          ['Near', 'Mid'])
+        self.assertEqual([r['system_name'] for r in self.db.search_surface_bodies(ref, 30, ['Rocky body', 'Icy body'])],
+                         ['Near', 'Icy', 'Mid'])
         self.assertEqual([r['system_name'] for r in self.db.search_surface_bodies(ref, 30, '', True)], ['Icy', 'Mid'])
 
 
@@ -348,7 +349,7 @@ class RunTests(unittest.TestCase):
         with patch('surface_mining_view.threading.Thread') as thread:
             v._sm_start()
         self.assertEqual(v._results_view_var.value, 'surface_mining')
-        self.assertEqual(thread.call_args.kwargs['args'][1:5], ('HIP 39418', 30.0, 'Rocky body', True))
+        self.assertEqual(thread.call_args.kwargs['args'][1:5], ('HIP 39418', 30.0, ['Rocky body', 'Icy body'], True))
 
     def test_no_reference_gives_hint_and_no_worker(self):
         v = make_view(reference='')

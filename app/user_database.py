@@ -2963,7 +2963,7 @@ class UserDatabase:
         except Exception as e:
             log.error(f"Error updating surface body scan: {e}")
 
-    def search_surface_bodies(self, ref: Dict[str, float], max_distance: float, body_type: str = '',
+    def search_surface_bodies(self, ref: Dict[str, float], max_distance: float, body_type: str | list[str] = '',
                               volcanic_only: bool = False) -> List[Dict[str, Any]]:
         """Saved surface bodies within max_distance Ly of ref ({'x','y','z'}), nearest first."""
         try:
@@ -2974,8 +2974,9 @@ class UserDatabase:
                        AND COALESCE(mining_locations, 0) > 0'''
             params = [rx - d, rx + d, ry - d, ry + d, rz - d, rz + d]
             if body_type:
-                sql += ' AND body_type = ?'
-                params.append(body_type)
+                types = [body_type] if isinstance(body_type, str) else body_type
+                sql += ' AND body_type IN (' + ','.join('?' for _ in types) + ')'
+                params.extend(types)
             if volcanic_only:
                 sql += " AND volcanism IS NOT NULL AND volcanism NOT IN ('', 'No volcanism')"
             with sqlite3.connect(self.db_path) as conn:

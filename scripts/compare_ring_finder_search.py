@@ -121,7 +121,7 @@ def run(ref, mineral, second=None, source="both", ring_type="All", dist=50, max_
     with contextlib.redirect_stdout(out):
         rf._search_worker(ref, ring_type, mineral, True, float(dist), None, max_results, min_hot,
                           False, False, source, False, rf._search_generation, 'Any', 'Any', False,
-                          stop_at_limit, False, None, second_material=second, same_ring=same_ring,
+                          stop_at_limit, False, None, additional_minerals=[second] if second else (), same_ring=same_ring,
                           reserve_filter=reserve_display)
     rows = captured.get('rows', [])
     if unvisited:

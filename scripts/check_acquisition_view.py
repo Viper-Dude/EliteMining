@@ -47,7 +47,11 @@ def make_view(system=''):
               'status': '', 'hint': '', 'spin': 0, 'spinning': True,
               'system_by_row': {}, 'station_by_row': {}, 'source_by_row': {}}
     v._acq_all_label = 'All Minerals'
-    v._acq_mineral_var = Var('All Minerals')
+    selected = Var([])
+    v._acq_mineral_combo = Mock(cget=Mock(return_value=('Platinum', 'Painite', 'Low Temp Diamonds')),
+                               selected=selected.get)
+    v._acq_mineral_combo.set_selected.side_effect = lambda values: selected.set(
+        [values] if isinstance(values, str) else values)
     v._acq_control = Mock(running=False)
     v._acq_fill = Mock()
     v._acq_refresh_controls = Mock()
@@ -109,6 +113,23 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(v._acq['state'], 'Fortified')
         self.assertEqual(v._acq['count'], 0)
 
+    def test_worker_only_prices_the_checked_minerals_and_shows_each_buyers_best(self):
+        v = make_view('Sol')
+        v._acquisition_reference_materials = Mock(return_value=['Platinum', 'Painite', 'Monazite'])
+        v._show_acquisition_search_results = Mock()
+        states = {'Sol': {'power_state': 'Fortified'}}
+        nearby = {'Buyer': {'distance': 5}}
+        prices = {'Platinum': 200000, 'Painite': 300000}
+        with patch.object(SystemFinderAPI, '_batch_get_powerplay', return_value=states), \
+                patch.object(SystemFinderAPI, '_fetch_spansh_powerplay_systems', return_value=nearby), \
+                patch.object(SystemFinderAPI, '_prefer_newer_powerplay', return_value=nearby), \
+                patch('marketplace_api.MarketplaceAPI.search_buyers',
+                      side_effect=lambda mineral, *args, **kwargs: [
+                          {'systemName': 'Buyer', 'sellPrice': prices[mineral]}]) as search:
+            v._acquisition_search_worker('Sol', ('Platinum', 'Painite'), Control())
+        self.assertCountEqual([call.args[0] for call in search.call_args_list], ['Platinum', 'Painite'])
+        self.assertEqual(v._show_acquisition_search_results.call_args.args[6], {'Buyer': 'Painite'})
+
     def test_results_fill_table_and_report_count(self):
         v = make_view('Sol')
         rows = [('Buyer', {'distance': 5})]
@@ -135,16 +156,16 @@ class StartTests(unittest.TestCase):
 
     def test_new_system_resets_mineral_same_system_keeps_it(self):
         v = make_view('Sol')
-        v._acq_mineral_var.set('Platinum')
+        v._acq_mineral_combo.set_selected(['Platinum', 'Painite'])
         thread = self.start(v, 'sol')
-        self.assertEqual(thread.call_args.kwargs['args'][2], 'Platinum')
+        self.assertEqual(thread.call_args.kwargs['args'][2], ('Platinum', 'Painite'))
         thread = self.start(v, 'LTT 4835')
-        self.assertEqual(v._acq_mineral_var.value, 'All Minerals')
+        self.assertEqual(v._acq_mineral_combo.selected(), [])
         self.assertIsNone(thread.call_args.kwargs['args'][2])
 
     def test_low_temp_diamonds_name(self):
         v = make_view()
-        v._acq_mineral_var.set('Low Temp Diamonds')
+        v._acq_mineral_combo.set_selected('Low Temp Diamonds')
         self.assertEqual(v._acq_mineral_filter(), 'Low Temperature Diamonds')
 
     def test_right_click_entry_uses_row_system(self):
@@ -195,8 +216,6 @@ class PowerAndMenuTests(unittest.TestCase):
 
     def test_start_keeps_mineral_handed_over(self):
         v = make_view('Sol')
-        v._acq_mineral_combo = Mock()
-        v._acq_mineral_combo.cget.return_value = ('All Minerals', 'Platinum')
         with patch('acquisition_view.threading.Thread') as thread:
             v._acq_start('LTT 4835', 'Platinum')
         self.assertEqual(thread.call_args.kwargs['args'][2], 'Platinum')

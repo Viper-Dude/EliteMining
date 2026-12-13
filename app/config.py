@@ -297,16 +297,19 @@ def save_pp_mode(enabled: bool) -> None:
     cfg["pp_mode"] = enabled
     _save_cfg(cfg)
 
-def load_reverse_search_mineral() -> str:
-    """Load the persisted mineral filter for Find Best Mining System, English name
-    (or "" for All Minerals) - so it stays selected across sessions."""
+def load_reverse_search_minerals() -> List[str]:
+    """Load Where to Mine selections, including an older saved single mineral."""
     cfg = _load_cfg()
-    return cfg.get("reverse_search_mineral", "")
+    minerals = cfg.get("reverse_search_minerals")
+    if isinstance(minerals, list):
+        return [mineral for mineral in minerals if isinstance(mineral, str) and mineral]
+    legacy = cfg.get("reverse_search_mineral", "")
+    return [legacy] if isinstance(legacy, str) and legacy else []
 
-def save_reverse_search_mineral(mineral: str) -> None:
-    """Save the mineral filter for Find Best Mining System to config"""
+
+def save_reverse_search_minerals(minerals: List[str]) -> None:
     cfg = _load_cfg()
-    cfg["reverse_search_mineral"] = mineral
+    cfg["reverse_search_minerals"] = minerals
     _save_cfg(cfg)
 
 def load_reverse_search_column_widths() -> Dict[str, int]:

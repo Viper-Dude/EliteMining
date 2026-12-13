@@ -245,14 +245,14 @@ class RingFinderActionsMixin:
                 else:
                     # Single select mode - show full menu
                     # Enable/disable "Find Sell Station" based on mineral selection
-                    mineral_display = self.specific_material_var.get()
+                    mineral_display = self._primary_mineral()
                     mineral = self._to_english(mineral_display)
                     is_specific_mineral = not self._is_all_minerals(mineral)
                     sel = self.results_tree.selection()
                     sel_vals = self.results_tree.item(sel[0], 'values') if sel else ()
                     has_row_minerals = len(sel_vals) > 8 and bool(self._parse_materials_from_hotspots(sel_vals[8]))
                     
-                    if is_specific_mineral or has_row_minerals:
+                    if (is_specific_mineral and len(self.specific_material_combo.selected()) == 1) or has_row_minerals:
                         self._ctx_config(self._ctx_idx['find_sell_station'], state="normal")
                     else:
                         self._ctx_config(self._ctx_idx['find_sell_station'], state="disabled")
@@ -630,7 +630,7 @@ class RingFinderActionsMixin:
         if not values or len(values) < 3:
             return
         
-        if self._is_all_minerals(self._to_english(self.specific_material_var.get())):
+        if len(self.specific_material_combo.selected()) != 1:
             self._find_sell_station_all_minerals(values)
             return
 
@@ -721,7 +721,8 @@ class RingFinderActionsMixin:
         tab.ref_var.set(system_name)
         tab.set_minerals(minerals)
         tab.age_var.set(main_app._age_map.get('8 hours', '8 hours'))
-        tab.station_var.set(main_app._station_type_map.get('All', 'All'))
+        tab.station_combo.set_selected([])
+        tab._on_station_type_change()
         tab.exclude_carriers_var.set(False)
         tab.large_pad_var.set(False)
         main_app.after(100, tab.start_search)
@@ -754,7 +755,7 @@ class RingFinderActionsMixin:
             mineral = mineral_override
         else:
             # Get the currently selected mineral from the dropdown (already validated in context menu)
-            mineral_display = self.specific_material_var.get()
+            mineral_display = self._primary_mineral()
             mineral = self._to_english(mineral_display)
         
         # Get main_app through prospector_panel
@@ -806,10 +807,11 @@ class RingFinderActionsMixin:
                     main_app.marketplace_order_by.set(localized_highest)
                 
                 # Set station filter to "All"
-                if hasattr(main_app, 'marketplace_station_type') and hasattr(main_app, '_station_type_map'):
-                    # Get localized value for "All"
-                    localized_all = main_app._station_type_map.get('All', 'All')
-                    main_app.marketplace_station_type.set(localized_all)
+                if hasattr(main_app, 'marketplace_station_type'):
+                    station_types = main_app.marketplace_station_type
+                    station_types.set_selected([])
+                    main_app._sync_market_carrier_filter(
+                        station_types.selected(), main_app.marketplace_exclude_carriers, main_app.marketplace_exclude_cb)
                 
                 # Uncheck "Exclude Carriers"
                 if hasattr(main_app, 'marketplace_exclude_carriers'):

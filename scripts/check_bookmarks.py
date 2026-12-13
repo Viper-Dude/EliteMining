@@ -25,6 +25,7 @@ from mining_statistics import session_date
 from column_visibility_helper import ColumnVisibilityMixin, displayed_column
 from user_database import UserDatabase
 from journal_parser import JournalParser
+from ui.checkbox_dropdown import CheckboxDropdown
 from ui.striped_treeview import StripedTreeview
 
 Bookmarks = load_methods('app/bookmarks_panel.py', 'BookmarksPanelMixin', {
@@ -45,6 +46,7 @@ G.update(os=os, json=json, tempfile=tempfile, re=re, dt=dt, tk=tk, ttk=ttk,
          log=logging.getLogger('bookmarks-check'), centered_message=Mock(),
          centered_askyesno=Mock(return_value=True), session_date=session_date, JournalParser=JournalParser,
          displayed_column=displayed_column, get_app_icon_path=lambda: None, StripedTreeview=StripedTreeview,
+         CheckboxDropdown=CheckboxDropdown,
          t=localization.t, get_material=localization.get_material,
          get_abbr=localization.get_abbr, to_english=localization.to_english,
          scaled_font=lambda size, *style: ('Segoe UI', size, *style), scaled_px=lambda n: n)
@@ -148,10 +150,12 @@ class BookmarkChecks(unittest.TestCase):
         self.p._bookmark_sort_col = None
         self.p._bookmark_sort_dirs = {}
         self.p.bookmark_filter_var = Mock(get=lambda: self.filter)
-        self.p.bookmark_mineral_var = Mock(get=lambda: self.mineral)
-        self.p.bookmark_ring_type_var = Mock(get=lambda: self.ring_type)
+        self.p.bookmark_mineral_combo = Mock(selected=lambda: self.minerals or (
+            [] if self.mineral == localization.t('bookmarks.all_minerals') else [self.mineral]))
+        self.p.bookmark_ring_type_combo = Mock(selected=lambda: self.ring_types)
         self.p.bookmark_search_var = Mock(get=lambda: self.search)
-        self.filter, self.mineral, self.ring_type, self.search = 'all', 'All Minerals', 'Ring Type', ''
+        self.filter, self.mineral, self.ring_types, self.search = 'all', 'All Minerals', [], ''
+        self.minerals = []
         self.p._bookmark_filter_display_to_key = {key: key for key in (
             'high_yield', 'medium_yield', 'low_yield', 'hotspot_locations')}
         self.db = Mock()
@@ -201,6 +205,19 @@ class BookmarkChecks(unittest.TestCase):
         self.mineral = 'Platinum'
         self.assertEqual(self.refresh().get_children(), ('1',))
 
+    def test_multiple_minerals_match_any_and_show_the_best_selected_rate(self):
+        self.minerals = ['Platinum', 'Painite']
+        self.p.bookmarks_data = [
+            self.bookmark(materials='Platinum, Painite, Monazite',
+                          mineral_tph={'Platinum': 300, 'Painite': 500, 'Monazite': 900}),
+            self.bookmark(materials='Platinum', mineral_tph={'Platinum': 650}),
+            self.bookmark(materials='Monazite', mineral_tph={'Monazite': 900}),
+        ]
+        tree = self.refresh()
+        self.assertEqual(tree.get_children(), ('0', '1'))
+        self.assertEqual(tree.set('0', 'avg_yield'), '500.0 T/hr')
+        self.assertEqual(tree.set('1', 'avg_yield'), '650.0 T/hr')
+
     def test_yield_boundaries_match_labels(self):
         self.p.bookmarks_data = [self.bookmark(avg_yield=str(v)) for v in (99.9, 100, 499.9, 500, 999.9, 1000)]
         for choice, expected in [('low_yield', ('1', '2')), ('medium_yield', ('3', '4')), ('high_yield', ('5',))]:
@@ -221,7 +238,7 @@ class BookmarkChecks(unittest.TestCase):
     def test_ring_types_work_in_both_languages_and_for_legacy_values(self):
         for lang in ('en', 'de'):
             localization.init(lang)
-            self.mineral, self.ring_type = localization.t('bookmarks.all_minerals'), localization.t('ring_finder.metallic')
+            self.mineral, self.ring_types = localization.t('bookmarks.all_minerals'), ['Metallic', 'Rocky']
             self.p.bookmarks_data = [self.bookmark(hotspot='Metallic'), self.bookmark(hotspot='Metallisch'), self.bookmark(hotspot='Icy')]
             self.assertEqual(set(self.refresh().get_children()), {'0', '1'})
 
@@ -470,6 +487,10 @@ class BookmarkChecks(unittest.TestCase):
             ui._create_bookmarks_panel(ui)
             tree = ui.bookmarks_tree
             root.update_idletasks()
+            ui.bookmark_ring_type_combo.set_selected(['Metallic', 'Rocky'])
+            ui.bookmark_mineral_combo.set_selected(['Platinum', 'Painite'])
+            self.assertEqual(ui.bookmark_ring_type_combo.selected(), ['Metallic', 'Rocky'])
+            self.assertEqual(ui.bookmark_mineral_combo.selected(), ['Platinum', 'Painite'])
             self.assertEqual(tree.column('system', 'width'), 320)
             self.assertNotIn('notes', tree['displaycolumns'])
             self.assertEqual(tree['displaycolumns'][:2], ('system', 'body'))

@@ -6,11 +6,11 @@ mined at a Fortified/Stronghold system. Mixed into RingFinder (ring_finder.py).
 import threading
 import tkinter as tk
 from tkinter import ttk
-from typing import Optional
 
 from carrier_names import station_display_name
 from column_visibility_helper import displayed_column
 from core.constants import MENU_COLORS
+from ui.checkbox_dropdown import CheckboxDropdown
 from ui.search_control import SearchControl
 from ui.striped_treeview import StripedTreeview
 from ui.table_sort import TableSorter
@@ -72,7 +72,7 @@ class AcquisitionMixin:
         """Build the Acquisition view (hidden) inside the results area. Filled by the
         right-click "Find Acquisition Systems" action and by clicking Acquisition."""
         import tkinter.font as tkfont
-        from config import scaled_font, scaled_px, load_theme
+        from config import scaled_font, scaled_px, load_theme, load_ui_scale
         from ui.cell_tooltip import attach_cell_tooltip
 
         current_theme = load_theme()
@@ -102,11 +102,11 @@ class AcquisitionMixin:
         available = self._get_available_materials()
         extra = {self._format_material_for_display(m)
                  for ring, mins in self.NON_HOTSPOT_RING_MINERALS.items() if ring != 'Icy' for m in mins}
-        self._acq_mineral_var = tk.StringVar(value=self._acq_all_label)
-        self._acq_mineral_combo = ttk.Combobox(top_row, textvariable=self._acq_mineral_var, width=20, state="readonly",
-                                               values=(self._acq_all_label,) + tuple(sorted(set(available[1:]) | extra)))
+        self._acq_mineral_combo = CheckboxDropdown(
+            top_row, {label: label for label in sorted(set(available[1:]) | extra)},
+            self._acq_all_label, current_theme, load_ui_scale(), width=20, allow_clear=True,
+        )
         self._acq_mineral_combo.pack(side="right", padx=(0, 8))
-        self._acq_mineral_combo.bind('<<ComboboxSelected>>', self._acq_on_mineral_selected, add='+')
 
         self._acq_name_label = ttk.Label(top_row, text="", font=scaled_font(9, "bold"))
         self._acq_name_label.pack(side="left")
@@ -217,7 +217,9 @@ class AcquisitionMixin:
         text = self._acq_tree.heading(col, "text")
         return max(self._acq_heading_font.measure(text) + self._acq_header_pad, scaled_px(50))
 
-    def _acq_price_header(self, mineral_filter: Optional[str]) -> str:
+    def _acq_price_header(self, mineral_filter: str | tuple[str, ...] | None) -> str:
+        if isinstance(mineral_filter, tuple):
+            return t('ring_finder.col_price')
         mineral = self._format_material_for_display(mineral_filter) if mineral_filter else t('ring_finder.all_minerals')
         return t('ring_finder.acquisition_search_col_price').format(mineral=mineral)
 
@@ -286,12 +288,11 @@ class AcquisitionMixin:
 
     # --- running a search ----------------------------------------------------------
 
-    def _acq_mineral_filter(self) -> Optional[str]:
-        display = self._acq_mineral_var.get()
-        if display == self._acq_all_label:
-            return None
-        mineral = self._to_english(display)
-        return "Low Temperature Diamonds" if mineral == "Low Temp Diamonds" else mineral
+    def _acq_mineral_filter(self) -> str | tuple[str, ...] | None:
+        minerals = tuple(self._to_english(label) for label in self._acq_mineral_combo.selected())
+        minerals = tuple("Low Temperature Diamonds" if mineral == "Low Temp Diamonds" else mineral
+                         for mineral in minerals)
+        return minerals[0] if len(minerals) == 1 else (minerals or None)
 
     def _acq_start(self, system_name: str, mineral_display: str = None):
         """Search system_name and switch to the Acquisition view. A new system starts on
@@ -299,9 +300,9 @@ class AcquisitionMixin:
         the mineral picker keep the chosen mineral."""
         acq = self._acq
         if mineral_display and mineral_display in self._acq_mineral_combo.cget('values'):
-            self._acq_mineral_var.set(mineral_display)
+            self._acq_mineral_combo.set_selected(mineral_display)
         elif system_name.lower() != acq['system'].lower():
-            self._acq_mineral_var.set(self._acq_all_label)
+            self._acq_mineral_combo.set_selected([])
         mineral_filter = self._acq_mineral_filter()
         acq.update(system=system_name, state='', radius=None, mineral=mineral_filter, busy=True, hint='', count=0, owner='',
                    status=t('ring_finder.acquisition_search_checking').format(system=system_name))
@@ -354,12 +355,7 @@ class AcquisitionMixin:
         elif self._acq['system']:
             self._acq_start(self._acq['system'])
 
-    def _acq_on_mineral_selected(self, event=None):
-        self._acq_mineral_combo.selection_clear()
-        if self._acq['system']:
-            self._acq_start(self._acq['system'])
-
-    def _acquisition_search_worker(self, reference_system: str, mineral_filter: Optional[str], control):
+    def _acquisition_search_worker(self, reference_system: str, mineral_filter: str | tuple[str, ...] | None, control):
         """Background worker: determine reference_system's own PowerPlay state
         (cache-first, Spansh fallback), pick the matching 20/30 Ly acquisition radius,
         then list nearby Unoccupied systems within it - each with the selected mineral's
@@ -395,7 +391,10 @@ class AcquisitionMixin:
         # mineral_filter=None ("All Minerals") means: check every mineral known to be
         # mined at reference_system, and keep whichever prices best per candidate -
         # a Fortified/Stronghold system often mines more than one commodity.
-        minerals_to_check = [mineral_filter] if mineral_filter else self._acquisition_reference_materials(reference_system)
+        if isinstance(mineral_filter, str):
+            minerals_to_check = [mineral_filter]
+        else:
+            minerals_to_check = mineral_filter or self._acquisition_reference_materials(reference_system)
         results, sell_prices, best_mineral, best_rows = self._acq_find_sell_targets(
             reference_system, radius, minerals_to_check, control.is_cancelled)
 
@@ -472,20 +471,25 @@ class AcquisitionMixin:
         self._acq_fill([], self._acq['mineral'], {}, {}, {})
 
     def _show_acquisition_search_results(self, reference_system: str, power_state: str, radius: float,
-                                         results: list, mineral_filter: Optional[str], sell_prices: dict,
+                                         results: list, mineral_filter: str | tuple[str, ...] | None, sell_prices: dict,
                                          best_mineral: dict, best_rows: dict = None, owner: str = ''):
         acq = self._acq
         acq['state'] = power_state
         acq['owner'] = owner
         acq['radius'] = radius
-        mineral_display = self._format_material_for_display(mineral_filter) if mineral_filter else t('ring_finder.all_minerals')
+        if isinstance(mineral_filter, tuple):
+            mineral_display = t('ring_finder.acquisition_selected_minerals')
+        elif mineral_filter:
+            mineral_display = self._format_material_for_display(mineral_filter)
+        else:
+            mineral_display = t('ring_finder.all_minerals')
         acq['count'] = len(results)
         if not results:
             acq['hint'] = t('ring_finder.acquisition_search_no_candidates').format(
                 system=reference_system, state=power_state, radius=int(radius), mineral=mineral_display)
         self._acq_fill(results, mineral_filter, sell_prices, best_mineral, best_rows or {})
 
-    def _acq_fill(self, results: list, mineral_filter: Optional[str], sell_prices: dict,
+    def _acq_fill(self, results: list, mineral_filter: str | tuple[str, ...] | None, sell_prices: dict,
                   best_mineral: dict, best_rows: dict):
         from app_utils import format_market_source
         acq = self._acq
@@ -498,8 +502,7 @@ class AcquisitionMixin:
         tree.heading("Price", text=self._acq_price_header(mineral_filter))
         min_w = self._acq_min_width("Price")
         tree.column("Price", minwidth=min_w, width=max(tree.column("Price", "width"), min_w))
-        # Best Mineral only means something when "All Minerals" was searched
-        self._cv_set_force_hidden('acquisition_search', 'Mineral', mineral_filter is not None)
+        self._cv_set_force_hidden('acquisition_search', 'Mineral', isinstance(mineral_filter, str))
 
         for sys_name, sys_entry in results:
             power = sys_entry.get('controlling_power', '') or t('system_finder.pp_unoccupied')

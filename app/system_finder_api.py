@@ -128,7 +128,7 @@ class SystemFinderAPI:
 
     @classmethod
     def _query_spansh_powerplay_systems(cls, reference_system: str, max_distance: float,
-                                         power: str, pp_state: str, is_cancelled=None,
+                                         power: str, pp_state: str | tuple[str, ...], is_cancelled=None,
                                          all_pages: bool = False) -> Tuple[Dict[str, Dict], bool]:
         """
         Query Spansh's systems-search for authoritative Fortified/Stronghold power/state data,
@@ -208,7 +208,7 @@ class SystemFinderAPI:
 
     @classmethod
     def _fetch_spansh_powerplay_systems(cls, reference_system: str, max_distance: float,
-                                         power: str, pp_state: str, is_cancelled=None,
+                                         power: str, pp_state: str | tuple[str, ...], is_cancelled=None,
                                          all_pages: bool = False) -> Dict[str, Dict]:
         """Like _query_spansh_powerplay_systems, but returns only the systems."""
         return cls._query_spansh_powerplay_systems(
@@ -602,8 +602,13 @@ class SystemFinderAPI:
             log.debug(f"[POWERPLAY] Inara fetch error for {system_name!r}: {e}")
             return None
 
+    @staticmethod
+    def _selected_filter_values(value):
+        values = (value,) if isinstance(value, str) else (value or ())
+        return tuple(item for item in values if item not in ('Any', 'None', '-', ''))
+
     @classmethod
-    def search_systems(cls, reference_system: str, filters: Dict[str, str] = None,
+    def search_systems(cls, reference_system: str, filters: Dict[str, str | list[str] | tuple[str, ...]] = None,
                        max_results: int = None, progress_callback=None, is_cancelled=None) -> List[Dict]:
         """
         Search for systems using Spansh API with server-side filtering.
@@ -614,8 +619,9 @@ class SystemFinderAPI:
                 - security: 'Any' or specific value (High, Medium, Low, Anarchy)
                 - allegiance: 'Any' or specific value (Federation, Empire, Alliance, Independent)
                 - government: 'Any' or specific value
-                - state: 'Any' or specific value (War, Boom, Bust, etc.)
-                - economy: 'Any' or specific value
+                - state: 'Any', one faction state, or a list of faction states
+                - pp_state: 'Any', one Powerplay state, or a list of Powerplay states
+                - economy: 'Any', a single value, or a list of primary economies
                 - population: 'Any' or population range key
             max_results: Maximum number of results (default 100)
             progress_callback: Optional callback(current, total, message) for progress
@@ -631,26 +637,18 @@ class SystemFinderAPI:
         max_results = max_results or cls.MAX_RESULTS
         filters = filters or {}
 
-        # Expansion/Contested aren't in Spansh's index — cast a wider net so there's a
-        # reasonable pool of nearby systems to filter locally against the EDDN cache.
-        pp_state = filters.get('pp_state', 'Any')
-        local_only_pp = pp_state in cls.LOCAL_ONLY_PP_STATES
-        # Spansh filters on the faction's leftover journal state, which can outlive the state
-        # itself, so fetch a wider pool and keep only systems where it is still active.
-        bgs_state = filters.get('state', 'Any')
-        if bgs_state in ('Any', 'None', '-', ''):
-            bgs_state = None
-
-        # Build Spansh filter object
+        pp_states = cls._selected_filter_values(filters.get('pp_state'))
+        indexed_states = tuple(state for state in pp_states if state in cls.SPANSH_BACKED_PP_STATES)
+        local_states = set(pp_states) & set(cls.LOCAL_ONLY_PP_STATES)
+        bgs_states = set(cls._selected_filter_values(filters.get('state')))
         spansh_filters = cls._build_spansh_filters(filters)
 
-        # Build request payload
         payload = {
             'reference_system': reference_system,
-            'size': cls.MAX_RESULTS if (local_only_pp or bgs_state) else max_results,
+            'size': cls.MAX_RESULTS if (pp_states or bgs_states) else max_results,
             'sort': [{'distance': {'direction': 'asc'}}]
         }
-        
+
         if spansh_filters:
             payload['filters'] = spansh_filters
         
@@ -660,14 +658,20 @@ class SystemFinderAPI:
             if progress_callback:
                 progress_callback(20, 100, t('system_finder.searching'))
             
-            response = tracked_request('spansh', requests.post, cls.SPANSH_URL, json=payload, timeout=cls.TIMEOUT)
-            response.raise_for_status()
-            data = response.json()
-            
-            total_count = data.get('count', 0)
-            results = data.get('results', [])
-            
-            log.info(f"[SYSTEM_FINDER] Spansh returned {len(results)} of {total_count} matching systems")
+            queries = [payload]
+            if indexed_states and local_states:
+                # Local-only states need nearby candidates from outside the indexed state filter.
+                queries.append({**payload, 'filters': {key: value for key, value in spansh_filters.items()
+                                                      if key != 'power_state'}})
+            by_name = {}
+            for query in queries:
+                if is_cancelled and is_cancelled():
+                    return []
+                response = tracked_request('spansh', requests.post, cls.SPANSH_URL, json=query, timeout=cls.TIMEOUT)
+                response.raise_for_status()
+                for system in response.json().get('results', []):
+                    by_name.setdefault(system.get('name'), system)
+            results = list(by_name.values())
             
             if progress_callback:
                 progress_callback(80, 100, t('system_finder.processing').format(count=len(results)))
@@ -679,23 +683,26 @@ class SystemFinderAPI:
             system_names = [s.get('name', '') for s in results if s.get('name')]
             pp_cache = cls._batch_get_powerplay(system_names)
 
-            # For the 4 Spansh-backed PP states, also query Spansh directly and merge in
-            # whichever source has the newer 'updated_at' per system - same enrichment
-            # Ring Finder's _apply_powerplay_filter does, since the EDDN cache alone is
-            # often sparse/stale for systems the player hasn't personally visited.
-            if pp_state in cls.SPANSH_BACKED_PP_STATES:
-                power_filter = filters.get('power', 'Any')
-                spansh_pp = cls._fetch_spansh_powerplay_systems(
-                    reference_system, float('inf'), power_filter, pp_state, is_cancelled=is_cancelled)
+            # The indexed search already returned Powerplay data for these nearby systems.
+            if indexed_states:
                 to_persist = {}
-                for sys_name, entry in spansh_pp.items():
+                for system in results:
+                    if system.get('power_state') not in indexed_states or not system.get('name'):
+                        continue
+                    sys_name = system['name']
+                    entry = {
+                        'controlling_power': cls._normalize_power_name(
+                            system.get('controlling_power') or (system.get('power') or [None])[0]),
+                        'power_state': system['power_state'],
+                        'updated_at': system.get('updated_at', ''),
+                    }
                     cached = pp_cache.get(sys_name)
                     if cls._spansh_pp_should_replace_cache(entry, cached):
                         pp_cache[sys_name] = entry
                         to_persist[sys_name] = entry
                 if to_persist:
                     cls._store_powerplay_batch(to_persist)
-            elif pp_state == 'Any':
+            elif not pp_states:
                 # No PP State filter active — still backfill Spansh's own Exploited/Fortified/
                 # Stronghold/Unoccupied data (the 4 states Spansh reliably indexes) for rows
                 # where the EDDN cache has nothing newer, mirroring Ring Finder's behavior.
@@ -719,15 +726,14 @@ class SystemFinderAPI:
             for system in results:
                 converted.append(cls._convert_spansh_system(system, pp_cache, info_cache))
 
-            # Expansion/Contested: Spansh can't filter on these, so filter locally against
-            # whatever the EDDN cache has for these nearby systems, then trim to max_results.
-            if local_only_pp:
-                converted = [c for c in converted if c.get('power_state') == pp_state]
-            if bgs_state:
+            if pp_states:
+                converted = [c for c in converted if c.get('power_state') in pp_states]
+            if bgs_states:
                 converted = [c for c in converted
-                             if c.get('active_states') is None or bgs_state in c['active_states']]
-            if local_only_pp or bgs_state:
-                converted = converted[:max_results]
+                             if c.get('active_states') is None or bgs_states.intersection(c['active_states'])]
+            if len(queries) > 1:
+                converted.sort(key=lambda c: float(c['distance']) if c['distance'] is not None else math.inf)
+            converted = converted[:max_results]
 
             if progress_callback:
                 progress_callback(100, 100, t('system_finder.results_count').format(count=len(converted)))
@@ -742,7 +748,7 @@ class SystemFinderAPI:
             raise
     
     @classmethod
-    def _build_spansh_filters(cls, filters: Dict[str, str]) -> Dict:
+    def _build_spansh_filters(cls, filters: Dict[str, str | list[str] | tuple[str, ...]]) -> Dict:
         """Convert our filter format to Spansh API format"""
         spansh_filters = {}
         
@@ -771,10 +777,9 @@ class SystemFinderAPI:
             spansh_filters['government'] = {'value': government}
         
         # State filter - uses controlling_minor_faction_state
-        state = filters.get('state', 'Any')
-        if state and state != 'Any' and state != 'None' and state != '-':
-            # Spansh expects array for state
-            spansh_filters['controlling_minor_faction_state'] = {'value': [state]}
+        states = cls._selected_filter_values(filters.get('state'))
+        if states:
+            spansh_filters['controlling_minor_faction_state'] = {'value': list(states)}
         
         # Economy filter - uses primary_economy
         economy = filters.get('economy', 'Any')
@@ -799,9 +804,10 @@ class SystemFinderAPI:
         # Powerplay — system state. Spansh only indexes Unoccupied/Exploited/Fortified/Stronghold;
         # Expansion/Contested aren't in Spansh's dataset at all, so those are filtered from the
         # local EDDN cache after fetching instead (see search_systems).
-        pp_state = filters.get('pp_state', 'Any')
-        if pp_state and pp_state != 'Any' and pp_state not in cls.LOCAL_ONLY_PP_STATES:
-            spansh_filters['power_state'] = {'value': [pp_state]}
+        states = [state for state in cls._selected_filter_values(filters.get('pp_state'))
+                  if state not in cls.LOCAL_ONLY_PP_STATES]
+        if states:
+            spansh_filters['power_state'] = {'value': states}
 
         return spansh_filters
     

@@ -16,6 +16,7 @@ from acquisition_view import _OverlayStatus
 from column_visibility_helper import displayed_column
 from core.constants import MENU_COLORS
 from service_status import tracked_request
+from ui.checkbox_dropdown import CheckboxDropdown
 from ui.search_control import SearchControl
 from ui.striped_treeview import StripedTreeview
 from ui.table_sort import TableSorter
@@ -64,7 +65,7 @@ class SurfaceMiningMixin:
 
     def _build_surface_mining_view(self, parent, bg: str, select_bg: str, tree_bg: str, tree_fg: str):
         import tkinter.font as tkfont
-        from config import scaled_font, scaled_px, load_theme, load_surface_mining_filters
+        from config import scaled_font, scaled_px, load_theme, load_surface_mining_filters, load_ui_scale
         from rhino_guide import show_rhino_guide
 
         current_theme = load_theme()
@@ -94,16 +95,13 @@ class SurfaceMiningMixin:
                           activebackground=bg, selectcolor=select_bg, relief="flat",
                           font=scaled_font(9)).pack(side="right", padx=(0, 12))
 
-        self._sm_all_label = t('ring_finder.all')
-        self._sm_body_types = {self._sm_label('surface_body_types', bt): bt for bt in SURFACE_BODY_TYPES}
-        saved_type = saved.get('body_type')
-        saved_display = next((d for d, bt in self._sm_body_types.items() if bt == saved_type), self._sm_all_label)
-        self._sm_body_type_var = tk.StringVar(value=saved_display)
-        body_combo = ttk.Combobox(top_row, textvariable=self._sm_body_type_var, width=18, state="readonly",
-                                  values=(self._sm_all_label,) + tuple(self._sm_body_types))
+        self._sm_body_combo = body_combo = CheckboxDropdown(
+            top_row, {bt: self._sm_label('surface_body_types', bt) for bt in SURFACE_BODY_TYPES},
+            t('ring_finder.all'), current_theme, load_ui_scale(), width=18, allow_clear=True,
+            command=self._sm_save_filters,
+        )
+        body_combo.set_selected(saved.get('body_types', saved.get('body_type')))
         body_combo.pack(side="right", padx=(0, 12))
-        body_combo.bind('<<ComboboxSelected>>', lambda e: (body_combo.selection_clear(), self._sm_save_filters()),
-                        add='+')
         ttk.Label(top_row, text=t('ring_finder.surface_body_type')).pack(side="right", padx=(0, 4))
 
         saved_distance = str(saved.get('distance', '30'))
@@ -245,14 +243,10 @@ class SurfaceMiningMixin:
         text = t(key)
         return value if text == key else text
 
-    def _sm_body_type(self) -> str:
-        """Spansh subtype for the chosen Body Type, or '' for All."""
-        return self._sm_body_types.get(self._sm_body_type_var.get(), '')
-
     def _sm_save_filters(self):
         from config import save_surface_mining_filters
         save_surface_mining_filters({'distance': self._sm_distance_var.get(),
-                                     'body_type': self._sm_body_type() or 'All',
+                                     'body_types': self._sm_body_combo.selected(),
                                      'volcanic_only': bool(self._sm_volcanic_var.get())})
 
     # --- state and overlay ---------------------------------------------------------
@@ -339,12 +333,12 @@ class SurfaceMiningMixin:
             sm['spin'] = 0
             self._sm_spin()
         threading.Thread(target=control.run,
-                         args=(self._surface_bodies_worker, reference, max_distance, self._sm_body_type(),
+                         args=(self._surface_bodies_worker, reference, max_distance, self._sm_body_combo.selected(),
                                bool(self._sm_volcanic_var.get()), control),
                          daemon=True).start()
 
     @classmethod
-    def _sm_payload(cls, reference: str, max_distance: float, body_type: str, volcanic_only: bool,
+    def _sm_payload(cls, reference: str, max_distance: float, body_type: str | list[str], volcanic_only: bool,
                     page: int) -> dict:
         filters = {
             'distance': {'min': 0.0, 'max': float(max_distance)},
@@ -352,7 +346,7 @@ class SurfaceMiningMixin:
             'signals': [{'comparison': '<=>', 'count': [1, 9999], 'name': [MINING_LOCATION_SIGNAL]}],
         }
         if body_type:
-            filters['subtype'] = {'value': [body_type]}
+            filters['subtype'] = {'value': [body_type] if isinstance(body_type, str) else body_type}
         if volcanic_only:
             filters['volcanism_type'] = {'value': list(VOLCANIC_TYPES)}
         return {'reference_system': reference, 'filters': filters,
@@ -405,7 +399,7 @@ class SurfaceMiningMixin:
             'favourite': bool(saved.get('favourite')), 'comment': saved.get('comment') or '',
         }
 
-    def _surface_bodies_worker(self, reference: str, max_distance: float, body_type: str, volcanic_only: bool,
+    def _surface_bodies_worker(self, reference: str, max_distance: float, body_type: str | list[str], volcanic_only: bool,
                                control):
         """Background worker: Spansh bodies are saved to the user database, then the table
         shows every saved body in range, so earlier finds and the player's own scans are
@@ -434,7 +428,7 @@ class SurfaceMiningMixin:
                 distance=int(max_distance), system=reference))
         control.complete(rows, lambda found: self._sm_show_results(found, hint))
 
-    def _sm_fetch_spansh(self, reference: str, max_distance: float, body_type: str, volcanic_only: bool,
+    def _sm_fetch_spansh(self, reference: str, max_distance: float, body_type: str | list[str], volcanic_only: bool,
                          control):
         """Page the Spansh body search, nearest first, until Max Distance: (rows, error text).
         Rows already fetched are kept if a later page fails."""

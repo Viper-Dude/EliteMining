@@ -7,12 +7,12 @@ Mixed into RingFinder (ring_finder.py).
 import threading
 import tkinter as tk
 from tkinter import ttk
-from typing import Optional
 
 from acquisition_view import _OverlayStatus
 from carrier_names import station_display_name
 from column_visibility_helper import displayed_column
 from core.constants import MENU_COLORS
+from ui.checkbox_dropdown import CheckboxDropdown
 from ui.search_control import SearchControl
 from ui.striped_treeview import StripedTreeview
 
@@ -30,9 +30,11 @@ class _BMOverlayStatus(_OverlayStatus):
 
 class BestMiningMixin:
     BM_COLUMNS = ("System", "Dist", "Mineral", "Price", "Demand", "Station", "SellDist", "Type", "LS", "PowerPlay",
-                  "Updated")
+                  "Updated", "Pad")
+    BM_DEFAULT_ORDER = ("System", "Dist", "Mineral", "Price", "Demand", "Station", "SellDist", "Type", "Pad", "LS",
+                        "PowerPlay", "Updated")
     BM_DEFAULT_WIDTHS = {"System": 200, "Dist": 80, "Mineral": 130, "Price": 110, "Demand": 90, "Station": 260,
-                         "SellDist": 90, "Type": 110, "LS": 70, "PowerPlay": 200, "Updated": 90}
+                         "SellDist": 90, "Type": 110, "LS": 70, "PowerPlay": 200, "Updated": 90, "Pad": 50}
     BM_NUMERIC_COLUMNS = ("Dist", "SellDist", "LS", "Price", "Demand")
     BM_DISTANCES = ("10", "20", "30", "50", "100", "150", "200")
     BM_SELL_DISTANCES = ("10", "20", "30", "50", "100")
@@ -44,7 +46,7 @@ class BestMiningMixin:
 
     def _build_best_mining_view(self, parent, bg: str, select_bg: str, tree_bg: str, tree_fg: str):
         import tkinter.font as tkfont
-        from config import scaled_font, scaled_px, load_theme, load_reverse_search_mineral
+        from config import scaled_font, scaled_px, load_theme, load_ui_scale, load_reverse_search_minerals
         from ui.cell_tooltip import attach_cell_tooltip
 
         current_theme = load_theme()
@@ -82,15 +84,13 @@ class BestMiningMixin:
         distance_combo.bind('<<ComboboxSelected>>', lambda e: distance_combo.selection_clear(), add='+')
         ttk.Label(top_row, text=t('ring_finder.reverse_search_max_distance')).pack(side="right", padx=(0, 4))
 
-        self._bm_all_label = t('ring_finder.all_minerals')
-        available = self._get_available_materials()
-        saved = load_reverse_search_mineral()
-        saved_display = next((m for m in available[1:] if self._bm_to_english(m) == saved), None) if saved else None
-        self._bm_mineral_var = tk.StringVar(value=saved_display or self._bm_all_label)
-        self._bm_mineral_combo = ttk.Combobox(top_row, textvariable=self._bm_mineral_var, width=16, state="readonly",
-                                              values=(self._bm_all_label,) + tuple(available[1:]))
+        choices = {self._bm_to_english(label): label for label in self._get_available_materials()[1:]}
+        self._bm_mineral_combo = CheckboxDropdown(
+            top_row, choices, t('ring_finder.all_minerals'), current_theme, load_ui_scale(),
+            width=16, allow_clear=True, command=self._bm_save_minerals,
+        )
+        self._bm_mineral_combo.set_selected(load_reverse_search_minerals())
         self._bm_mineral_combo.pack(side="right", padx=(0, 12))
-        self._bm_mineral_combo.bind('<<ComboboxSelected>>', self._bm_on_mineral_selected, add='+')
         ttk.Label(top_row, text=t('ring_finder.mineral') + ':').pack(side="right", padx=(0, 4))
 
         self._bm_name_label = ttk.Label(top_row, text="", font=scaled_font(9, "bold"))
@@ -112,20 +112,23 @@ class BestMiningMixin:
             "Station": t('ring_finder.col_sell_here'),
             "SellDist": t('ring_finder.merit_miner_col_sell_dist'),
             "Type": t('ring_finder.col_station_type'),
+            "Pad": t('ring_finder.col_pad'),
             "LS": t('ring_finder.col_ls'),
             "PowerPlay": t('ring_finder.col_powerplay'),
             "Updated": t('ring_finder.col_updated'),
         }
         self._bm_sort_reverse = {col: False for col in columns}
+        self._bm_pad_descending = None
         heading_font = tkfont.Font(font=scaled_font(9, "bold"))
         header_pad = scaled_px(24)
         default_widths = {}
         for col in columns:
             label = self._bm_column_labels[col]
-            tree.heading(col, text=label, anchor="w", command=lambda c=col: self._bm_sort(c))
+            anchor = "center" if col == "Pad" else "w"
+            tree.heading(col, text=label, anchor=anchor, command=lambda c=col: self._bm_sort(c))
             min_w = max(heading_font.measure(label) + header_pad, scaled_px(50))
             default_widths[col] = max(scaled_px(self.BM_DEFAULT_WIDTHS[col]), min_w)
-            tree.column(col, width=default_widths[col], minwidth=min_w, anchor="w", stretch=False)
+            tree.column(col, width=default_widths[col], minwidth=min_w, anchor=anchor, stretch=False)
 
         try:
             from config import load_reverse_search_column_widths
@@ -144,13 +147,16 @@ class BestMiningMixin:
         tree.bind("<ButtonRelease-1>", save_widths, add='+')
 
         self.setup_column_visibility(tree=tree, columns=columns, default_widths=default_widths,
-                                     config_key='best_mining', use_displaycolumns=True, allow_reorder=True)
-        # A saved order from before Demand existed would put it at the far right
+                                     config_key='best_mining', use_displaycolumns=True, allow_reorder=True,
+                                     default_order=self.BM_DEFAULT_ORDER)
         from config import load_column_order
         saved_order = list(load_column_order('best_mining') or [])
-        if saved_order and 'Demand' not in saved_order and 'Price' in saved_order:
-            saved_order.insert(saved_order.index('Price') + 1, 'Demand')
-            self._cv_set_order('best_mining', saved_order, save=False)
+        order = saved_order.copy()
+        for column, preceding in (('Demand', 'Price'), ('Pad', 'Type')):
+            if column not in order and preceding in order:
+                order.insert(order.index(preceding) + 1, column)
+        if order != saved_order:
+            self._cv_set_order('best_mining', order, save=False)
         attach_cell_tooltip(tree, "Updated", lambda item: self._bm['source_by_row'].get(item, ''))
 
         v_scrollbar = ttk.Scrollbar(tree_frame, orient="vertical", command=tree.yview)
@@ -208,15 +214,9 @@ class BestMiningMixin:
         mineral = self._to_english(display)
         return "Low Temperature Diamonds" if mineral == "Low Temp Diamonds" else mineral
 
-    def _bm_mineral_filter(self) -> Optional[str]:
-        """None for All Minerals, else the full English mineral name."""
-        display = self._bm_mineral_var.get()
-        return None if display == self._bm_all_label else self._bm_to_english(display)
-
-    def _bm_on_mineral_selected(self, event=None):
-        from config import save_reverse_search_mineral
-        self._bm_mineral_combo.selection_clear()
-        save_reverse_search_mineral(self._bm_mineral_filter() or "")
+    def _bm_save_minerals(self):
+        from config import save_reverse_search_minerals
+        save_reverse_search_minerals(self._bm_mineral_combo.selected())
 
     # --- state and overlay ---------------------------------------------------------
 
@@ -298,7 +298,7 @@ class BestMiningMixin:
             sell_distance = float(self._bm_sell_distance_var.get())
         except (TypeError, ValueError):
             sell_distance = 50.0
-        mineral_filter = self._bm_mineral_filter()
+        mineral_filter = frozenset(self._bm_mineral_combo.selected())
         bm.update(busy=True, ran=True, hint='', system=reference, count=0, cache=None,
                   status=t('ring_finder.reverse_search_searching').format(system=reference))
         self._bm_fill([])
@@ -316,12 +316,11 @@ class BestMiningMixin:
                          daemon=True).start()
 
     def _reverse_search_worker(self, target_system: str, max_distance: float, sell_distance: float,
-                               mineral_filter: Optional[str], control):
+                               mineral_filter: frozenset[str], control):
         """Background worker: find candidate mining systems near target_system and fetch
         live prices for their hotspot minerals. Ranking happens on the UI thread.
 
-        mineral_filter: None for all minerals, or an exact full mineral name (e.g.
-        'Painite') to restrict candidates to that one mineral's hotspots."""
+        An empty mineral filter includes every hotspot mineral."""
         try:
             hotspots = self._get_hotspots(target_system, 'All', 'All Minerals', False,
                                           max_distance, max_results=None, data_source='database', is_cancelled=control.is_cancelled)
@@ -347,7 +346,7 @@ class BestMiningMixin:
                 entry['coords'] = h['coords']
             for mat in self._parse_materials_from_hotspots(type_field):
                 full_mat = self._expand_abbreviated_materials(mat)
-                if mineral_filter is not None and full_mat != mineral_filter:
+                if mineral_filter and full_mat not in mineral_filter:
                     continue
                 entry['materials'].add(full_mat)
 
@@ -509,6 +508,7 @@ class BestMiningMixin:
                 else:
                     station = f"{station_display_name(best)} ({station_system})"
                 station_type = self._format_station_type(best.get('stationType'))
+                pad = self._format_pad_size(best.get('maxLandingPadSize'))
                 demand_val = best.get('demand')
                 demand = f"{int(demand_val):,}" if isinstance(demand_val, (int, float)) else "-"
                 station_ls = best.get('distanceToArrival')
@@ -517,25 +517,32 @@ class BestMiningMixin:
                 powerplay = self._bp_pp_text(pp_data.get(station_system, {}))
             else:
                 price = t('ring_finder.no_data')
-                station = station_type = ls = updated = powerplay = demand = "-"
+                station = station_type = pad = ls = updated = powerplay = demand = "-"
             sell_distance = r.get('sell_distance')
             sell_dist = f"{sell_distance:.1f}" if sell_distance is not None else "-"
             mineral_display = self._format_material_for_display(r['mineral']) if r['mineral'] else "-"
             row_id = tree.insert("", "end", values=(
                 r['system'], f"{r['distance']:.1f}", mineral_display, price, demand, station, sell_dist,
-                station_type, ls, powerplay, updated))
+                station_type, ls, powerplay, updated, pad))
             bm['system_by_row'][row_id] = r['system']
             bm['sell_system_by_row'][row_id] = station_system
             if best and r['mineral']:
                 bm['source_by_row'][row_id] = format_market_source(best)
+        if self._bm_pad_descending is not None:
+            self._bm_sort("Pad", reverse=self._bm_pad_descending)
         self._bm_refresh_controls()
 
-    def _bm_sort(self, col):
+    def _bm_sort(self, col, *, reverse=None):
         tree = self._bm_tree
         data = [(tree.set(child, col), child) for child in tree.get_children('')]
-        reverse = self._bm_sort_reverse[col]
+        if reverse is None:
+            reverse = self._bm_sort_reverse[col]
 
-        if col in self.BM_NUMERIC_COLUMNS:
+        if col == "Pad":
+            sizes = ("L", "M", "S") if reverse else ("S", "M", "L")
+            ranks = {size: rank for rank, size in enumerate(sizes)}
+            data.sort(key=lambda item: ranks.get(item[0], len(sizes)))
+        elif col in self.BM_NUMERIC_COLUMNS:
             def sort_key(item):
                 val = item[0].replace(',', '').replace(' CR', '')
                 try:
@@ -550,6 +557,7 @@ class BestMiningMixin:
             tree.move(child, '', index)
 
         self._bm_sort_reverse[col] = not reverse
+        self._bm_pad_descending = reverse if col == "Pad" else None
         arrow = " ▼" if reverse else " ▲"
         for c in self.BM_COLUMNS:
             tree.heading(c, text=self._bm_column_labels[c] + (arrow if c == col else ""),

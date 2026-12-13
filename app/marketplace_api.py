@@ -1692,18 +1692,23 @@ class MarketplaceAPI:
     def filter_results(results, station_type='All', max_age='Any', exclude_carriers=False,
                        large_pad=False, is_buy_mode=False):
         results = MarketplaceAPI.trading_rows(results, is_buy_mode)
-        if exclude_carriers and station_type != 'Fleet Carrier':
+        requested = (station_type,) if isinstance(station_type, str) else (station_type or ())
+        keywords = {'Fleet Carrier': 'FleetCarrier', 'Megaship': 'Mega', 'Stronghold': 'Stronghold'}
+        types = set(requested) & {'Orbital', 'Surface', *keywords}
+        if exclude_carriers and 'Fleet Carrier' not in types:
             results = [r for r in results if 'FleetCarrier' not in (r.get('stationType') or '')]
+
         orbital = ('Coriolis', 'Orbis', 'Ocellus', 'Bernal', 'Outpost', 'Asteroid', 'Dodec', 'Orbital', 'Space')
         surface = ('Crater', 'OnFoot', 'Planetary', 'Surface', 'Ground', 'Settlement')
-        if station_type == 'Orbital':
-            results = [r for r in results if any(k in (r.get('stationType') or '') for k in orbital)
-                       and not any(k in (r.get('stationType') or '') for k in surface)]
-        elif station_type == 'Surface':
-            results = [r for r in results if any(k in (r.get('stationType') or '') for k in surface)]
-        elif station_type in ('Fleet Carrier', 'Megaship', 'Stronghold'):
-            keyword = {'Fleet Carrier': 'FleetCarrier', 'Megaship': 'Mega', 'Stronghold': 'Stronghold'}[station_type]
-            results = [r for r in results if keyword in (r.get('stationType') or '')]
+
+        def matches(station):
+            is_surface = any(key in station for key in surface)
+            return (('Orbital' in types and not is_surface and any(key in station for key in orbital))
+                    or ('Surface' in types and is_surface)
+                    or any(keyword in station for group, keyword in keywords.items() if group in types))
+
+        if types:
+            results = [r for r in results if matches(r.get('stationType') or '')]
         if large_pad:
             results = [r for r in results if r.get('maxLandingPadSize') == 3]
         return MarketplaceAPI.filter_results_by_age(results, max_age)

@@ -70,13 +70,13 @@ class View(BestMiningMixin, BestMineralsMixin):
     pass
 
 
-def make_view(reference='Sol', mineral='All Minerals'):
+def make_view(reference='Sol', minerals=()):
     v = View()
     v._bm = {'busy': False, 'status': '', 'hint': '', 'spin': 0, 'spinning': True, 'ran': False,
              'system': '', 'count': 0, 'cache': None,
              'system_by_row': {}, 'sell_system_by_row': {}, 'source_by_row': {}}
-    v._bm_all_label = 'All Minerals'
-    v._bm_mineral_var = Var(mineral)
+    v._bm_mineral_combo = Mock()
+    v._bm_mineral_combo.selected.return_value = list(minerals)
     v._bm_distance_var = Var('50')
     v._bm_sell_distance_var = Var('50')
     v._bm_control = Mock(running=False)
@@ -88,6 +88,8 @@ def make_view(reference='Sol', mineral='All Minerals'):
     v._to_english = lambda m: 'Low Temp Diamonds' if m == 'LTDs' else m
     v._format_material_for_display = lambda m: m
     v._format_station_type = lambda s: s or '-'
+    v._format_pad_size = Mock(return_value='?')
+    v._bm_pad_descending = None
     v._format_data_age = lambda ts: ts or '-'
     return v
 
@@ -177,7 +179,9 @@ class RenderTests(unittest.TestCase):
 
     def test_row_formatting(self):
         v = make_view()
-        v._bm['cache'] = cache({'Platinum': [buyer('Near A', 123456, x=2, ls=1234.6)]},
+        station = dict(buyer('Near A', 123456, x=2, ls=1234.6), maxLandingPadSize=3)
+        v._format_pad_size.return_value = 'L'
+        v._bm['cache'] = cache({'Platinum': [station]},
                                candidates=[('MineA', {'distance': 5.0, 'materials': {'Platinum'}})])
         pp = {'Near A': {'controlling_power': '~none~', 'power_state': 'Unoccupied'}}
         with patch('system_finder_api.SystemFinderAPI._batch_get_powerplay', return_value=pp):
@@ -185,6 +189,8 @@ class RenderTests(unittest.TestCase):
         row = v._bm_tree.order[0]
         self.assertEqual(v._bm_tree.values(row, 'Price'), '123,456 CR')
         self.assertEqual(v._bm_tree.values(row, 'LS'), '1,234')
+        self.assertEqual(v._bm_tree.values(row, 'Pad'), 'L')
+        v._format_pad_size.assert_called_once_with(3)
         self.assertEqual(v._bm_tree.values(row, 'Demand'), '12,345')
         self.assertEqual(v._bm_tree.values(row, 'Dist'), '5.0')
         self.assertEqual(v._bm_tree.values(row, 'SellDist'), '2.0')  # MineA at x=0, buyer at x=2
@@ -202,12 +208,13 @@ class RunTests(unittest.TestCase):
         self.assertTrue(v._bm['hint'])
 
     def test_start_runs_worker_with_inputs(self):
-        v = make_view(mineral='LTDs')
+        v = make_view(minerals=('Low Temperature Diamonds', 'Painite'))
         v._bm_spin = Mock()
         with patch('best_mining_view.threading.Thread') as thread:
             v._bm_start()
         self.assertEqual(v._results_view_var.value, 'best_mining')
-        self.assertEqual(thread.call_args.kwargs['args'][1:5], ('Sol', 50.0, 50.0, 'Low Temperature Diamonds'))
+        self.assertEqual(thread.call_args.kwargs['args'][1:5],
+                         ('Sol', 50.0, 50.0, frozenset({'Low Temperature Diamonds', 'Painite'})))
 
     def test_view_click_runs_only_once(self):
         v = make_view()
@@ -239,7 +246,7 @@ class RunTests(unittest.TestCase):
         local_db.get_system_coordinates.side_effect = lambda name: {'x': 9, 'y': 9, 'z': 9} if name == 'MineB' else None
         with patch('marketplace_api.MarketplaceAPI.search_buyers', return_value=[]) as buyers, \
                 patch('local_database.LocalSystemsDatabase', return_value=local_db):
-            v._reverse_search_worker('Sol', 50.0, 30.0, 'Platinum', control)
+            v._reverse_search_worker('Sol', 50.0, 30.0, frozenset({'Platinum'}), control)
         self.assertEqual(buyers.call_args.args[2], 80)  # Max Distance + Sell Within
         callback = control.complete.call_args.args[1]
         callback([])
@@ -253,12 +260,57 @@ class RunTests(unittest.TestCase):
         v._get_hotspots = Mock(return_value=[])
         control = Mock()
         control.is_cancelled.return_value = False
-        v._reverse_search_worker('Sol', 50.0, 50.0, None, control)
+        v._reverse_search_worker('Sol', 50.0, 50.0, frozenset(), control)
         rows, callback = control.complete.call_args.args
         self.assertEqual(rows, [])
         v._bm_fill = Mock()
         callback(rows)
         self.assertIn('Sol', v._bm['hint'])
+
+    def test_shortlist_fetches_only_selected_minerals_and_keeps_one_best_result_per_system(self):
+        v = make_view()
+        v._get_hotspots = Mock(return_value=[
+            {'systemName': 'MineA', 'type': 'Platinum, Painite, Monazite', 'distance': '5',
+             'coords': {'x': 0, 'y': 0, 'z': 0}},
+            {'systemName': 'MineB', 'type': 'Platinum', 'distance': '6',
+             'coords': {'x': 3, 'y': 0, 'z': 0}},
+            {'systemName': 'MineC', 'type': 'Monazite', 'distance': '1',
+             'coords': {'x': 1, 'y': 0, 'z': 0}},
+        ])
+        v._parse_materials_from_hotspots = lambda value: value.split(', ')
+        v._expand_abbreviated_materials = lambda value: value
+        v._bm_show_results = Mock()
+        control = Mock()
+        control.is_cancelled.return_value = False
+        prices = {'Platinum': 100, 'Painite': 200, 'Monazite': 300}
+        with patch('marketplace_api.MarketplaceAPI.search_buyers',
+                   side_effect=lambda mineral, *args, **kwargs: [buyer('Buyer', prices[mineral])]) as buyers:
+            v._reverse_search_worker('Sol', 50.0, 50.0, frozenset({'Platinum', 'Painite'}), control)
+
+        v._get_hotspots.assert_called_once()
+        self.assertCountEqual([call.args[0] for call in buyers.call_args_list], ['Platinum', 'Painite'])
+        rows, callback = control.complete.call_args.args
+        callback(rows)
+        saved = v._bm_show_results.call_args.args[0]
+        results = v._rerank_reverse_search_results(saved['candidates'], saved['rows_by_material'],
+                                                  saved['candidate_coords'], saved['sell_distance'])
+        self.assertEqual([(result['system'], result['mineral']) for result in results],
+                         [('MineA', 'Painite'), ('MineB', 'Platinum')])
+
+
+class MineralSettingsTests(unittest.TestCase):
+    def test_older_single_selection_loads_as_a_shortlist(self):
+        import config
+        with patch('config._load_cfg', return_value={'reverse_search_mineral': 'Platinum'}):
+            self.assertEqual(config.load_reverse_search_minerals(), ['Platinum'])
+
+    def test_clearing_shortlist_does_not_restore_an_old_selection(self):
+        import config
+        cfg = {'reverse_search_mineral': 'Platinum'}
+        with patch('config._load_cfg', return_value=cfg), patch('config._save_cfg') as save:
+            config.save_reverse_search_minerals([])
+            self.assertEqual(config.load_reverse_search_minerals(), [])
+        save.assert_called_once_with({'reverse_search_mineral': 'Platinum', 'reverse_search_minerals': []})
 
 
 class BuyerSearchTests(unittest.TestCase):

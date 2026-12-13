@@ -6,6 +6,8 @@ import logging
 import tkinter as tk
 from tkinter import ttk
 
+from ring_finder_search import APP_SIGNAL_NAMES, SPANSH_HOTSPOT_SIGNALS
+from ui.checkbox_dropdown import CheckboxDropdown
 from ui.stepper import Stepper
 from ui.striped_treeview import StripedTreeview
 from ui.theme import modern_color
@@ -238,13 +240,12 @@ class RingFinderUiMixin:
         # Ring Type filter
         ttk.Label(search_frame, text=t('ring_finder.ring_type')).grid(row=1, column=0, sticky="w", padx=5, pady=5)
         # Default to localized 'All'
-        self.material_var = tk.StringVar(value=self._ring_type_map.get('All', 'All'))
-        self.material_combo = ttk.Combobox(search_frame, textvariable=self.material_var, width=15, state="readonly")
-        self.material_combo['values'] = tuple(self._ring_type_map[k] for k in self._ring_type_order)
+        self.material_combo = CheckboxDropdown(
+            search_frame, {key: self._ring_type_map[key] for key in self._ring_type_order if key != 'All'},
+            self._ring_type_map['All'], _cb_theme, load_ui_scale(), width=15, allow_clear=True,
+            command=self._on_ring_type_changed,
+        )
         self.material_combo.grid(row=1, column=1, sticky="w", padx=5, pady=5)
-        self.material_combo.bind('<<ComboboxSelected>>', self._on_ring_type_changed)
-        # Clear selection after choosing to avoid persistent highlight
-        self.material_combo.bind('<<ComboboxSelected>>', lambda e: e.widget.selection_clear(), add='+')
         
         # Reserve filter (new row between Ring Type and Mineral)
         ttk.Label(search_frame, text=t('ring_finder.reserve')).grid(row=2, column=0, sticky="w", padx=5, pady=5)
@@ -267,12 +268,17 @@ class RingFinderUiMixin:
         
         # Material filter (new - specific materials) - dynamically populated from database
         ttk.Label(search_frame, text=t('ring_finder.mineral')).grid(row=3, column=0, sticky="w", padx=5, pady=5)
-        self.specific_material_var = tk.StringVar(value=t('ring_finder.all_minerals'))
-        self.specific_material_combo = ttk.Combobox(search_frame, textvariable=self.specific_material_var, width=16, state="readonly")
-        
-        # Get materials from database and sort alphabetically (localized display)
-        available_materials = self._get_available_materials()
-        self.specific_material_combo['values'] = available_materials
+        all_minerals = t('ring_finder.all_minerals')
+        spansh_minerals = (self._format_material_for_display(APP_SIGNAL_NAMES.get(signal, signal))
+                           for signal in SPANSH_HOTSPOT_SIGNALS)
+        local_minerals = (self._format_material_for_display(self._to_english(label))
+                          for label in self._get_available_materials() if label != all_minerals)
+        self._hotspot_minerals = sorted(set(local_minerals) | set(spansh_minerals))
+        self.specific_material_combo = CheckboxDropdown(
+            search_frame, {label: label for label in self._hotspot_minerals},
+            all_minerals, _cb_theme, float(load_ui_scale()), width=16, allow_clear=True,
+            command=self._on_minerals_changed, allow_add=self._can_search_minerals,
+        )
         self.specific_material_combo.grid(row=3, column=1, sticky="w", padx=5, pady=5)
         
         # Add tooltips for the filters
@@ -308,11 +314,12 @@ class RingFinderUiMixin:
         pp_inner_row.pack(side="top", fill="x", pady=(0, 2))
 
         ttk.Label(pp_inner_row, text=t('ring_finder.pp_state') + ":").pack(side="left", padx=(0, 5))
-        self.pp_state_var = tk.StringVar(value='Any')
-        self.pp_state_combo = ttk.Combobox(pp_inner_row, textvariable=self.pp_state_var, values=PP_STATE_OPTIONS, width=18, state="readonly")
+        self.pp_state_combo = CheckboxDropdown(
+            pp_inner_row, self._pp_state_choices(PP_STATE_OPTIONS),
+            t('system_finder.options.any'), _cb_theme, float(load_ui_scale()), width=18,
+            allow_clear=True, command=self._on_pp_state_changed,
+        )
         self.pp_state_combo.pack(side="left", padx=(5, 0))
-        self.pp_state_combo.bind('<<ComboboxSelected>>', self._on_pp_state_changed)
-        self.pp_state_combo.bind('<<ComboboxSelected>>', lambda e: e.widget.selection_clear(), add='+')
         self._pp_state_tip = ToolTip(self.pp_state_combo, t('ring_finder.pp_state_tooltip') + "\n"
                                      + t('ring_finder.pp_merit_tooltip'))
 
@@ -488,10 +495,6 @@ class RingFinderUiMixin:
         self.min_hotspots_spinbox.configure(state="disabled")  # enabled when a specific mineral is chosen
         ToolTip(self.min_hotspots_spinbox.entry, t('tooltips.min_hotspots'))
         
-        # NOW bind material selection to enable/disable min hotspots filter (after spinbox exists!)
-        self.specific_material_combo.bind('<<ComboboxSelected>>', self._on_material_changed)
-        self.specific_material_combo.bind('<<ComboboxSelected>>', lambda e: e.widget.selection_clear(), add='+')
-        
         # Data Source selection — second inner row of row3_container
         ttk.Label(misc_inner_row, text=t('ring_finder.data_source'), font=scaled_font(9, "bold")).pack(side="left", padx=(8, 10))
 
@@ -541,31 +544,21 @@ class RingFinderUiMixin:
         for _rb in (self.data_source_db_rb, self.data_source_spansh_rb, self.data_source_both_rb):
             ToolTip(_rb, t('ring_finder.data_source_tooltip'))
 
-        # Second mineral: beside Mineral in Classic, its own row below Mineral in Modern
-        self._rf_second = tk.Frame(search_frame, bg=_cb_bg)
-        self._rf_second.grid(row=3, column=2, columnspan=5, sticky="w", padx=5, pady=5)
-        self._second_mineral_lbl = ttk.Label(self._rf_second, text=t('ring_finder.second_mineral'))
-        self._second_mineral_lbl.pack(side="left", padx=(0, 5))
-        self.second_material_var = tk.StringVar(value=t('ring_finder.second_mineral_none'))
-        self.second_material_combo = ttk.Combobox(self._rf_second, textvariable=self.second_material_var,
-                                                  width=16, state="readonly")
-        self.second_material_combo.pack(side="left", padx=(0, 14))
-        self.second_material_combo.bind('<<ComboboxSelected>>', lambda e: e.widget.selection_clear(), add='+')
-        self.second_scope_var = tk.StringVar(value="system")
-        self.same_system_rb = ThemedRadiobutton(self._rf_second, text=t('ring_finder.same_system'),
-                                                variable=self.second_scope_var, value="system",
+        # Mineral matching: beside Mineral in Classic, below it in Modern
+        self._rf_mineral_scope = tk.Frame(search_frame, bg=_cb_bg)
+        self._rf_mineral_scope.grid(row=3, column=2, columnspan=5, sticky="w", padx=5, pady=5)
+        self.mineral_scope_var = tk.StringVar(value="system")
+        self.same_system_rb = ThemedRadiobutton(self._rf_mineral_scope, text=t('ring_finder.same_system'),
+                                                variable=self.mineral_scope_var, value="system",
                                                 command=self._save_filter_settings, **rb_style)
         self.same_system_rb.pack(side="left", padx=(0, 15))
-        self.same_ring_rb = ThemedRadiobutton(self._rf_second, text=t('ring_finder.same_ring'),
-                                              variable=self.second_scope_var, value="ring",
+        self.same_ring_rb = ThemedRadiobutton(self._rf_mineral_scope, text=t('ring_finder.same_ring'),
+                                              variable=self.mineral_scope_var, value="ring",
                                               command=self._save_filter_settings, **rb_style)
         self.same_ring_rb.pack(side="left")
-        self.second_material_var.trace_add('write', self._update_second_mineral_state)
-        self.second_material_var.trace_add('write', lambda *_: self._save_filter_settings())
-        self.specific_material_var.trace_add('write', self._update_second_mineral_state)
         for _var in (self.overlaps_only_var, self.res_only_var, self.ring_type_only_var):
-            _var.trace_add('write', self._update_second_mineral_state)
-        self._update_second_mineral_state()
+            _var.trace_add('write', self._update_mineral_scope)
+        self._update_mineral_scope()
 
         # Start Spansh and EDDN status checks after a short delay
         self.parent.after(1000, self._check_spansh_status)

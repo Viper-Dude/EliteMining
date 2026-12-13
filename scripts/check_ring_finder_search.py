@@ -39,9 +39,10 @@ Finder = type('RingFinder', (
         '_results_stripe_group', '_ring_location_display',
     }),
     load_methods('app/ring_finder_search.py', 'RingFinderSearchMixin', {
-        '_limit_results_by_unique_rings', '_combine_mineral_results', '_impossible_mineral_search',
+        '_limit_results_by_unique_rings', '_combine_mineral_results', '_impossible_mineral_search', '_ring_filter_values',
+        'search_hotspots', '_can_search_minerals', '_spansh_mineral_limit_notice',
         '_run_search_callback', '_complete_search',
-        '_search_worker', '_hotspot_missing_metadata', '_start_edsm_metadata_fill',
+        '_search_worker', '_apply_powerplay_filter', '_hotspot_missing_metadata', '_start_edsm_metadata_fill',
         '_edsm_metadata_worker', '_read_filled_ring_metadata', '_apply_edsm_metadata',
         '_start_pp_backfill', '_pp_backfill_worker', '_apply_pp_backfill', '_get_hotspots',
         '_get_user_database_hotspots', '_local_systems_in_range', '_get_galaxy_coords_batch',
@@ -116,6 +117,61 @@ def row(system='Sol', body='1 A Ring', **values):
     return dict(systemName=system, bodyName=body, distance='1.0', **values)
 
 
+class RingMineralChoicesTests(unittest.TestCase):
+    def test_switching_ring_type_keeps_only_compatible_checked_minerals(self):
+        import tkinter as tk
+        with patch.object(sys, 'path', [str(ROOT / 'app')] + sys.path):
+            from ring_finder import RingFinder
+            from ui.checkbox_dropdown import CheckboxDropdown
+
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        labels = ('Benitoit', 'Monazit', 'Platin', 'Tritium')
+        picker = CheckboxDropdown(root, {label: label for label in labels}, 'Alle',
+                                  'dark_gray', 1, width=16, allow_clear=True)
+        finder = RingFinder.__new__(RingFinder)
+        finder.specific_material_combo = picker
+        finder._hotspot_minerals = labels
+        names = {'Benitoit': 'Benitoite', 'Monazit': 'Monazite', 'Platin': 'Platinum'}
+        finder._to_english = lambda label: names.get(label, label)
+        finder.material_combo = CheckboxDropdown(root, {'Metallic': 'Metallisch', 'Icy': 'Eisig', 'Rocky': 'Felsig'},
+                                                 'Alle', 'dark_gray', 1, width=15, allow_clear=True)
+        finder.material_combo.set_selected(['Metallic', 'Rocky'])
+        finder._on_minerals_changed = Mock()
+
+        picker.set_selected(['Tritium', 'Platin', 'Monazit'])
+        finder._refresh_mineral_choices()
+        self.assertEqual(picker.cget('values'), ('Benitoit', 'Monazit', 'Platin'))
+        self.assertEqual(picker.selected(), ['Platin', 'Monazit'])
+
+        finder.material_combo.set_selected(['Icy'])
+        finder._refresh_mineral_choices()
+        self.assertEqual(picker.cget('values'), ('Tritium',))
+        self.assertEqual(picker.get(), 'Alle')
+        finder.material_combo.set_selected([])
+        finder._refresh_mineral_choices()
+        self.assertEqual(picker.cget('values'), labels)
+        self.assertEqual(picker.selected(), [])
+
+    def test_dropdown_keeps_the_first_two_selections_when_a_third_is_blocked(self):
+        import tkinter as tk
+        with patch.object(sys, 'path', [str(ROOT / 'app')] + sys.path):
+            from ui.checkbox_dropdown import CheckboxDropdown
+
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        labels = ('Monazite', 'Painite', 'Platinum')
+        picker = CheckboxDropdown(root, {label: label for label in labels}, 'All',
+                                  'dark_gray', 1, width=16, allow_add=lambda count: count <= 2)
+        picker.set_selected(labels[:2])
+        picker._checked['Platinum'].set(True)
+        picker._choose('Platinum')
+        self.assertEqual(picker.selected(), list(labels[:2]))
+        self.assertFalse(picker._checked['Platinum'].get())
+
+
 class RingFinderSearchTests(unittest.TestCase):
     def setUp(self):
         self.finder = Finder()
@@ -146,26 +202,36 @@ class RingFinderSearchTests(unittest.TestCase):
         pain = row('Both', 'Both 2 A Ring', type='Pain', source='Spansh')
         only_plat = row('Plat Only', '1 A Ring', type='Plat')
         only_pain = row('Pain Only', '1 A Ring', type='Pain')
-        self.assertEqual(self.finder._combine_mineral_results([plat, only_plat], [pain, only_pain], False),
+        self.assertEqual(self.finder._combine_mineral_results([[plat, only_plat], [pain, only_pain]], False),
                          [plat, pain])
 
     def test_ring_with_both_minerals_is_listed_once(self):
         a = row('Sol', '1 A Ring', type='Plat (1), Pain (1)')
         b = row('Sol', 'Sol 1 A Ring', type='Pain (1), Plat (1)')
-        self.assertEqual(self.finder._combine_mineral_results([a], [b], False), [a])
+        self.assertEqual(self.finder._combine_mineral_results([[a], [b]], False), [a])
 
     def test_same_ring_needs_both_minerals_on_one_ring(self):
         both = row('Sol', '1 A Ring', type='Plat')
         apart = row('Sol', '2 A Ring', type='Plat')
         b = [row('Sol', 'Sol 1 A Ring'), row('Sol', '3 A Ring')]
-        self.assertEqual(self.finder._combine_mineral_results([both, apart], b, True), [both])
+        self.assertEqual(self.finder._combine_mineral_results([[both, apart], b], True), [both])
+
+    def test_three_minerals_must_share_the_selected_location(self):
+        shared = row('Shared', '1 A Ring')
+        first = row('Split', '1 A Ring')
+        second = row('Split', '2 A Ring')
+        third = row('Split', '3 A Ring')
+        incomplete = row('Partial', '1 A Ring')
+        results = [[shared, first, incomplete], [dict(shared), second, incomplete], [dict(shared), third]]
+        self.assertEqual(self.finder._combine_mineral_results(results, False), [shared, first, second, third])
+        self.assertEqual(self.finder._combine_mineral_results(results, True), [shared])
 
     def test_ring_found_by_different_sources_keeps_each_version(self):
         local = row('Sol', '1 A Ring', source='Local')
         spansh = row('Sol', 'Sol 1 A Ring', source='Spansh')
         for same_ring in (False, True):
             with self.subTest(same_ring=same_ring):
-                self.assertEqual(self.finder._combine_mineral_results([spansh], [local, dict(spansh)], same_ring),
+                self.assertEqual(self.finder._combine_mineral_results([[spansh], [local, dict(spansh)]], same_ring),
                                  [local, spansh])
 
     def test_two_mineral_search_applies_reserve_before_combining(self):
@@ -179,7 +245,7 @@ class RingFinderSearchTests(unittest.TestCase):
                  'Painite': [dict(row('Sol', '2 A Ring'), reserve='Major')]}
         f._get_hotspots = Mock(side_effect=lambda ref, rt, mineral, *a, **kw: found[mineral])
         f._search_worker('Sol', 'Metallic', 'Platinum', True, 50, dict(x=0, y=0, z=0), 10,
-                         search_generation=1, use_spansh_pp=False, second_material='Painite',
+                         search_generation=1, use_spansh_pp=False, additional_minerals=['Painite'],
                          reserve_filter='Pristine')
         f.parent.flush()
         # Painite's ring is Major, so Sol has no Painite left and nothing combines
@@ -190,7 +256,7 @@ class RingFinderSearchTests(unittest.TestCase):
         near = dict(row('Near', '1 A Ring'), distance=3.5)
         far_b = dict(row('Far', '2 A Ring'), distance='20.0')
         near_b = dict(row('Near', '2 A Ring'), distance=3.5)
-        self.assertEqual(self.finder._combine_mineral_results([far, near], [far_b, near_b], False),
+        self.assertEqual(self.finder._combine_mineral_results([[far, near], [far_b, near_b]], False),
                          [near, near_b, far, far_b])
 
     def test_impossible_two_mineral_searches_explain_why(self):
@@ -198,13 +264,34 @@ class RingFinderSearchTests(unittest.TestCase):
         f.MINING_METHOD_BY_RING = {'Alexandrite': {'Icy': 'core', 'Rocky': 'core'},
                                    'Painite': {'Metallic': 'both', 'Metal Rich': 'core'}}
         check = lambda ring, same_ring, first='Alexandrite', second='Painite': f._impossible_mineral_search(
-            ring, ring, first, first, second, second, same_ring)
+            ring, ring, [first, second], [first, second], same_ring)
         for same_ring in (False, True):
             self.assertEqual(check('Metallic', same_ring), 'ring_finder.mineral_not_in_ring_type')
             self.assertEqual(check('Icy', same_ring), 'ring_finder.mineral_not_in_ring_type')
         self.assertEqual(check('All', True), 'ring_finder.minerals_never_same_ring')
         self.assertIsNone(check('All', False))
         self.assertIsNone(check('Icy', True, second='Unknown Mineral'))
+
+    def test_three_minerals_need_a_common_ring_type(self):
+        f = self.finder
+        f.MINING_METHOD_BY_RING = {
+            'One': {'Icy': 'core', 'Rocky': 'core'},
+            'Two': {'Rocky': 'core', 'Metallic': 'core'},
+            'Three': {'Icy': 'core', 'Metallic': 'core'},
+        }
+        minerals = list(f.MINING_METHOD_BY_RING)
+        self.assertEqual(f._impossible_mineral_search('All', 'All', minerals, minerals, True),
+                         'ring_finder.minerals_never_same_ring')
+        self.assertIsNone(f._impossible_mineral_search('All', 'All', minerals, minerals, False))
+
+    def test_multiple_ring_types_can_match_in_one_system_but_not_one_ring(self):
+        f = self.finder
+        f.MINING_METHOD_BY_RING = {'Tritium': {'Icy': 'laser'}, 'Platinum': {'Metallic': 'laser'}}
+        rings = ('Icy', 'Metallic')
+        minerals = ['Tritium', 'Platinum']
+        self.assertIsNone(f._impossible_mineral_search(rings, 'Icy, Metallic', minerals, minerals, False))
+        self.assertEqual(f._impossible_mineral_search(rings, 'Icy, Metallic', minerals, minerals, True),
+                         'ring_finder.minerals_never_same_ring')
 
     def test_searched_minerals_lead_the_hotspots_list_in_search_order(self):
         short = {'Alexandrite': 'Alex', 'Low Temperature Diamonds': 'LTD', 'Grandidierite': 'Gran'}
@@ -225,11 +312,11 @@ class RingFinderSearchTests(unittest.TestCase):
         other_b = dict(row('Other', '2 A Ring'), distance=10.05)
         expected = [second, both_a, ten, star_b, other, other_b]
         self.assertEqual(
-            self.finder._combine_mineral_results([ten, both_a, star_b, other], [second, both_b, other_b], False),
+            self.finder._combine_mineral_results([[ten, both_a, star_b, other], [second, both_b, other_b]], False),
             expected)
         self.assertEqual([r['pair_order'] for r in expected], list(range(6)))
 
-    def test_two_mineral_search_asks_for_each_mineral_without_reused_spansh_rows(self):
+    def test_local_search_queries_three_minerals_without_reused_spansh_rows(self):
         f = self.finder
         f.db_ready = True
         f.systems_data = {}
@@ -237,19 +324,64 @@ class RingFinderSearchTests(unittest.TestCase):
         f._update_results = Mock()
         f._reset_search_button = Mock()
         found = {'Platinum': [row('Sol', '1 A Ring', count=1), row('Sol', '3 A Ring', count=3)],
-                 'Painite': [row('Sol', '2 A Ring', count=3)]}
+                 'Painite': [row('Sol', '2 A Ring', count=3)],
+                 'Monazite': [row('Sol', '4 A Ring', count=2)]}
         f._get_hotspots = Mock(side_effect=lambda ref, rt, mineral, *a, **kw: found[mineral])
         f._search_worker('Sol', 'Metallic', 'Platinum', True, 50, dict(x=0, y=0, z=0), 10, min_hotspots=2,
-                         search_generation=1, use_spansh_pp=False, cached_spansh=['old'],
-                         second_material='Painite', same_ring=False)
+                         data_source='database', search_generation=1, use_spansh_pp=False, cached_spansh=['old'],
+                         additional_minerals=['Painite', 'Monazite'], same_ring=False)
         f.parent.flush()
         self.assertEqual([c.args[1:3] for c in f._get_hotspots.call_args_list],
-                         [('Metallic', 'Platinum'), ('Metallic', 'Painite')])
+                         [('Metallic', 'Platinum'), ('Metallic', 'Painite'), ('Metallic', 'Monazite')])
         for call in f._get_hotspots.call_args_list:
             self.assertNotIn('cached_spansh', call.kwargs)
             self.assertNotIn('spansh_fetched', call.kwargs)
         shown, = f._update_results.call_args[0]
-        self.assertEqual([h['bodyName'] for h in shown], ['2 A Ring', '3 A Ring'])
+        self.assertEqual([h['bodyName'] for h in shown], ['2 A Ring', '3 A Ring', '4 A Ring'])
+
+    def test_spansh_sources_reject_three_minerals_before_starting_or_fetching(self):
+        f = self.finder
+        f.specific_material_combo = SimpleNamespace(selected=lambda: ['Platinum', 'Painite', 'Monazite'])
+        f.favourites_only_var = variable(False)
+        f.mined_only_var = variable(False)
+        f.status_var = Mock()
+        f._save_filter_settings = Mock()
+        f._lookup_system_coords = Mock()
+        f._get_hotspots = Mock()
+        f._reset_search_button = Mock()
+        for source in ('spansh', 'both'):
+            with self.subTest(source=source):
+                f.data_source_var = variable(source)
+                f.search_hotspots()
+                f._save_filter_settings.assert_not_called()
+                f.status_var.set.assert_called_with('ring_finder.spansh_mineral_limit')
+                self.assertTrue(f._can_search_minerals(2))
+                self.assertTrue(f._can_search_minerals(3, force_database=True))
+                f._search_worker('Sol', 'Metallic', 'Platinum', True, 50, None, 10,
+                                 search_generation=1, data_source=source,
+                                 additional_minerals=['Painite', 'Monazite'])
+                f.parent.flush()
+                f._lookup_system_coords.assert_not_called()
+                f._get_hotspots.assert_not_called()
+
+    def test_powerplay_matches_any_selected_state_and_combines_the_spansh_query(self):
+        f = self.finder
+        f.SPANSH_PP_STATES = ('Fortified', 'Stronghold')
+        rows = [row(system) for system in ('Alpha', 'Bravo', 'Charlie', 'Delta')]
+        cache = {'Alpha': {'power_state': 'Expansion'}, 'Delta': {'power_state': 'Unoccupied'}}
+        remote = {'Bravo': {'power_state': 'Stronghold'}, 'Charlie': {'power_state': 'Fortified'}}
+        api = Mock()
+        api._batch_get_powerplay.return_value = cache.copy()
+        api._fetch_spansh_powerplay_systems.return_value = remote
+        api._spansh_pp_should_replace_cache.return_value = True
+        module = SimpleNamespace(SystemFinderAPI=api)
+        with patch.dict(sys.modules, {'system_finder_api': module}):
+            result, enrichment = f._apply_powerplay_filter(
+                rows, 'Any', ('Expansion', 'Stronghold', 'Fortified'), 'Sol', 50)
+        self.assertEqual(result, rows[:3])
+        self.assertEqual(enrichment, remote)
+        api._fetch_spansh_powerplay_systems.assert_called_once_with(
+            'Sol', 50, 'Any', ('Fortified', 'Stronghold'), is_cancelled=None, all_pages=True)
 
     def test_old_completion_and_callbacks_cannot_change_new_search(self):
         f = self.finder
@@ -400,9 +532,10 @@ class RingFinderSearchTests(unittest.TestCase):
         f.favourites_only_var = variable(False)
         f.mined_only_var = variable(False)
         f.reserve_var = variable('Pristine')
-        f.material_var = variable('All')
+        f.material_combo = variable('All')
         f.system_var = variable('Sol')
-        f.specific_material_var = variable('All Minerals')
+        f._primary_mineral = lambda: 'All Minerals'
+        f.specific_material_combo = SimpleNamespace(selected=list)
         f.data_source_var = variable('both')
         f.prospector_panel = None
         f._search_result_limit = 1
@@ -728,7 +861,7 @@ SPANSH_CONSTANTS = ('SPANSH_SIGNAL_NAMES', 'APP_SIGNAL_NAMES', 'SPANSH_HOTSPOT_S
 
 def load_spansh_search():
     cls = load_methods('app/ring_finder_search.py', 'RingFinderSearchMixin', {
-        '_search_spansh_with_filters', '_spansh_bodies_to_hotspots', '_is_valid_mining_material',
+        '_search_spansh_with_filters', '_spansh_bodies_to_hotspots', '_is_valid_mining_material', '_ring_filter_values',
     })
     namespace = cls._search_spansh_with_filters.__globals__
     tree = ast.parse((ROOT / 'app/ring_finder_search.py').read_text(encoding='utf-8-sig'))
@@ -793,6 +926,21 @@ class SpanshPagingTests(unittest.TestCase):
         self.serve()
         self.finder._search_spansh_with_filters('Sol', 'Icy', 'Painite', 100, 150, dict(x=0, y=0, z=0))
         self.assertEqual(len(self.payloads), 10)
+
+    def test_spansh_returns_selected_ring_types_without_unselected_sibling_rings(self):
+        def request(service, method, url, json=None, **kwargs):
+            self.payloads.append(json)
+            rings = [dict(type=kind, name=f'Sol {index} A Ring', signals=[dict(name=mineral, count=1)])
+                     for index, (kind, mineral) in enumerate(
+                         [('Metallic', 'Platinum'), ('Icy', 'Tritium'), ('Metal Rich', 'Platinum')])]
+            return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {
+                'count': 1, 'results': [dict(system_name='Sol', name='Sol 1', distance=0, rings=rings)]})
+
+        self.finder._search_spansh_with_filters.__globals__['tracked_request'] = request
+        rows = self.finder._search_spansh_with_filters(
+            'Sol', ('Metallic', 'Icy'), 'All Minerals', 100, 150, dict(x=0, y=0, z=0))
+        self.assertEqual(self.payloads[0]['filters']['rings'], [{'type': ['Metallic', 'Icy']}])
+        self.assertEqual([row['ring_type'] for row in rows], ['Metallic', 'Icy'])
 
     def test_short_page_ends_paging(self):
         self.serve(pages=1, page_size=40)
@@ -1019,7 +1167,7 @@ class StatusAndAutoSearchTests(unittest.TestCase):
         f._new_entries_hint = Mock(return_value='')
         f.auto_save_var = variable(False)
         f.data_source_var = variable('database')
-        f.specific_material_var = variable('ring_finder.all_minerals')
+        f.specific_material_combo = SimpleNamespace(selected=list)
         f.highlight_timer = None
         f._ring_type_rev_map = {'Alle': 'All', 'Eisig': 'Icy'}
 

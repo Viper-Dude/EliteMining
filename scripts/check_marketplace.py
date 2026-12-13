@@ -21,6 +21,7 @@ from localization import t
 from app_utils import format_market_pad, format_market_powerplay, format_market_source, format_market_station_type
 from cargo_sell_planner import build_plans
 from column_visibility_helper import ColumnVisibilityMixin, displayed_column
+from commodity_market_tab import CommodityMarketTabMixin
 from marketplace_api import MarketplaceAPI, _short_cache, _short_cache_key_locks, _system_coords_cache
 from multi_mineral_tab import MultiMineralTab
 from check_search_stop import App, ImmediateThread, Widget
@@ -35,6 +36,14 @@ def market(index, **changes):
 
 
 class MarketTests(unittest.TestCase):
+    def test_station_types_match_any_and_explicit_carrier_selection_wins(self):
+        rows = [market(1, stationType='Coriolis'), market(2, stationType='PlanetaryOutpost'),
+                market(3, stationType='FleetCarrier'), market(4, stationType='MegaShip')]
+        filtered = MarketplaceAPI.filter_results(rows, ['Orbital', 'Megaship'], exclude_carriers=True)
+        self.assertEqual([row['marketId'] for row in filtered], [1, 4])
+        filtered = MarketplaceAPI.filter_results(rows, ['Surface', 'Fleet Carrier'], exclude_carriers=True)
+        self.assertEqual([row['marketId'] for row in filtered], [2, 3])
+
     def test_distances_use_coordinates_from_other_local_market_records(self):
         import sqlite3
         from tempfile import TemporaryDirectory
@@ -258,9 +267,10 @@ class SearchTests(unittest.TestCase):
         app.after = parent.after
         prefix = 'trade' if trade else 'marketplace'
         for key, value in dict(commodity='Platinum', search_mode=mode, reference_system='Sol', max_age='Any',
-                               buy_mode=buy, sell_mode=not buy, exclude_carriers=False, station_type='All',
+                               buy_mode=buy, sell_mode=not buy, exclude_carriers=False,
                                large_pad_only=False, order_by=order, galaxy_max_results=limit).items():
             setattr(app, prefix + '_' + key, SimpleNamespace(get=lambda value=value: value))
+        setattr(app, prefix + '_station_type', SimpleNamespace(selected=list))
         setattr(app, prefix + '_search_btn', Widget())
         setattr(app, prefix + '_total_label', Widget())
         setattr(app, prefix + '_tree', Mock())
@@ -505,12 +515,12 @@ class MultiplePricesTableTests(unittest.TestCase):
                 root.geometry('700x650+-3000+-3000')
                 root._scaled_font = lambda size, *style: ('Segoe UI', round(size * scale), *style)
                 root._scaled_px = lambda size: round(size * scale)
-                for key, value in dict(reference_system='Sol', station_type='All', exclude_carriers=True,
+                for key, value in dict(reference_system='Sol', exclude_carriers=True,
                                        large_pad_only=False, max_age='Any').items():
                     setattr(root, 'marketplace_' + key, tk.BooleanVar(root, value) if isinstance(value, bool) else tk.StringVar(root, value))
-                root._station_type_map = {key: key for key in ('All', 'Fleet Carrier')}
-                root._station_type_rev_map = {}
-                root._station_type_order = ['All', 'Fleet Carrier']
+                root._station_type_map = {key: key for key in ('All', 'Orbital', 'Fleet Carrier')}
+                root.marketplace_station_type = SimpleNamespace(selected=lambda: ['Orbital'])
+                root._sync_market_carrier_filter = CommodityMarketTabMixin._sync_market_carrier_filter
                 root._commodity_map = {}
                 root._age_map = {'Any': 'Any'}
                 root._age_order = ['Any']
@@ -532,10 +542,13 @@ class MultiplePricesTableTests(unittest.TestCase):
                 for column in ('#0',) + tuple(c for c in tab.tree['columns'] if c != '_spacer'):
                     self.assertGreaterEqual(tab.tree.column(column, 'minwidth'),
                                             heading_font.measure(tab.tree.heading(column, 'text')) + root._scaled_px(24))
-                tab.station_var.set('Fleet Carrier')
+                self.assertEqual(tab.station_combo.selected(), ['Orbital'])
+                tab.station_combo.set_selected(['Orbital', 'Fleet Carrier'])
+                tab._on_station_type_change()
                 self.assertFalse(tab.exclude_carriers_var.get())
                 self.assertEqual(str(tab.exclude_carriers_cb['state']), 'disabled')
-                tab.station_var.set('All')
+                tab.station_combo.set_selected([])
+                tab._on_station_type_change()
                 self.assertEqual(str(tab.exclude_carriers_cb['state']), 'normal')
                 tab.tree.column('station', width=600)
                 tab.tree.event_generate('<ButtonRelease-1>', x=0, y=0)
@@ -592,12 +605,12 @@ class MultiplePricesTableTests(unittest.TestCase):
             root.withdraw()
             root._scaled_font = lambda size, *style: ('Segoe UI', size, *style)
             root._scaled_px = lambda size: size
-            for key, value in dict(reference_system='Sol', station_type='All', exclude_carriers=True,
+            for key, value in dict(reference_system='Sol', exclude_carriers=True,
                                    large_pad_only=False, max_age='Any').items():
                 setattr(root, 'marketplace_' + key, tk.BooleanVar(root, value) if isinstance(value, bool) else tk.StringVar(root, value))
             root._station_type_map = {key: key for key in ('All', 'Fleet Carrier')}
-            root._station_type_rev_map = {}
-            root._station_type_order = ['All', 'Fleet Carrier']
+            root.marketplace_station_type = SimpleNamespace(selected=list)
+            root._sync_market_carrier_filter = CommodityMarketTabMixin._sync_market_carrier_filter
             root._commodity_map = {}
             root._age_map = {'Any': 'Any'}
             root._age_order = ['Any']

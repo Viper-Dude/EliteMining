@@ -12,6 +12,7 @@ from typing import Dict, List
 
 from config import scaled_font
 from app_utils import bind_mousewheel_recursive
+from ring_minerals import RING_DATA as RING_MINING_REFERENCE
 
 log = logging.getLogger("EliteMining.RingGuide")
 
@@ -29,36 +30,7 @@ def _get_state_file_path() -> str:
 class RingGuideTab(tk.Frame):
     """Tab showing minerals available by ring type with expandable sections"""
     
-    # Ring data - minerals by ring type and mining method
-    RING_DATA = {
-        "Icy": {
-            "laser_high": ["Low Temperature Diamonds"],
-            "laser_low": ["Bromellite", "Hydrogen Peroxide", "Liquid Oxygen", "Lithium Hydroxide", 
-                         "Methane Clathrate", "Methanol Monohydrate Crystals", "Tritium", "Water"],
-            "core_high": ["Alexandrite", "Grandidierite", "Low Temperature Diamonds", "Void Opals"],
-            "core_low": ["Bromellite"]
-        },
-        "Metallic": {
-            "laser_high": ["Osmium", "Painite", "Platinum"],
-            "laser_low": ["Bertrandite", "Gold", "Indite", "Palladium", "Praseodymium", "Samarium", "Silver"],
-            "core_high": ["Monazite", "Rhodplumsite", "Serendibite"],
-            "core_low": ["Painite", "Platinum"]
-        },
-        "Metal-Rich": {
-            "laser_high": ["Osmium"],
-            "laser_low": ["Bertrandite", "Coltan", "Gallite", "Gold", "Indite", "Lepidolite", 
-                         "Praseodymium", "Samarium", "Silver", "Uraninite"],
-            "core_high": ["Alexandrite", "Benitoite", "Monazite", "Rhodplumsite", "Serendibite"],
-            "core_low": ["Painite", "Platinum"]
-        },
-        "Rocky": {
-            "laser_high": [],
-            "laser_low": ["Bauxite", "Cobalt", "Coltan", "Gallite", "Indite", "Lepidolite", 
-                         "Rutile", "Samarium", "Uraninite"],
-            "core_high": ["Alexandrite", "Benitoite", "Monazite", "Musgravite", "Serendibite"],
-            "core_low": []
-        }
-    }
+    RING_DATA = RING_MINING_REFERENCE
     
     def __init__(self, parent, **kwargs):
         # Get theme colors

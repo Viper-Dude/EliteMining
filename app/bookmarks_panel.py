@@ -15,6 +15,7 @@ from column_visibility_helper import displayed_column
 from config import scaled_font, scaled_px
 from journal_parser import JournalParser
 from mining_statistics import session_date
+from ui.checkbox_dropdown import CheckboxDropdown
 from ui.striped_treeview import StripedTreeview
 
 try:
@@ -84,7 +85,8 @@ class BookmarksPanelMixin:
     def _bookmark_ring_type(self, value):
         aliases = {'metallisch': 'Metallic', 'felsig': 'Rocky', 'eisig': 'Icy', 'metallreich': 'Metal Rich'}
         aliases.update({value.casefold(): value for value in ('Metallic', 'Rocky', 'Icy', 'Metal Rich')})
-        return aliases.get(value.strip().casefold(), value.strip())
+        name = value.strip().replace('-', ' ')
+        return aliases.get(name.casefold(), name)
 
     def _bookmark_material_key(self, value):
         canonical = JournalParser.normalize_material_name(to_english(value).replace('-', ' '))
@@ -192,7 +194,7 @@ class BookmarksPanelMixin:
 
     def _create_bookmarks_panel(self, parent: ttk.Widget) -> None:
         """Create the bookmarks panel interface"""
-        from config import load_theme
+        from config import load_theme, load_ui_scale
         _bm_theme = load_theme()
         _bm_modern = _bm_theme in ("modern", "modern_slate", "modern_orange")
         table_row = 3 if _bm_modern else 2
@@ -249,23 +251,22 @@ class BookmarksPanelMixin:
         # Mineral filter
         from core.constants import MINING_COMMODITY_ORDER
         ttk.Label(filter_frame, text=t('bookmarks.mineral')).pack(side="left", padx=(10, 5))
-        self.bookmark_mineral_var = tk.StringVar(value=t('bookmarks.all_minerals'))
-        mineral_combo = ttk.Combobox(filter_frame, textvariable=self.bookmark_mineral_var,
-                                     values=[t('bookmarks.all_minerals')] + [self._bookmark_materials_display(m) for m in MINING_COMMODITY_ORDER],
-                                     state="readonly", width=16)
+        self.bookmark_mineral_combo = mineral_combo = CheckboxDropdown(
+            filter_frame, {key: self._bookmark_materials_display(key) for key in MINING_COMMODITY_ORDER},
+            t('bookmarks.all_minerals'), _bm_theme, load_ui_scale(), width=16,
+            command=self._on_bookmark_filter_changed, allow_clear=True,
+        )
         mineral_combo.pack(side="left", padx=(0, 10))
-        mineral_combo.bind("<<ComboboxSelected>>", self._on_bookmark_filter_changed)
-        mineral_combo.bind("<<ComboboxSelected>>", lambda e: e.widget.selection_clear(), add='+')
 
         # Ring type filter
         ttk.Label(filter_frame, text=t('bookmarks.type')).pack(side="left", padx=(10, 5))
-        self.bookmark_ring_type_var = tk.StringVar(value=t('bookmarks.all_types'))
-        ring_type_combo = ttk.Combobox(filter_frame, textvariable=self.bookmark_ring_type_var,
-                                       values=[t('bookmarks.all_types')] + [t('ring_finder.' + key) for key in ('metallic', 'icy', 'rocky', 'metal_rich')],
-                                       state="readonly", width=12)
+        from localization import get_ring_types
+        self.bookmark_ring_type_combo = ring_type_combo = CheckboxDropdown(
+            filter_frame, {key: label for key, label in get_ring_types().items() if key != 'All'},
+            t('bookmarks.all_types'), _bm_theme, load_ui_scale(), width=12,
+            command=self._on_bookmark_filter_changed, allow_clear=True,
+        )
         ring_type_combo.pack(side="left", padx=(0, 10))
-        ring_type_combo.bind("<<ComboboxSelected>>", self._on_bookmark_filter_changed)
-        ring_type_combo.bind("<<ComboboxSelected>>", lambda e: e.widget.selection_clear(), add='+')
 
         # Search box
         ttk.Label(filter_frame, text=t('bookmarks.search')).pack(side="left", padx=(10, 5))
@@ -588,18 +589,23 @@ class BookmarksPanelMixin:
         # Convert display value to internal key for filter logic
         filter_value = self._bookmark_filter_display_to_key.get(filter_display, "all_locations") if hasattr(self, '_bookmark_filter_display_to_key') else "all_locations"
         search_text = self.bookmark_search_var.get().lower() if hasattr(self, 'bookmark_search_var') else ""
-        mineral_sel = self.bookmark_mineral_var.get() if hasattr(self, 'bookmark_mineral_var') else ""
-        mineral_filter = "" if mineral_sel == t('bookmarks.all_minerals') else self._canonical_material_name(mineral_sel)
-
-        yield_header = t('bookmarks.avg_yield_mineral').format(mineral=mineral_sel) if mineral_filter else t('bookmarks.avg_yield_best')
+        mineral_picker = getattr(self, 'bookmark_mineral_combo', None)
+        minerals = mineral_picker.selected() if mineral_picker else []
+        mineral_keys = {self._bookmark_material_key(name) for name in minerals}
+        if len(minerals) == 1:
+            yield_header = t('bookmarks.avg_yield_mineral').format(mineral=self._bookmark_materials_display(minerals[0]))
+        elif minerals:
+            yield_header = t('bookmarks.avg_yield_selected')
+        else:
+            yield_header = t('bookmarks.avg_yield_best')
         self.bookmarks_tree.heading("avg_yield", text=yield_header)
         import tkinter.font as _tkfont
         yield_header_width = _tkfont.Font(font=scaled_font(9, "bold")).measure(yield_header) + scaled_px(24)
         self.bookmarks_tree.column("avg_yield", minwidth=yield_header_width,
                                    width=max(self.bookmarks_tree.column("avg_yield", "width"), yield_header_width))
 
-        ring_type_sel = self.bookmark_ring_type_var.get() if hasattr(self, 'bookmark_ring_type_var') else ""
-        ring_type_filter = "" if ring_type_sel == t('bookmarks.all_types') else self._bookmark_ring_type(ring_type_sel)
+        ring_type_picker = getattr(self, 'bookmark_ring_type_combo', None)
+        ring_types = set(ring_type_picker.selected()) if ring_type_picker else set()
 
         from ring_finder import translate_reserve_level, translate_ring_type
         user_db = getattr(getattr(self.main_app, 'cargo_monitor', None), 'user_db', None)
@@ -630,7 +636,11 @@ class BookmarksPanelMixin:
 
         row_index = 0
         for bookmark_index, bookmark in enumerate(self.bookmarks_data):
-            yield_value = self._bookmark_yield(bookmark, mineral_filter)
+            if minerals:
+                rates = (self._bookmark_yield(bookmark, name) for name in minerals)
+                yield_value = max((rate for rate in rates if rate is not None), default=None)
+            else:
+                yield_value = self._bookmark_yield(bookmark)
             if filter_value in ('high_yield', 'medium_yield', 'low_yield'):
                 if yield_value is None:
                     continue
@@ -677,12 +687,12 @@ class BookmarksPanelMixin:
                 if overlap_type != '3x':
                     continue
             
-            if ring_type_filter and self._bookmark_ring_type(bookmark.get('hotspot', '')) != ring_type_filter:
+            if ring_types and self._bookmark_ring_type(bookmark.get('hotspot', '')) not in ring_types:
                 continue
 
-            if mineral_filter:
+            if mineral_keys:
                 materials = {self._bookmark_material_key(name.strip()) for name in bookmark.get('materials', '').split(',')}
-                if self._bookmark_material_key(mineral_filter) not in materials:
+                if mineral_keys.isdisjoint(materials):
                     continue
 
             materials_display = self._bookmark_materials_display(bookmark.get('materials', ''))

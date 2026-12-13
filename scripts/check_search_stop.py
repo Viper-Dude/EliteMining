@@ -272,8 +272,9 @@ class SearchScreenTests(unittest.TestCase):
                 prefix = 'trade' if trade else 'marketplace'
                 for key, value in dict(commodity='Platinum', search_mode='near_system', reference_system='Sol',
                                        max_age='7 days', buy_mode=False, sell_mode=True, exclude_carriers=False,
-                                       station_type='All', large_pad_only=False, order_by='Best price').items():
+                                       large_pad_only=False, order_by='Best price').items():
                     setattr(app, prefix + '_' + key, SimpleNamespace(get=lambda value=value: value))
+                setattr(app, prefix + '_station_type', SimpleNamespace(selected=list))
                 setattr(app, prefix + '_search_btn', Widget())
                 setattr(app, prefix + '_total_label', Widget())
                 setattr(app, prefix + '_tree', Mock())

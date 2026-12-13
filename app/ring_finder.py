@@ -41,6 +41,7 @@ except Exception:
 log = logging.getLogger(__name__)
 
 from ring_finder_search import RingFinderSearchMixin, translate_reserve_level, translate_ring_type
+from ring_minerals import MINING_METHOD_BY_RING as RING_MINING_METHODS
 from best_minerals_view import BestMineralsMixin
 from acquisition_view import AcquisitionMixin
 from merit_miner_view import MeritMinerMixin
@@ -148,80 +149,81 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                   'Rutile', 'Bauxite'],
     }
 
-    # Mining method per mineral, keyed by which ring type it's actually being mined in -
-    # some minerals (e.g. Platinum) are laser-mineable in one ring type but core-only in
-    # another, so a single static "is this mineral core or laser" flag is wrong. Ring
-    # types not listed for a mineral mean it isn't present there at all.
-    MINING_METHOD_BY_RING = {
-        'Void Opals': {'Icy': 'core'},
-        'Low Temperature Diamonds': {'Icy': 'both'},
-        'Benitoite': {'Rocky': 'core'},
-        'Serendibite': {'Metallic': 'core', 'Metal Rich': 'core', 'Rocky': 'core'},
-        'Painite': {'Metallic': 'both', 'Metal Rich': 'core'},
-        'Musgravite': {'Rocky': 'core'},
-        'Grandidierite': {'Icy': 'core'},
-        'Alexandrite': {'Icy': 'core', 'Rocky': 'core', 'Metal Rich': 'core'},
-        'Monazite': {'Metallic': 'core', 'Metal Rich': 'core', 'Rocky': 'core'},
-        'Rhodplumsite': {'Metallic': 'core', 'Metal Rich': 'core'},
-        'Platinum': {'Metallic': 'both', 'Metal Rich': 'core'},
-        'Osmium': {'Metallic': 'laser', 'Metal Rich': 'laser'},
-        'Samarium': {'Metallic': 'laser', 'Metal Rich': 'laser', 'Rocky': 'laser'},
-        'Palladium': {'Metallic': 'laser'},
-        'Gold': {'Metallic': 'laser', 'Metal Rich': 'laser'},
-        'Praseodymium': {'Metallic': 'laser', 'Metal Rich': 'laser'},
-        'Bromellite': {'Icy': 'both'},
-        'Lithium Hydroxide': {'Icy': 'laser'},
-        'Silver': {'Metallic': 'laser', 'Metal Rich': 'laser'},
-        'Methanol Monohydrate Crystals': {'Icy': 'laser'},
-        'Bertrandite': {'Metallic': 'laser', 'Metal Rich': 'laser'},
-        'Indite': {'Metallic': 'laser', 'Metal Rich': 'laser', 'Rocky': 'laser'},
-        'Gallite': {'Metallic': 'laser', 'Metal Rich': 'laser', 'Rocky': 'laser'},
-        'Coltan': {'Metal Rich': 'laser', 'Rocky': 'laser'},
-        'Water': {'Icy': 'laser'},
-        'Uraninite': {'Metal Rich': 'laser', 'Rocky': 'laser'},
-        'Liquid Oxygen': {'Icy': 'laser'},
-        'Cobalt': {'Rocky': 'laser'},
-        'Hydrogen Peroxide': {'Icy': 'laser'},
-        'Lepidolite': {'Metal Rich': 'laser', 'Rocky': 'laser'},
-        'Methane Clathrate': {'Icy': 'laser'},
-        'Rutile': {'Rocky': 'laser'},
-        'Bauxite': {'Rocky': 'laser'},
-    }
+    MINING_METHOD_BY_RING = RING_MINING_METHODS
 
     def _is_all_minerals(self, value: str) -> bool:
         """Check if the given value represents 'All Minerals' (handles localized values)"""
         from localization import t
         return value == RingFinder.ALL_MINERALS or value == t('ring_finder.all_minerals')
 
-    def _second_mineral_usable(self) -> bool:
-        """The second mineral only combines with a normal search for one specific first mineral."""
-        return not (self._is_all_minerals(self.specific_material_var.get())
-                    or self.overlaps_only_var.get() or self.res_only_var.get()
-                    or self.ring_type_only_var.get())
+    def _primary_mineral(self):
+        selected = self.specific_material_combo.selected()
+        return selected[0] if selected else t('ring_finder.all_minerals')
 
-    def _active_second_material(self):
-        """English name of the second mineral for the next search, or None when it doesn't apply."""
-        value = self.second_material_var.get()
-        if value == t('ring_finder.second_mineral_none') or not self._second_mineral_usable():
-            return None
-        return self._to_english(value)
+    def select_mineral(self, material):
+        """Select a searchable mineral for a handoff from another tab."""
+        label = self._format_material_for_display(self._to_english(material))
+        label = next((option for option in self._hotspot_minerals
+                      if option.casefold() == label.casefold()), None)
+        if label is None:
+            return False
+        if label not in self.specific_material_combo.cget('values'):
+            self.material_combo.set_selected([])
+            self._on_ring_type_changed()
+        elif self.ring_type_only_var.get():
+            self.ring_type_only_var.set(False)
+            self._on_ring_type_only_changed()
+        self._set_minerals([label])
+        return True
 
-    def _update_second_mineral_state(self, *_):
-        """Refresh the second mineral list and grey out the row when it can't be used."""
-        if not hasattr(self, 'second_material_combo'):
-            return
-        none = t('ring_finder.second_mineral_none')
-        first = self.specific_material_var.get()
-        values = [none] + [m for m in self.specific_material_combo['values']
-                           if not self._is_all_minerals(m) and m != first]
-        self.second_material_combo['values'] = tuple(values)
-        if self.second_material_var.get() not in values:
-            self.second_material_var.set(none)
-        usable = self._second_mineral_usable()
-        self.second_material_combo.configure(state="readonly" if usable else "disabled")
-        scope_state = "normal" if usable and self.second_material_var.get() != none else "disabled"
-        for rb in (self.same_system_rb, self.same_ring_rb):
-            rb.configure(state=scope_state)
+    def _refresh_mineral_choices(self):
+        ring_types = self.material_combo.selected()
+        choices = {
+            label: label for label in self._hotspot_minerals
+            if not ring_types or any(ring in self.MINING_METHOD_BY_RING.get(self._to_english(label), {})
+                                     for ring in ring_types)
+        }
+        combo = self.specific_material_combo
+        selected = combo.selected()
+        stashed = getattr(self, '_regular_minerals', [])
+        using_stashed_primary = combo.single_selection and selected == stashed[:1]
+        if stashed:
+            self._regular_minerals = [label for label in stashed if label in choices]
+        if getattr(self, '_ring_search_stashed_minerals', []):
+            self._ring_search_stashed_minerals = [
+                label for label in self._ring_search_stashed_minerals if label in choices
+            ]
+        combo.set_choices(choices)
+        if using_stashed_primary and stashed:
+            combo.set_selected(self._regular_minerals[:1])
+        if combo.selected() != selected:
+            self._on_minerals_changed()
+
+    def _set_minerals(self, values):
+        self.specific_material_combo.set_selected(values)
+        self._on_minerals_changed()
+
+    def _on_minerals_changed(self):
+        self._on_material_changed()
+        self._update_mineral_scope()
+        self._save_filter_settings()
+
+    def _update_mineral_scope(self, *_):
+        combo = self.specific_material_combo
+        selected = combo.selected()
+        single = self.overlaps_only_var.get() or self.res_only_var.get()
+        if single and not combo.single_selection:
+            self._regular_minerals = selected
+            combo.set_selected(selected[:1])
+        elif not single and combo.single_selection:
+            stashed = self._regular_minerals
+            if selected == stashed[:1]:
+                combo.set_selected(stashed)
+            self._regular_minerals = []
+        combo.single_selection = single
+        enabled = len(combo.selected()) > 1 and not self.ring_type_only_var.get()
+        for button in (self.same_system_rb, self.same_ring_rb):
+            button.configure(state="normal" if enabled else "disabled")
 
     def _deselect_on_empty_click(self, event):
         """Deselect all items when clicking on empty space in the results treeview"""
@@ -603,9 +605,10 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
     
     def _on_material_changed(self, event=None):
         """Enable/disable min hotspots filter AND update confirmed checkbox based on material selection"""
-        selected_material = self.specific_material_var.get()
-        
-        print(f"[DEBUG] Material changed to: '{selected_material}'")
+        if self.ring_type_only_var.get():
+            self.min_hotspots_spinbox.configure(state="disabled")
+            return
+        selected_material = self._primary_mineral()
         
         if self._is_all_minerals(selected_material):
             # Disable min hotspots filter for "All Minerals" - disabled state prevents interaction
@@ -627,14 +630,12 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
     
     def _on_ring_type_changed(self, event=None):
         """Handle Ring Type filter change - disable Ring Type Only checkbox when 'All' is selected"""
-        ring_type = self.material_var.get()
-        ring_type_english = self._ring_type_rev_map.get(ring_type, ring_type)
-        
-        if ring_type_english == 'All':
+        if not self.material_combo.selected():
             # Disable "Ring Type Only" checkbox when "All" ring types selected
             # (Ring Type Only doesn't make sense with "All")
-            if hasattr(self, 'ring_type_only_var'):
-                self.ring_type_only_var.set(False)  # Uncheck it
+            if hasattr(self, 'ring_type_only_var') and self.ring_type_only_var.get():
+                self.ring_type_only_var.set(False)
+                self._on_ring_type_only_changed()
             if hasattr(self, 'ring_type_only_cb'):
                 self.ring_type_only_cb.configure(state="disabled")
             
@@ -647,8 +648,10 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             # Enable "Ring Type Only" checkbox for specific ring types
             if hasattr(self, 'ring_type_only_cb'):
                 self.ring_type_only_cb.configure(state="normal")
+        self._refresh_mineral_choices()
         if getattr(self, 'mined_only_var', None) is not None and self.mined_only_var.get():
             self._update_mined_only_controls()
+        self._save_filter_settings()
 
     def _update_favourites_only_controls(self):
         """Max Distance / Max Results are ignored in Favourites Only and Mined Only modes, so grey them out."""
@@ -657,7 +660,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             self.max_results_combo.configure(state="disabled")
             return
         self.max_results_combo.configure(state="readonly")
-        distance_locked = self.data_source_var.get() == 'database' and self.pp_state_var.get() != 'Any'
+        distance_locked = self.data_source_var.get() == 'database' and self.pp_state_combo.selected()
         if not distance_locked:
             self.distance_combo.configure(state="readonly")
 
@@ -682,8 +685,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             self.data_source_spansh_rb.configure(state="normal")
             if not self.ring_type_only_var.get():
                 self.data_source_both_rb.configure(state="normal")
-            ring_type = self._ring_type_rev_map.get(self.material_var.get(), self.material_var.get())
-            self.ring_type_only_cb.configure(state="disabled" if ring_type == 'All' else "normal")
+            self.ring_type_only_cb.configure(state="normal" if self.material_combo.selected() else "disabled")
         self._update_favourites_only_controls()
 
     def _on_mined_only_changed(self):
@@ -755,33 +757,27 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         
         return display_name
     
-    SPANSH_PP_STATES = ('Any', 'Fortified', 'Stronghold')
+    SPANSH_PP_STATES = ('Fortified', 'Stronghold')
+
+    @staticmethod
+    def _pp_state_choices(states):
+        return {state: t('system_finder.options.' + state.lower()) for state in states if state != 'Any'}
 
     def _on_pp_power_changed(self, event=None):
-        """Keep Power/PP State a valid pair: picking a specific Power with State still on
-        'Any' would otherwise query Spansh for that power's entire territory (thousands of
-        systems with no state filter), which is far too slow — so auto-pick Fortified for
-        them instead of leaving an invalid/slow combination in place. Contested/Expansion
-        systems have no controlling power, so picking a Power while one of those is selected
-        resets State back to 'Any' instead."""
         if self.pp_power_var.get() != 'Any':
-            if self.pp_state_var.get() in ('Contested', 'Expansion'):
-                self.pp_state_var.set('Any')
-            elif self.pp_state_var.get() == 'Any':
-                self.pp_state_var.set('Fortified')
+            states = [state for state in self.pp_state_combo.selected()
+                      if state not in ('Contested', 'Expansion')]
+            self.pp_state_combo.set_selected(states or ['Fortified'])
         self._sync_max_distance_for_pp_state()
+        self._refresh_more_btn()
         self._save_filter_settings()
 
-    def _on_pp_state_changed(self, event=None):
-        """Mirror of _on_pp_power_changed: if the user manually resets State back to 'Any'
-        while a specific Power is still selected, reset Power too rather than leaving the
-        same invalid/slow combination in place. Contested/Expansion have no controlling
-        power, so selecting either always forces Power back to 'Any'."""
-        if self.pp_state_var.get() in ('Contested', 'Expansion'):
-            self.pp_power_var.set('Any')
-        elif self.pp_state_var.get() == 'Any' and self.pp_power_var.get() != 'Any':
+    def _on_pp_state_changed(self):
+        states = self.pp_state_combo.selected()
+        if not states or any(state in ('Contested', 'Expansion') for state in states):
             self.pp_power_var.set('Any')
         self._sync_max_distance_for_pp_state()
+        self._refresh_more_btn()
         self._save_filter_settings()
 
     def _sync_max_distance_for_pp_state(self):
@@ -792,7 +788,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         Only applies for Local Database - Spansh/Both keep the chosen Max Distance."""
         if not hasattr(self, 'distance_combo') or not hasattr(self, 'data_source_var'):
             return
-        if self.data_source_var.get() == 'database' and self.pp_state_var.get() != 'Any':
+        if self.data_source_var.get() == 'database' and self.pp_state_combo.selected():
             if getattr(self, '_pp_distance_override_saved', None) is None:
                 self._pp_distance_override_saved = self.distance_var.get()
             self.distance_var.set("500")
@@ -820,12 +816,12 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                     self.distance_var.set("200")
             # Spansh's ring search has no PowerPlay filter: rings are matched against Spansh's
             # full system list for the state, which is only practical for Fortified/Stronghold
-            self.pp_state_combo['values'] = self.SPANSH_PP_STATES
+            previous_states = self.pp_state_combo.selected()
+            self.pp_state_combo.set_choices(self._pp_state_choices(self.SPANSH_PP_STATES))
             self._pp_state_tip.text = (t('ring_finder.pp_state_tooltip_spansh') + "\n"
                                        + t('ring_finder.pp_merit_tooltip'))
-            if self.pp_state_var.get() not in self.SPANSH_PP_STATES:
+            if previous_states and not self.pp_state_combo.selected():
                 self.pp_power_var.set('Any')
-                self.pp_state_var.set('Any')
             self.auto_save_cb.configure(state="normal")
         else:
             # Re-enable for database
@@ -835,10 +831,11 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             if hasattr(self, 'distance_combo'):
                 self.distance_combo['values'] = ("10", "20", "30", "50", "100", "150", "200")
             from system_finder_api import PP_STATE_OPTIONS
-            self.pp_state_combo['values'] = PP_STATE_OPTIONS
+            self.pp_state_combo.set_choices(self._pp_state_choices(PP_STATE_OPTIONS))
             self._pp_state_tip.text = t('ring_finder.pp_state_tooltip') + "\n" + t('ring_finder.pp_merit_tooltip')
 
         self._sync_max_distance_for_pp_state()
+        self._refresh_more_btn()
         self._save_filter_settings()
 
     def _on_overlaps_only_changed(self):
@@ -864,8 +861,8 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             self.data_source_both_rb.configure(state="disabled")
             
             # Set mineral dropdown to "All Minerals" before disabling
-            self._ring_search_stashed_mineral = self.specific_material_var.get()
-            self.specific_material_var.set(t('ring_finder.all_minerals'))
+            self._ring_search_stashed_minerals = self.specific_material_combo.selected()
+            self._set_minerals([])
             
             # Disable mineral dropdown (specific material) when Ring Type Only is active
             self.specific_material_combo.configure(state="disabled")
@@ -881,12 +878,12 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             # Re-enable mineral dropdown
             self.specific_material_combo.configure(state="readonly")
             print("[DEBUG] Ring Type Only disabled - re-enabled mineral dropdown")
-            stashed = getattr(self, '_ring_search_stashed_mineral', None)
-            self._ring_search_stashed_mineral = None
-            if stashed and self._is_all_minerals(self.specific_material_var.get()):
-                self.specific_material_var.set(stashed)
+            stashed = getattr(self, '_ring_search_stashed_minerals', [])
+            self._ring_search_stashed_minerals = []
+            if stashed and not self.specific_material_combo.selected():
+                self._set_minerals(stashed)
             # Re-enable min hotspots if specific material is selected
-            current_material = self.specific_material_var.get()
+            current_material = self._primary_mineral()
             if not self._is_all_minerals(current_material):
                 self.min_hotspots_spinbox.configure(state="normal")
                 print(f"[DEBUG] Re-enabled min hotspots (specific material: {current_material})")
@@ -1193,8 +1190,6 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 self._on_ring_type_changed()
 
                 # Add traces to save settings when they change
-                self.material_var.trace_add('write', lambda *args: self._save_filter_settings())
-                self.specific_material_var.trace_add('write', lambda *args: self._save_filter_settings())
                 self.distance_var.trace_add('write', lambda *args: self._save_filter_settings())
                 self.max_results_var.trace_add('write', lambda *args: self._save_filter_settings())
                 self.min_hotspots_var.trace_add('write', lambda *args: self._save_filter_settings())
@@ -1214,7 +1209,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
     def _on_material_change(self, event=None):
         """Update confirmed hotspots checkbox when material filter changes"""
         try:
-            specific_material = self.specific_material_var.get()
+            specific_material = self._primary_mineral()
             if not self._is_all_minerals(specific_material):
                 # Material selected - force confirmed hotspots and disable checkbox
                 self.confirmed_only_var.set(True)
@@ -1287,15 +1282,17 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             self._pp_distance_override_saved = None
 
         # Ring Type
-        self.material_var.set(t('ring_finder.all'))
+        self.material_combo.set_selected([])
+        self._refresh_mineral_choices()
         
         # Reserve
         self.reserve_var.set(t('ring_finder.reserve_pristine'))
         
         # Mineral
-        self.specific_material_var.set(t('ring_finder.all_minerals'))
-        self.second_material_var.set(t('ring_finder.second_mineral_none'))
-        self.second_scope_var.set("system")
+        self._regular_minerals = []
+        self._ring_search_stashed_minerals = []
+        self._set_minerals([])
+        self.mineral_scope_var.set("system")
 
         # Data Source - Local, unless kept; Mined Only's forced Local gives way to the source it replaced
         source = "database"
@@ -1336,9 +1333,9 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         # PowerPlay filters
         if hasattr(self, 'pp_power_var'):
             self.pp_power_var.set('Any')
-        if hasattr(self, 'pp_state_var'):
-            self.pp_state_var.set('Any')
+        self.pp_state_combo.set_selected([])
         self._sync_max_distance_for_pp_state()
+        self._refresh_more_btn()
 
         # Save the reset state
         self._save_filter_settings()
@@ -1376,12 +1373,16 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             if distance_to_save is None:
                 distance_to_save = self.distance_var.get()
 
+            selected = self.specific_material_combo.selected()
+            regular = getattr(self, '_regular_minerals', [])
+            if self.specific_material_combo.single_selection and selected == regular[:1]:
+                selected = regular
+            if self.ring_type_only_var.get() and not selected:
+                selected = getattr(self, '_ring_search_stashed_minerals', [])
             settings = {
-                "ring_type": self._ring_type_rev_map.get(self.material_var.get(), self.material_var.get()),
-                "specific_material": self._to_english(self.specific_material_var.get()),
-                "second_material": ("" if self.second_material_var.get() == t('ring_finder.second_mineral_none')
-                                    else self._to_english(self.second_material_var.get())),
-                "second_scope": self.second_scope_var.get(),
+                "ring_types": self.material_combo.selected(),
+                "minerals": [self._to_english(value) for value in selected],
+                "mineral_scope": self.mineral_scope_var.get(),
                 "distance": distance_to_save,
                 "max_results": max_results_value,
                 "min_hotspots": self.min_hotspots_var.get(),
@@ -1393,7 +1394,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 "reserve": reserve_english,  # Save reserve filter
                 "reference_system": self.system_var.get(),  # Save last reference system
                 "pp_power": self.pp_power_var.get() if hasattr(self, 'pp_power_var') else 'Any',
-                "pp_state": self.pp_state_var.get() if hasattr(self, 'pp_state_var') else 'Any',
+                "pp_states": self.pp_state_combo.selected(),
                 "auto_save_new": self.auto_save_var.get()
             }
             
@@ -1412,20 +1413,15 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 return
             
             # Restore settings (convert stored English identifiers to localized display)
-            if "ring_type" in settings:
-                self.material_var.set(self._ring_type_map.get(settings["ring_type"], settings["ring_type"]))
-            if "specific_material" in settings:
-                try:
-                    # Convert stored canonical name to display format (e.g., "Low Temperature Diamonds" -> "Low Temp.Diamonds")
-                    display_name = self._format_material_for_display(settings["specific_material"])
-                    self.specific_material_var.set(display_name)
-                except Exception:
-                    self.specific_material_var.set(settings["specific_material"])
-            if settings.get("second_material"):
-                # Unknown names fall back to None in _update_second_mineral_state
-                self.second_material_var.set(self._format_material_for_display(settings["second_material"]))
-            if settings.get("second_scope") in ("system", "ring"):
-                self.second_scope_var.set(settings["second_scope"])
+            self.material_combo.set_selected(settings.get("ring_types", settings.get("ring_type")))
+            self._refresh_mineral_choices()
+            minerals = settings.get("minerals")
+            if minerals is None:
+                minerals = [settings.get("specific_material"), settings.get("second_material")]
+            self._set_minerals([self._format_material_for_display(value) for value in minerals if value])
+            scope = settings.get("mineral_scope", settings.get("second_scope"))
+            if scope in ("system", "ring"):
+                self.mineral_scope_var.set(scope)
             if "distance" in settings:
                 # Guard against a stale 500 saved by an earlier bug (the PowerPlay-state
                 # override leaking into the saved distance) - fall back to a normal default
@@ -1467,18 +1463,17 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 self.reserve_var.set(reserve_localized)
             if "pp_power" in settings and hasattr(self, 'pp_power_var'):
                 self.pp_power_var.set(settings.get("pp_power", "Any"))
-            if "pp_state" in settings and hasattr(self, 'pp_state_var'):
-                self.pp_state_var.set(settings.get("pp_state", "Any"))
-            # A saved combination from before Power required a real State is invalid now —
-            # normalize it the same way the live dropdown handlers would.
-            if hasattr(self, 'pp_power_var') and hasattr(self, 'pp_state_var'):
-                if self.pp_power_var.get() != 'Any' and self.pp_state_var.get() == 'Any':
-                    self.pp_state_var.set('Fortified')
-                if (self.data_source_var.get() != 'database'
-                        and self.pp_state_var.get() not in self.SPANSH_PP_STATES):
+            states = settings.get("pp_states")
+            if states is None:
+                states = [settings.get("pp_state", "Any")]
+            self.pp_state_combo.set_selected(states)
+            if self.pp_power_var.get() != 'Any':
+                if 'Any' not in states and states and not self.pp_state_combo.selected():
                     self.pp_power_var.set('Any')
-                    self.pp_state_var.set('Any')
-                self._sync_max_distance_for_pp_state()
+                else:
+                    self._on_pp_power_changed()
+            self._sync_max_distance_for_pp_state()
+            self._refresh_more_btn()
             # Restore last reference system only if journal hasn't already set one
             if "reference_system" in settings and settings["reference_system"]:
                 if not self.system_var.get():
@@ -1834,11 +1829,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         for b in self._rf_actions.winfo_children():
             b.pack(side="left", padx=(0, 8))
 
-        # Second mineral row directly under Mineral; equal label widths line the two boxes up
-        label_chars = max(len(mineral_lbl.cget('text')), len(self._second_mineral_lbl.cget('text')))
-        mineral_lbl.configure(width=label_chars)
-        self._second_mineral_lbl.configure(width=label_chars)
-        self._rf_second.grid(row=2, column=0, columnspan=7, sticky="w", padx=5, pady=(4, 2))
+        self._rf_mineral_scope.grid(row=2, column=0, columnspan=7, sticky="w", padx=5, pady=(4, 2))
 
         misc.grid(row=3, column=0, columnspan=7, sticky="ew", padx=5, pady=(8, 2))
 
@@ -1852,7 +1843,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         rf1.grid(in_=more, row=1, column=2, columnspan=3, sticky="w", pady=3)
         rf2.grid(in_=more, row=2, column=0, columnspan=5, sticky="w", pady=3)
 
-        for var in (self.reserve_var, self.pp_power_var, self.pp_state_var, self.unvisited_only_var,
+        for var in (self.reserve_var, self.pp_power_var, self.unvisited_only_var,
                     self.favourites_only_var, self.mined_only_var, self.overlaps_only_var, self.res_only_var,
                     self.ring_type_only_var, self.max_results_var):
             var.trace_add("write", self._refresh_more_btn)
@@ -1863,7 +1854,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         checks = (
             self.reserve_var.get() != t('ring_finder.reserve_pristine'),
             self.pp_power_var.get() != 'Any',
-            self.pp_state_var.get() != 'Any',
+            bool(self.pp_state_combo.selected()),
             bool(self.unvisited_only_var.get()),
             bool(self.favourites_only_var.get()),
             bool(self.mined_only_var.get()),
@@ -2232,7 +2223,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                     tags = (row_tag,)
             
             # Get overlap/RES display using pre-fetched bulk data (no per-row DB calls)
-            current_material_filter = self._to_english(self.specific_material_var.get())
+            current_material_filter = self._to_english(self._primary_mineral())
             _norm_ring = self.user_db._normalize_body_name(ring_name, system_name) if hasattr(self.user_db, '_normalize_body_name') else ring_name
             _bulk_key = (system_name, _norm_ring)
             overlap_display = self._get_overlap_display(system_name, ring_name, current_material_filter, prefetched=_overlap_bulk.get(_bulk_key))
@@ -2241,10 +2232,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             # Sort, abbreviate and localize material names in hotspot display
             hotspot_count_display = self._sort_hotspots_display(hotspot_count_display)
             if not self._is_all_minerals(current_material_filter) and ',' in hotspot_count_display:
-                _searched = [current_material_filter]
-                _second = self._active_second_material()
-                if _second:
-                    _searched.append(_second)
+                _searched = [self._to_english(value) for value in self.specific_material_combo.selected()]
                 _parts = [p.strip() for p in hotspot_count_display.split(',')]
                 _parts.sort(key=lambda p: self._searched_mineral_rank(p.split(' (')[0], _searched))
                 hotspot_count_display = ', '.join(_parts)
@@ -2377,7 +2365,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                                                         h.get('systemName', h.get('system', ''))))
                      for h in hotspots})
         search_term = self.system_var.get().strip()
-        material_filter = self.material_var.get()
+        material_filter = self.material_combo.get()
         self._insert_row_batch(_pending_row_data, 0, count, search_term, material_filter, green_entries, generation=generation)
 
     def _insert_row_batch(self, row_data, start, count, search_term, material_filter, green_entries, batch_size=25, generation=None):
@@ -2398,11 +2386,9 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
 
     def _finish_update_results(self, count, search_term, material_filter, green_entries, generation=None):
         """Finalise results display after all rows are inserted."""
-        mineral = self.specific_material_var.get()
-        if mineral != t('ring_finder.all_minerals'):
-            material_filter = mineral
-            if self._active_second_material():
-                material_filter = f"{mineral} + {self.second_material_var.get()}"
+        minerals = self.specific_material_combo.selected()
+        if minerals:
+            material_filter = self.specific_material_combo.get()
             all_types = False
         else:
             all_types = self._ring_type_rev_map.get(material_filter, material_filter) == 'All'

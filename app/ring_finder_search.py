@@ -95,6 +95,21 @@ def translate_ring_type(ring_type: str) -> str:
 class RingFinderSearchMixin:
     """Search methods for RingFinder. Relies on RingFinder state and helpers via self."""
 
+    @staticmethod
+    def _spansh_mineral_limit_notice(data_source, mineral_count):
+        limit = 2
+        if data_source in ('spansh', 'both') and mineral_count > limit:
+            return t('ring_finder.spansh_mineral_limit').format(limit=limit)
+        return None
+
+    def _can_search_minerals(self, mineral_count, force_database=False):
+        if force_database or self.favourites_only_var.get() or self.mined_only_var.get():
+            return True
+        notice = self._spansh_mineral_limit_notice(self.data_source_var.get(), mineral_count)
+        if notice:
+            self.status_var.set(notice)
+        return not notice
+
     def search_hotspots(self, auto_refresh=False, highlight_body=None, highlight_system=None, highlight_bodies=None, force_database=False):
         """Search for mining hotspots using reference system as center point
 
@@ -108,6 +123,10 @@ class RingFinderSearchMixin:
         """
         import time as _time
         print(f"[SEARCH] search_hotspots() called at {_time.time():.1f} (force_database={force_database}, auto_refresh={auto_refresh})")
+
+        mineral_labels = self.specific_material_combo.selected()
+        if not self._can_search_minerals(len(mineral_labels), force_database):
+            return
 
         # Save current reference system (complete name at search time)
         self._save_filter_settings()
@@ -148,18 +167,14 @@ class RingFinderSearchMixin:
         self._update_sol_distance(reference_system)
         
         # Map localized UI selections back to English identifiers for queries
-        material_filter_local = self.material_var.get()
-        material_filter = self._ring_type_rev_map.get(material_filter_local, material_filter_local)
-        specific_material_local = self.specific_material_var.get()
-        specific_material = self._to_english(specific_material_local)
-        
-        # Convert dropdown display names to database names for SQL query
-        if specific_material == "Low Temp Diamonds":
-            specific_material = "Low Temperature Diamonds"
-        second_material = self._active_second_material()
-        if second_material == "Low Temp Diamonds":
-            second_material = "Low Temperature Diamonds"
-        same_ring = self.second_scope_var.get() == "ring"
+        material_filter = tuple(self.material_combo.selected())
+        material_filter_local = ", ".join(self._ring_type_map[ring] for ring in material_filter)
+        minerals = [self._to_english(label) for label in mineral_labels]
+        minerals = ['Low Temperature Diamonds' if mineral == 'Low Temp Diamonds' else mineral
+                    for mineral in minerals]
+        specific_material = minerals[0] if minerals else t('ring_finder.all_minerals')
+        additional_minerals = minerals[1:]
+        same_ring = self.mineral_scope_var.get() == "ring"
 
         # Get confirmed_only with error handling
         try:
@@ -182,6 +197,7 @@ class RingFinderSearchMixin:
         # Check if search criteria changed from last search and clear relevant cache
         current_search_key = f"{reference_system}_{material_filter}_{specific_material}_{max_distance}"
         if hasattr(self, '_last_search_key') and self._last_search_key != current_search_key:
+            self._use_cached_spansh = False
             if hasattr(self, 'local_db'):
                 # Clear cache entries for the previous search context
                 old_system = self._last_search_key.split('_')[0] if hasattr(self, '_last_search_key') else None
@@ -217,10 +233,9 @@ class RingFinderSearchMixin:
             except (ValueError, AttributeError):
                 min_hotspots = 1
         
-        if second_material:
+        if additional_minerals:
             impossible = self._impossible_mineral_search(
-                material_filter, material_filter_local, specific_material, specific_material_local,
-                second_material, self.second_material_var.get(), same_ring)
+                material_filter, material_filter_local, minerals, mineral_labels, same_ring)
             if impossible:
                 # Nothing can match: clear the old rows and say why instead of searching
                 self._search_generation += 1
@@ -241,11 +256,11 @@ class RingFinderSearchMixin:
         data_source = self.data_source_var.get()
         ring_type_only = hasattr(self, 'ring_type_only_var') and self.ring_type_only_var.get()
         pp_power_filter = self.pp_power_var.get() if hasattr(self, 'pp_power_var') else 'Any'
-        pp_state_filter = self.pp_state_var.get() if hasattr(self, 'pp_state_var') else 'Any'
+        pp_states = tuple(self.pp_state_combo.selected())
         # Without a Power State filter the PowerPlay column is filled from Spansh for every source
         use_spansh_pp = True
 
-        if data_source == 'database' and pp_state_filter in ('Exploited', 'Fortified', 'Stronghold', 'Unoccupied', 'Expansion', 'Contested'):
+        if data_source == 'database' and pp_states:
             # Widen to 500 LY for any specific PowerPlay state. For the 4 Spansh-backed states
             # this also widens the Spansh systems-search call; for Expansion/Contested (EDDN
             # cache only, no Spansh support) it only widens the local DB query, which is cheap
@@ -276,11 +291,11 @@ class RingFinderSearchMixin:
         spansh_stop_at_limit = not (
             min_hotspots > 1 or self.unvisited_only_var.get()
             or (reserve_filter and reserve_filter != t('ring_finder.all_reserves'))
-            or pp_power_filter != 'Any' or pp_state_filter != 'Any'
-            or second_material)
+            or pp_power_filter != 'Any' or pp_states
+            or additional_minerals)
 
         # Reuse the last Spansh rows (set after saving them to the database) for this search only
-        cached_spansh = self._cached_spansh_results if self._use_cached_spansh and not second_material else None
+        cached_spansh = self._cached_spansh_results if self._use_cached_spansh and not additional_minerals else None
         self._use_cached_spansh = False
 
         # Increment search generation to cancel any in-flight searches
@@ -289,17 +304,23 @@ class RingFinderSearchMixin:
 
         # Run search in background - pass reference system coords and max results to worker
         threading.Thread(target=self._search_worker,
-                        args=(reference_system, material_filter, specific_material, confirmed_only, max_distance, self.current_system_coords, max_results, min_hotspots, overlaps_only, res_only, data_source, ring_type_only, current_generation, pp_power_filter, pp_state_filter, use_spansh_pp, spansh_stop_at_limit, force_database, cached_spansh),
-                        kwargs={'second_material': second_material, 'same_ring': same_ring, 'reserve_filter': reserve_filter},
+                        args=(reference_system, material_filter, specific_material, confirmed_only, max_distance, self.current_system_coords, max_results, min_hotspots, overlaps_only, res_only, data_source, ring_type_only, current_generation, pp_power_filter, pp_states, use_spansh_pp, spansh_stop_at_limit, force_database, cached_spansh),
+                        kwargs={'additional_minerals': additional_minerals, 'same_ring': same_ring, 'reserve_filter': reserve_filter},
                         daemon=True).start()
 
-    def _search_worker(self, reference_system: str, material_filter: str, specific_material: str, confirmed_only: bool, max_distance: float, reference_coords, max_results, min_hotspots: int = 1, overlaps_only: bool = False, res_only: bool = False, data_source: str = "both", ring_type_only: bool = False, search_generation: int = 0, pp_power: str = 'Any', pp_state: str = 'Any', use_spansh_pp: bool = True, spansh_stop_at_limit: bool = False, force_database: bool = False, cached_spansh=None, second_material=None, same_ring: bool = False, reserve_filter: str = None):
+    def _search_worker(self, reference_system: str, material_filter: str | tuple[str, ...], specific_material: str, confirmed_only: bool, max_distance: float, reference_coords, max_results, min_hotspots: int = 1, overlaps_only: bool = False, res_only: bool = False, data_source: str = "both", ring_type_only: bool = False, search_generation: int = 0, pp_power: str = 'Any', pp_state: str | tuple[str, ...] = 'Any', use_spansh_pp: bool = True, spansh_stop_at_limit: bool = False, force_database: bool = False, cached_spansh=None, additional_minerals=(), same_ring: bool = False, reserve_filter: str = None):
         """Background worker for hotspot search.
 
         Writes no search state on self: coordinates, PowerPlay data and Spansh rows go to
         _complete_search, which stores them only if this search is still the current one.
         """
         try:
+            if not force_database:
+                notice = self._spansh_mineral_limit_notice(data_source, 1 + len(additional_minerals))
+                if notice:
+                    self.parent.after(0, self._run_search_callback, search_generation, self.status_var.set, notice)
+                    return
+
             # Wait for database to be ready (with timeout)
             import time
             print(f"[SEARCH] _search_worker() thread started at {time.time():.1f}")
@@ -355,11 +376,10 @@ class RingFinderSearchMixin:
                 else:
                     hotspots = self._get_all_res_for_search(reference_system, reference_coords, specific_material)
                     print(f" DEBUG: RES Only mode - found {len(hotspots)} RES locations")
-            elif second_material:
+            elif additional_minerals:
                 is_cancelled = lambda: search_generation != self._search_generation
-                # No Spansh row reuse here: one mineral's rows must never stand in for the other's
                 per_mineral = []
-                for mineral in (specific_material, second_material):
+                for mineral in (specific_material, *additional_minerals):
                     if is_cancelled():
                         break
                     rows = self._get_hotspots(reference_system, material_filter, mineral, confirmed_only, max_distance, max_results,
@@ -368,12 +388,13 @@ class RingFinderSearchMixin:
                                               reference_coords=reference_coords)
                     if min_hotspots > 1:
                         rows = [h for h in rows if h.get('count', 1) >= min_hotspots]
-                    # Before combining: filtering afterwards would drop a system's other-mineral ring
                     if reserve_filter and reserve_filter != t('ring_finder.all_reserves'):
                         rows = [h for h in rows if h.get('reserve', '') == reserve_filter]
+                    if not rows:
+                        break
                     per_mineral.append(rows)
-                hotspots = (self._combine_mineral_results(per_mineral[0], per_mineral[1], same_ring)
-                            if len(per_mineral) == 2 else [])
+                hotspots = (self._combine_mineral_results(per_mineral, same_ring)
+                            if len(per_mineral) == 1 + len(additional_minerals) else [])
             else:
                 hotspots = self._get_hotspots(reference_system, material_filter, specific_material, confirmed_only, max_distance, max_results, data_source=data_source, ring_type_only_active=ring_type_only,
                                                is_cancelled=lambda: search_generation != self._search_generation,
@@ -381,10 +402,14 @@ class RingFinderSearchMixin:
                                                reference_coords=reference_coords, cached_spansh=cached_spansh,
                                                spansh_fetched=fetched)
 
+            if (overlaps_only or res_only) and material_filter and material_filter != 'All':
+                ring_types = {translate_ring_type(ring) for ring in self._ring_filter_values(material_filter)}
+                hotspots = [row for row in hotspots if row.get('ring_type') in ring_types]
+
             # Apply PowerPlay filter (Spansh/Both offer only Fortified/Stronghold) to every
             # fetched row, before the result limit
             pp_backfill = None
-            if pp_power != 'Any' or pp_state != 'Any':
+            if pp_power != 'Any' or (pp_state and pp_state != 'Any'):
                 if search_generation != self._search_generation:
                     print(f"[SEARCH] Search gen {search_generation} cancelled before PowerPlay filter (current: {self._search_generation})")
                     return
@@ -399,7 +424,7 @@ class RingFinderSearchMixin:
                     pp_backfill = (reference_system, max_distance)
 
             # Apply min hotspots filter if needed (skip for overlaps/RES only mode)
-            if min_hotspots > 1 and not self._is_all_minerals(specific_material) and not overlaps_only and not res_only and not second_material:
+            if min_hotspots > 1 and not self._is_all_minerals(specific_material) and not overlaps_only and not res_only and not additional_minerals:
                 original_count = len(hotspots)
                 hotspots = [h for h in hotspots if h.get('count', 1) >= min_hotspots]
                 filtered_count = len(hotspots)
@@ -641,45 +666,49 @@ class RingFinderSearchMixin:
         
         return limited_results
 
-    def _impossible_mineral_search(self, ring_type: str, ring_type_display: str, first: str, first_display: str,
-                                   second: str, second_display: str, same_ring: bool) -> Optional[str]:
-        """Message explaining why a two-mineral search can't match anything, or None.
+    @staticmethod
+    def _ring_filter_values(value):
+        if isinstance(value, str):
+            return () if value == 'All' else (value,)
+        return value
 
-        ring_type/first/second are English names; minerals missing from the table are never blocked.
-        """
-        types = self.MINING_METHOD_BY_RING
-        if ring_type != 'All':
-            for mineral, display in ((first, first_display), (second, second_display)):
-                if mineral in types and ring_type not in types[mineral]:
-                    return t('ring_finder.mineral_not_in_ring_type').format(mineral=display, ring_type=ring_type_display)
-        if same_ring and first in types and second in types and not set(types[first]) & set(types[second]):
-            return t('ring_finder.minerals_never_same_ring').format(first=first_display, second=second_display)
+    def _impossible_mineral_search(self, ring_type: str | tuple[str, ...], ring_type_display: str,
+                                   minerals: List[str], labels: List[str], same_ring: bool) -> Optional[str]:
+        selected = set(self._ring_filter_values(ring_type))
+        known_ring_types = []
+        for mineral, label in zip(minerals, labels):
+            allowed = self.MINING_METHOD_BY_RING.get(mineral)
+            if allowed is None:
+                continue
+            compatible = selected.intersection(allowed) if selected else set(allowed)
+            if not compatible:
+                return t('ring_finder.mineral_not_in_ring_type').format(mineral=label, ring_type=ring_type_display)
+            known_ring_types.append(compatible)
+        if same_ring and known_ring_types and not set.intersection(*known_ring_types):
+            return t('ring_finder.minerals_never_same_ring')
         return None
 
-    def _combine_mineral_results(self, rows_a: List[Dict], rows_b: List[Dict], same_ring: bool) -> List[Dict]:
-        """Rows for places holding both minerals: the same ring, or anywhere in the same system.
-
-        rows_a/rows_b are the results of searching for each mineral on its own.
-        """
+    def _combine_mineral_results(self, per_mineral: List[List[Dict]], same_ring: bool) -> List[Dict]:
+        """Keep rings from places that match every selected mineral."""
         def keys(row):
             system = row.get('systemName', row.get('system', ''))
             body = self.user_db._normalize_body_name(row.get('bodyName', row.get('ring', '')), system)
             return system.lower(), body
 
-        def source(row):
-            return str(row.get('source', '')).lower()
+        def match(ring_key):
+            return ring_key if same_ring else ring_key[0]
 
-        rings_a = {keys(r) for r in rows_a}
-        rings_b = {keys(r) for r in rows_b}
-        # A ring holding both minerals is listed from rows_a; rows_b adds only its other source's version
-        listed = {(keys(r), source(r)) for r in rows_a}
-        if same_ring:
-            combined = [r for r in rows_a if keys(r) in rings_b]
-            combined += [r for r in rows_b if keys(r) in rings_a and (keys(r), source(r)) not in listed]
-        else:
-            both_systems = {s for s, _ in rings_a} & {s for s, _ in rings_b}
-            combined = [r for r in rows_a if keys(r)[0] in both_systems]
-            combined += [r for r in rows_b if keys(r)[0] in both_systems and (keys(r), source(r)) not in listed]
+        # Keep each source's version of a ring, even when it matches several minerals.
+        indexed = [[(keys(row), row) for row in rows] for rows in per_mineral]
+        common = set.intersection(*[{match(key) for key, _ in rows} for rows in indexed])
+        combined = []
+        listed = set()
+        for rows in indexed:
+            for key, row in rows:
+                identity = (key, str(row.get('source', '')).lower())
+                if match(key) in common and identity not in listed:
+                    combined.append(row)
+                    listed.add(identity)
 
         def number(value, default):
             try:
@@ -762,7 +791,7 @@ class RingFinderSearchMixin:
             log.error(f"[SPANSH] System name resolution failed: {e}")
             return None
     
-    def _search_spansh_with_filters(self, reference_system: str, material_filter: str, specific_material: str, max_distance: float, max_results: int, reference_coords, ring_type_only: bool = False, is_cancelled=None, stop_at_limit: bool = False) -> List[Dict]:
+    def _search_spansh_with_filters(self, reference_system: str, material_filter: str | tuple[str, ...], specific_material: str, max_distance: float, max_results: int, reference_coords, ring_type_only: bool = False, is_cancelled=None, stop_at_limit: bool = False) -> List[Dict]:
         """Search Spansh API with proper filters for hotspot fallback (EDMC approach)
 
         Args:
@@ -807,8 +836,9 @@ class RingFinderSearchMixin:
             if resolved_system:
                 reference_system = resolved_system
             
-            # Convert localized ring type back to English for API
-            ring_type_english = self._ring_type_rev_map.get(material_filter, material_filter)
+            if isinstance(material_filter, str):
+                material_filter = self._ring_type_rev_map.get(material_filter, material_filter)
+            ring_types = self._ring_filter_values(material_filter)
             
             # Build filter payload
             filters = {
@@ -834,8 +864,8 @@ class RingFinderSearchMixin:
                 }]
             
             # Add ring type filter (both modes) - only if specific type selected
-            if ring_type_english != 'All':
-                filters['rings'] = [{'type': [ring_type_english]}]
+            if ring_types:
+                filters['rings'] = [{'type': list(ring_types)}]
             
             # Every search pages until Max Distance (or enough rings): one page of a specific
             # mineral in one ring type can end far short of the radius in dense regions.
@@ -904,7 +934,7 @@ class RingFinderSearchMixin:
                 print(f"[SPANSH PAGINATION] Page {page_num}: Distance range {results[0].get('distance', 0):.1f} - {last_body_distance:.1f} LY")
                 
                 hotspots.extend(self._spansh_bodies_to_hotspots(
-                    results, ring_type_english, ring_type_only, specific_material, reference_coords))
+                    results, ring_types, ring_type_only, specific_material, reference_coords))
 
                 # Stop if we've gone beyond max_distance
                 if last_body_distance >= max_distance:
@@ -946,6 +976,7 @@ class RingFinderSearchMixin:
     
     def _spansh_bodies_to_hotspots(self, results, ring_type_english, ring_type_only, specific_material, reference_coords):
         """Convert one page of Spansh body results to hotspot rows, one per matching ring."""
+        ring_types = self._ring_filter_values(ring_type_english)
         hotspots = []
         for body in results:
             system_name = body.get('system_name', '')
@@ -966,7 +997,7 @@ class RingFinderSearchMixin:
                 signals = ring.get('signals', [])
                 
                 # Filter by ring type (client-side) - skip rings that don't match the selected type
-                if ring_type_english != 'All' and ring_type != ring_type_english:
+                if ring_types and ring_type not in ring_types:
                     continue
                 
                 # Track whether hotspot data came from local DB
@@ -1078,9 +1109,9 @@ class RingFinderSearchMixin:
                 hotspots.append(hotspot_entry)
         return hotspots
 
-    def _apply_powerplay_filter(self, hotspots: List[Dict], pp_power: str, pp_state: str,
+    def _apply_powerplay_filter(self, hotspots: List[Dict], pp_power: str, pp_state: str | tuple[str, ...],
                                  reference_system: str, max_distance: float, is_cancelled=None,
-                                 use_spansh: bool = True) -> List[Dict]:
+                                 use_spansh: bool = True) -> tuple[List[Dict], Dict]:
         """Filter hotspot results by PowerPlay controlling power and/or state.
 
         Uses the EDDN cache by default. For Exploited/Fortified/Stronghold/Unoccupied - the
@@ -1102,18 +1133,25 @@ class RingFinderSearchMixin:
         pp_cache = SystemFinderAPI._batch_get_powerplay(system_names)
         enrichment = {}
 
-        if use_spansh and pp_state in ('Exploited', 'Fortified', 'Stronghold', 'Unoccupied'):
-            # max_distance is already widened to 500 LY by _search_worker for these states
-            spansh_pp = SystemFinderAPI._fetch_spansh_powerplay_systems(
-                reference_system, max_distance, pp_power, pp_state, is_cancelled=is_cancelled,
-                all_pages=pp_state in ('Fortified', 'Stronghold'))
+        states = {pp_state} if isinstance(pp_state, str) else set(pp_state)
+        states.discard('Any')
+        if use_spansh:
+            fast_states = tuple(state for state in self.SPANSH_PP_STATES if state in states)
+            query_states = [(fast_states, True)] if fast_states else []
+            query_states.extend(((state,), False) for state in ('Exploited', 'Unoccupied') if state in states)
             to_persist = {}
-            for sys_name, entry in spansh_pp.items():
-                cached = pp_cache.get(sys_name)
-                if SystemFinderAPI._spansh_pp_should_replace_cache(entry, cached):
-                    pp_cache[sys_name] = entry
-                    enrichment[sys_name] = entry
-                    to_persist[sys_name] = entry
+            for group, all_pages in query_states:
+                if is_cancelled and is_cancelled():
+                    break
+                spansh_pp = SystemFinderAPI._fetch_spansh_powerplay_systems(
+                    reference_system, max_distance, pp_power, group[0] if len(group) == 1 else group,
+                    is_cancelled=is_cancelled, all_pages=all_pages)
+                for sys_name, entry in spansh_pp.items():
+                    cached = pp_cache.get(sys_name)
+                    if SystemFinderAPI._spansh_pp_should_replace_cache(entry, cached):
+                        pp_cache[sys_name] = entry
+                        enrichment[sys_name] = entry
+                        to_persist[sys_name] = entry
             if to_persist:
                 SystemFinderAPI._store_powerplay_batch(to_persist)
 
@@ -1125,12 +1163,12 @@ class RingFinderSearchMixin:
             state = entry.get('power_state', '')
             if pp_power != 'Any' and power != pp_power:
                 continue
-            if pp_state != 'Any' and state != pp_state:
+            if states and state not in states:
                 continue
             filtered.append(h)
         return filtered, enrichment
 
-    def _get_hotspots(self, reference_system: str, material_filter: str, specific_material: str, confirmed_only: bool, max_distance: float, max_results: int = None, data_source: str = None, ring_type_only_active: bool = False, is_cancelled=None, spansh_stop_at_limit: bool = False, force_database: bool = False, reference_coords=None, cached_spansh=None, spansh_fetched=None) -> List[Dict]:
+    def _get_hotspots(self, reference_system: str, material_filter: str | tuple[str, ...], specific_material: str, confirmed_only: bool, max_distance: float, max_results: int = None, data_source: str = None, ring_type_only_active: bool = False, is_cancelled=None, spansh_stop_at_limit: bool = False, force_database: bool = False, reference_coords=None, cached_spansh=None, spansh_fetched=None) -> List[Dict]:
         """Get hotspot data based on user's data source selection.
 
         cached_spansh: Spansh rows to reuse instead of asking Spansh again.
@@ -1235,7 +1273,7 @@ class RingFinderSearchMixin:
             
             return combined_results
     
-    def _search_user_database_first(self, reference_system: str, material_filter: str, specific_material: str, max_distance: float, max_results: int = None, is_cancelled=None, reference_coords=None) -> List[Dict]:
+    def _search_user_database_first(self, reference_system: str, material_filter: str | tuple[str, ...], specific_material: str, max_distance: float, max_results: int = None, is_cancelled=None, reference_coords=None) -> List[Dict]:
         """Search user database first for confirmed hotspots, return results in _update_results compatible format"""
         try:
             # Get user database hotspots
@@ -1460,8 +1498,9 @@ class RingFinderSearchMixin:
             log.error(f"Error cleaning ring name: {e}")
             return full_ring_name
 
-    def _get_user_database_hotspots(self, reference_system: str, material_filter: str, specific_material: str, max_distance: float, is_cancelled=None, reference_coords=None) -> List[Dict]:
+    def _get_user_database_hotspots(self, reference_system: str, material_filter: str | tuple[str, ...], specific_material: str, max_distance: float, is_cancelled=None, reference_coords=None) -> List[Dict]:
         """Search user database for hotspots - pure user database approach without EDSM"""
+        ring_types = self._ring_filter_values(material_filter)
         try:
             import sqlite3
             user_hotspots = []
@@ -1677,9 +1716,8 @@ class RingFinderSearchMixin:
                             ring_type = "Metallic"
                         
                         # Filter by ring type (skip if ring_type is "No data" and filter is set)
-                        if material_filter != "All":
-                            if ring_type == "No data" or ring_type != material_filter:
-                                continue
+                        if ring_types and ring_type not in ring_types:
+                            continue
                         
                         material_matches += 1
                         

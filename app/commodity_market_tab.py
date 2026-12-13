@@ -8,10 +8,11 @@ from tkinter import ttk
 from app_utils import create_action_button
 from carrier_names import station_display_name
 from column_visibility_helper import displayed_column
-from config import _load_cfg
+from config import _load_cfg, load_ui_scale
 from core.constants import MENU_COLORS
 from localization import t, get_station_types, get_sort_options, get_age_options, get_material, get_abbr
 from marketplace_api import MarketplaceAPI
+from ui.checkbox_dropdown import CheckboxDropdown
 from ui.search_control import SearchControl
 from ui.striped_treeview import StripedTreeview
 from ui.theme import modern_color
@@ -22,6 +23,13 @@ log = logging.getLogger("EliteMining")
 
 
 class CommodityMarketTabMixin:
+    @staticmethod
+    def _sync_market_carrier_filter(station_types, variable, checkbox):
+        explicit_carrier = "Fleet Carrier" in station_types
+        if explicit_carrier:
+            variable.set(False)
+        checkbox.configure(state="disabled" if explicit_carrier else "normal")
+
     def _build_marketplace_tab(self, frame: ttk.Frame) -> None:
         """Build the Commodity Market tab with sub-tabs for Mining and Trade commodities"""
         # Create sub-notebook for Mining vs Trade commodities
@@ -199,7 +207,6 @@ class CommodityMarketTabMixin:
         station_type_map = get_station_types()
         self._station_type_order = ['All', 'Orbital', 'Surface', 'Fleet Carrier', 'Megaship', 'Stronghold']
         self._station_type_map = {k: station_type_map.get(k, k) for k in self._station_type_order}
-        self._station_type_rev_map = {v: k for k, v in self._station_type_map.items()}
         
         # Sort options localization maps (full map for all modes)
         self._sort_options_map = get_sort_options()
@@ -214,25 +221,20 @@ class CommodityMarketTabMixin:
         # Station label aligned under Ref. System (grid column 0/1)
         station_label = ttk.Label(row2_frame, text=t('marketplace.station'), width=12)
         station_label.grid(row=1, column=0, sticky="w", padx=(0, 5), pady=(0, 8))
-        saved_station = cfg.get('marketplace_station_type', 'All')
-        self.marketplace_station_type = tk.StringVar(value=self._station_type_map.get(saved_station, saved_station))
-        station_combo = ttk.Combobox(row2_frame, textvariable=self.marketplace_station_type,
-                                values=[self._station_type_map[k] for k in self._station_type_order],
-                                state="readonly", width=12)
-        station_combo.grid(row=1, column=1, sticky="w", pady=(0, 8))
-        station_combo.bind("<<ComboboxSelected>>", lambda e: e.widget.selection_clear(), add='+')
-        ToolTip(station_combo, t('tooltips.station_type_filter'))
 
-        def on_station_type_change(*args):
-            selected = self.marketplace_station_type.get()
-            english_val = self._station_type_rev_map.get(selected, selected)
-            if english_val == "Fleet Carrier":
-                self.marketplace_exclude_carriers.set(False)
-                self.marketplace_exclude_cb.config(state="disabled")
-            else:
-                self.marketplace_exclude_cb.config(state="normal")
+        def on_station_type_change():
+            self._sync_market_carrier_filter(
+                self.marketplace_station_type.selected(), self.marketplace_exclude_carriers, self.marketplace_exclude_cb)
             self._save_marketplace_preferences()
-        self.marketplace_station_type.trace_add("write", on_station_type_change)
+
+        self.marketplace_station_type = station_combo = CheckboxDropdown(
+            row2_frame, {key: label for key, label in self._station_type_map.items() if key != 'All'},
+            self._station_type_map['All'], _mkt_cb_theme, load_ui_scale(), width=12,
+            command=on_station_type_change, allow_clear=True,
+        )
+        station_combo.set_selected(cfg.get('marketplace_station_types', cfg.get('marketplace_station_type')))
+        station_combo.grid(row=1, column=1, sticky="w", pady=(0, 8))
+        ToolTip(station_combo, t('tooltips.station_type_filter'))
 
         # Checkboxes share grid column 2 in their own packed sub-frame
         row2_checks_frame = tk.Frame(row2_frame, bg=_mkt_cb_bg)
@@ -246,10 +248,7 @@ class CommodityMarketTabMixin:
                       highlightthickness=0, bd=0, relief="flat", font=self._scaled_font(9))
         self.marketplace_exclude_cb.pack(side="left", padx=(0, 10))
         ToolTip(self.marketplace_exclude_cb, t('tooltips.exclude_carriers'))
-        # Apply initial state if Fleet Carrier is already selected
-        if self._station_type_rev_map.get(self.marketplace_station_type.get(), '') == 'Fleet Carrier':
-            self.marketplace_exclude_carriers.set(False)
-            self.marketplace_exclude_cb.config(state="disabled")
+        self._sync_market_carrier_filter(station_combo.selected(), self.marketplace_exclude_carriers, self.marketplace_exclude_cb)
 
         self.marketplace_large_pad_only = tk.BooleanVar(value=cfg.get('marketplace_large_pad_only', False))
         large_pad_cb = ThemedCheckbutton(row2_checks_frame, text=t('marketplace.large_pads'), variable=self.marketplace_large_pad_only,
@@ -496,7 +495,6 @@ class CommodityMarketTabMixin:
         station_type_map = get_station_types()
         self._trade_station_type_order = ['All', 'Orbital', 'Surface', 'Fleet Carrier', 'Megaship', 'Stronghold']
         self._trade_station_type_map = {k: station_type_map.get(k, k) for k in self._trade_station_type_order}
-        self._trade_station_type_rev_map = {v: k for k, v in self._trade_station_type_map.items()}
         
         # Sort options
         self._trade_sort_options_map = get_sort_options()
@@ -510,25 +508,20 @@ class CommodityMarketTabMixin:
         
         station_label = ttk.Label(row2_frame, text=t('marketplace.station'), width=12)
         station_label.grid(row=1, column=0, sticky="w", padx=(0, 5), pady=(0, 8))
-        saved_station = cfg.get('trade_station_type', 'All')
-        self.trade_station_type = tk.StringVar(value=self._trade_station_type_map.get(saved_station, saved_station))
-        station_combo = ttk.Combobox(row2_frame, textvariable=self.trade_station_type,
-                                values=[self._trade_station_type_map[k] for k in self._trade_station_type_order],
-                                state="readonly", width=12)
-        station_combo.grid(row=1, column=1, sticky="w", pady=(0, 8))
-        station_combo.bind("<<ComboboxSelected>>", lambda e: e.widget.selection_clear(), add='+')
-        ToolTip(station_combo, t('tooltips.station_type_filter'))
 
-        def on_trade_station_type_change(*args):
-            selected = self.trade_station_type.get()
-            english_val = self._trade_station_type_rev_map.get(selected, selected)
-            if english_val == "Fleet Carrier":
-                self.trade_exclude_carriers.set(False)
-                self.trade_exclude_cb.config(state="disabled")
-            else:
-                self.trade_exclude_cb.config(state="normal")
+        def on_trade_station_type_change():
+            self._sync_market_carrier_filter(
+                self.trade_station_type.selected(), self.trade_exclude_carriers, self.trade_exclude_cb)
             self._save_trade_preferences()
-        self.trade_station_type.trace_add("write", on_trade_station_type_change)
+
+        self.trade_station_type = station_combo = CheckboxDropdown(
+            row2_frame, {key: label for key, label in self._trade_station_type_map.items() if key != 'All'},
+            self._trade_station_type_map['All'], _trade_cb_theme, load_ui_scale(), width=12,
+            command=on_trade_station_type_change, allow_clear=True,
+        )
+        station_combo.set_selected(cfg.get('trade_station_types', cfg.get('trade_station_type')))
+        station_combo.grid(row=1, column=1, sticky="w", pady=(0, 8))
+        ToolTip(station_combo, t('tooltips.station_type_filter'))
 
         # Checkboxes share grid column 2 in their own packed sub-frame
         row2_checks_frame = tk.Frame(row2_frame, bg=_trade_cb_bg)
@@ -542,9 +535,7 @@ class CommodityMarketTabMixin:
                       highlightthickness=0, bd=0, relief="flat", font=self._scaled_font(9))
         self.trade_exclude_cb.pack(side="left", padx=(0, 10))
         ToolTip(self.trade_exclude_cb, t('tooltips.exclude_carriers'))
-        if self._trade_station_type_rev_map.get(self.trade_station_type.get(), '') == 'Fleet Carrier':
-            self.trade_exclude_carriers.set(False)
-            self.trade_exclude_cb.config(state="disabled")
+        self._sync_market_carrier_filter(station_combo.selected(), self.trade_exclude_carriers, self.trade_exclude_cb)
 
         self.trade_large_pad_only = tk.BooleanVar(value=cfg.get('trade_large_pad_only', False))
         large_pad_cb = ThemedCheckbutton(row2_checks_frame, text=t('marketplace.large_pads'), variable=self.trade_large_pad_only,
@@ -1014,6 +1005,10 @@ class CommodityMarketTabMixin:
             self.marketplace_total_label.config(text=t('marketplace.no_surface_hotspots'))
             return
         
+        if hasattr(self, 'ring_finder') and not self.ring_finder.select_mineral(commodity_english):
+            self._show_notice(self.marketplace_total_label, t('marketplace.no_mineral_hotspots'))
+            return
+
         # Get the system from the selected row
         system_name = self._selected_system_station(self.marketplace_tree)[0] or None
         
@@ -1023,16 +1018,6 @@ class CommodityMarketTabMixin:
             
             # Set the mineral in ring finder
             if hasattr(self, 'ring_finder'):
-                # Get localized mineral name for the dropdown
-                from localization import get_material
-                try:
-                    localized_mineral = get_material(commodity_english)
-                except:
-                    localized_mineral = commodity_english
-                
-                # Set the mineral dropdown
-                self.ring_finder.specific_material_var.set(localized_mineral)
-                
                 # Set reference system from selected row
                 if system_name and hasattr(self.ring_finder, 'system_var'):
                     self.ring_finder.system_var.set(system_name)
@@ -1270,18 +1255,15 @@ class CommodityMarketTabMixin:
             if commodity_localized in self._commodity_map.values():
                 self.marketplace_commodity.set(commodity_localized)
         
-        # Load station type (convert English to localized)
-        if 'marketplace_station_type' in cfg:
-            station_type_english = cfg['marketplace_station_type']
-            station_type_localized = self._station_type_map.get(station_type_english, station_type_english)
-            if station_type_localized in self._station_type_map.values():
-                self.marketplace_station_type.set(station_type_localized)
+        self.marketplace_station_type.set_selected(cfg.get('marketplace_station_types', cfg.get('marketplace_station_type')))
         
         # Load checkboxes
         if 'marketplace_exclude_carriers' in cfg:
             self.marketplace_exclude_carriers.set(cfg['marketplace_exclude_carriers'])
         if 'marketplace_large_pad_only' in cfg:
             self.marketplace_large_pad_only.set(cfg['marketplace_large_pad_only'])
+        self._sync_market_carrier_filter(
+            self.marketplace_station_type.selected(), self.marketplace_exclude_carriers, self.marketplace_exclude_cb)
         
         # Load order by (convert English to localized)
         if 'marketplace_order_by' in cfg:
@@ -1301,7 +1283,6 @@ class CommodityMarketTabMixin:
         """Save all marketplace preferences to config"""
         from config import update_config_values
         # Convert localized values back to English for saving
-        station_type_english = self._station_type_rev_map.get(self.marketplace_station_type.get(), self.marketplace_station_type.get())
         order_by_english = self._sort_rev_map.get(self.marketplace_order_by.get(), self.marketplace_order_by.get())
         max_age_english = self._age_rev_map.get(self.marketplace_max_age.get(), self.marketplace_max_age.get())
         commodity_english = self._commodity_rev_map.get(self.marketplace_commodity.get(), self.marketplace_commodity.get())
@@ -1311,7 +1292,7 @@ class CommodityMarketTabMixin:
             "marketplace_buy_mode": bool(self.marketplace_buy_mode.get()),
             "marketplace_reference_system": str(self.marketplace_reference_system.get()),
             "marketplace_commodity": commodity_english,
-            "marketplace_station_type": station_type_english,
+            "marketplace_station_types": self.marketplace_station_type.selected(),
             "marketplace_exclude_carriers": bool(self.marketplace_exclude_carriers.get()),
             "marketplace_large_pad_only": bool(self.marketplace_large_pad_only.get()),
             "marketplace_order_by": order_by_english,
@@ -1408,18 +1389,15 @@ class CommodityMarketTabMixin:
             if commodity in current_values:
                 self.trade_commodity.set(commodity)
         
-        # Load station type (convert English to localized)
-        if 'trade_station_type' in cfg:
-            station_type_english = cfg['trade_station_type']
-            station_type_localized = self._trade_station_type_map.get(station_type_english, station_type_english)
-            if station_type_localized in self._trade_station_type_map.values():
-                self.trade_station_type.set(station_type_localized)
+        self.trade_station_type.set_selected(cfg.get('trade_station_types', cfg.get('trade_station_type')))
         
         # Load checkboxes
         if 'trade_exclude_carriers' in cfg:
             self.trade_exclude_carriers.set(cfg['trade_exclude_carriers'])
         if 'trade_large_pad_only' in cfg:
             self.trade_large_pad_only.set(cfg['trade_large_pad_only'])
+        self._sync_market_carrier_filter(
+            self.trade_station_type.selected(), self.trade_exclude_carriers, self.trade_exclude_cb)
         
         # Load order by (convert English to localized)
         if 'trade_order_by' in cfg:
@@ -1438,7 +1416,6 @@ class CommodityMarketTabMixin:
     def _save_trade_preferences(self):
         """Save all trade preferences to config"""
         from config import update_config_values
-        station_type_english = self._trade_station_type_rev_map.get(self.trade_station_type.get(), self.trade_station_type.get())
         order_by_english = self._trade_sort_rev_map.get(self.trade_order_by.get(), self.trade_order_by.get())
         max_age_english = self._trade_age_rev_map.get(self.trade_max_age.get(), self.trade_max_age.get())
         updates = {
@@ -1448,7 +1425,7 @@ class CommodityMarketTabMixin:
             "trade_reference_system": str(self.trade_reference_system.get()),
             "trade_category": str(self.trade_category.get()),
             "trade_commodity": str(self.trade_commodity.get()),
-            "trade_station_type": station_type_english,
+            "trade_station_types": self.trade_station_type.selected(),
             "trade_exclude_carriers": bool(self.trade_exclude_carriers.get()),
             "trade_large_pad_only": bool(self.trade_large_pad_only.get()),
             "trade_order_by": order_by_english,
@@ -1485,8 +1462,8 @@ class CommodityMarketTabMixin:
             max_days_ago = self._convert_age_to_days(max_age_str)
             is_buy_mode = self.trade_buy_mode.get()
             exclude_carriers = self.trade_exclude_carriers.get()
-            trade_station_type_filter = self._trade_station_type_rev_map.get(self.trade_station_type.get(), self.trade_station_type.get())
-            exclude_carriers = exclude_carriers and trade_station_type_filter != "Fleet Carrier"
+            trade_station_type_filter = self.trade_station_type.selected()
+            exclude_carriers = exclude_carriers and "Fleet Carrier" not in trade_station_type_filter
             large_pad_only = self.trade_large_pad_only.get()
             trade_order_by = self._trade_sort_rev_map.get(self.trade_order_by.get(), self.trade_order_by.get())
 
@@ -1904,8 +1881,8 @@ class CommodityMarketTabMixin:
             exclude_carriers = self.marketplace_exclude_carriers.get()
             
             # Capture all filter state upfront (main thread)
-            station_type_filter = self._station_type_rev_map.get(self.marketplace_station_type.get(), self.marketplace_station_type.get())
-            exclude_carriers = exclude_carriers and station_type_filter != "Fleet Carrier"
+            station_type_filter = self.marketplace_station_type.selected()
+            exclude_carriers = exclude_carriers and "Fleet Carrier" not in station_type_filter
             large_pad_only = self.marketplace_large_pad_only.get()
             order_by = self._sort_rev_map.get(self.marketplace_order_by.get(), self.marketplace_order_by.get())
             

@@ -73,6 +73,44 @@ def translate(language):
 
 
 class APIChecks(unittest.TestCase):
+    def test_combines_indexed_and_local_power_states_with_any_selected_faction_state(self):
+        indexed = Mock()
+        local = Mock()
+        indexed.json.return_value = {'results': [{'name': 'Far'}]}
+        local.json.return_value = {'results': [{'name': name} for name in ('Near', 'Stale', 'Far')]}
+        rows = {
+            'Far': dict(systemName='Far', power_state='Fortified', active_states=['Boom'], distance=10),
+            'Near': dict(systemName='Near', power_state='Expansion', active_states=['Investment'], distance=2),
+            'Stale': dict(systemName='Stale', power_state='Expansion', active_states=['Bust'], distance=5),
+        }
+        with patch('system_finder_api.requests.post', side_effect=[indexed, local]) as post, \
+                patch.object(API, '_batch_get_powerplay', return_value={}), \
+                patch.object(API, '_fetch_spansh_powerplay_systems', return_value={}), \
+                patch('system_finder_api.system_info_cache.batch_get', return_value={}), \
+                patch.object(API, '_convert_spansh_system', side_effect=lambda row, *_: rows[row['name']]):
+            results = API.search_systems('Sol', {'state': ['Boom', 'Investment'],
+                                                 'pp_state': ['Fortified', 'Expansion']})
+        self.assertEqual(results, [rows['Near'], rows['Far']])
+        indexed_filters, local_filters = [call.kwargs['json']['filters'] for call in post.call_args_list]
+        self.assertEqual(indexed_filters['power_state'], {'value': ['Fortified']})
+        self.assertNotIn('power_state', local_filters)
+        for filters in (indexed_filters, local_filters):
+            self.assertEqual(filters['controlling_minor_faction_state'], {'value': ['Boom', 'Investment']})
+
+    def test_search_sends_selected_primary_economies_in_one_request(self):
+        response = Mock()
+        response.json.return_value = {'results': [], 'count': 0}
+        economies = ['High Tech', 'Refinery']
+        with patch('system_finder_api.requests.post', return_value=response) as post:
+            API.search_systems('Sol', {'economy': economies, 'security': 'High'})
+        post.assert_called_once()
+        self.assertEqual(post.call_args.kwargs['json']['filters'], {
+            'primary_economy': {'value': economies}, 'security': {'value': 'High'},
+        })
+        self.assertEqual(API._build_spansh_filters({'economy': 'Any'}), {})
+        self.assertEqual(API._build_spansh_filters({'economy': 'High Tech'}),
+                         {'primary_economy': {'value': 'High Tech'}})
+
     def test_empty_search_skips_all_enrichment(self):
         response = Mock()
         response.json.return_value = {'results': [], 'count': 0}
@@ -237,10 +275,17 @@ class ReferenceChecks(unittest.TestCase):
                 obj.sysfinder_status_label = Mock()
                 obj._ac_sysfinder_ref = Mock()
                 obj._confirm_sysfinder_reference = Mock()
-                for field in ('allegiance', 'government', 'security', 'economy', 'state', 'population', 'power', 'pp_state', 'trader_type'):
+                for field in ('allegiance', 'government', 'security', 'population', 'power', 'trader_type'):
                     setattr(obj, 'sysfinder_' + field, SimpleNamespace(get=lambda: 'Any'))
-                with patch('threading.Thread'):
+                obj.sysfinder_economy = SimpleNamespace(selected=lambda: ['High Tech', 'Refinery'])
+                obj.sysfinder_state = SimpleNamespace(selected=lambda: ['Boom', 'Investment'])
+                obj.sysfinder_pp_state = SimpleNamespace(selected=lambda: ['Expansion', 'Stronghold'])
+                with patch('threading.Thread') as thread:
                     getattr(obj, method)()
+                    if method == '_search_systems':
+                        self.assertEqual(thread.call_args.kwargs['args'][1]['economy'], ['High Tech', 'Refinery'])
+                        self.assertEqual(thread.call_args.kwargs['args'][1]['state'], ['Boom', 'Investment'])
+                        self.assertEqual(thread.call_args.kwargs['args'][1]['pp_state'], ['Expansion', 'Stronghold'])
                     getattr(obj, method)()
                 obj._confirm_sysfinder_reference.assert_called_once_with()
 
@@ -358,6 +403,31 @@ class TableChecks(unittest.TestCase):
             self.assertIsNotNone(app._cv_trees['system_finder_traders'])
             self.assertEqual(app.sysfinder_allegiance.get(), translate(language)('system_finder.options.any'))
             self.assertEqual(app._sysfinder_option_value(app.sysfinder_trader_type.get()), 'Encoded')
+            economy = app.sysfinder_economy
+            self.assertEqual(economy.winfo_width(), next(
+                child.winfo_width() for child in economy.master.winfo_children()
+                if isinstance(child, ttk.Combobox) and child.grid_info().get('row') == 1
+                and child.grid_info().get('column') == 1
+            ))
+            economy.event_generate('<Button-1>')
+            root.update()
+            popup = economy._popup
+            canvas = next(child for child in popup.winfo_children() if isinstance(child, tk.Canvas))
+            rows = canvas.winfo_children()[0].winfo_children()
+            by_label = {row.cget('text'): row for row in rows}
+            for option in ('high_tech', 'refinery'):
+                by_label[translate(language)(f'system_finder.options.{option}')].invoke()
+            self.assertEqual(economy.selected(), ['High Tech', 'Refinery'])
+            self.assertIs(economy._popup, popup)
+            self.assertLess(canvas.yview()[1], 1)
+            canvas.event_generate('<MouseWheel>', delta=-120)
+            self.assertGreater(canvas.yview()[0], 0)
+            for option in ('high_tech', 'refinery'):
+                by_label[translate(language)(f'system_finder.options.{option}')].invoke()
+            self.assertEqual(economy.get(), translate(language)('system_finder.options.any'))
+            self.assertEqual(economy.selected(), [])
+            app.sysfinder_trader_btn.event_generate('<Button-1>')
+            self.assertIsNone(economy._popup)
         finally:
             for callback in root.tk.call('after', 'info'):
                 root.tk.call('after', 'cancel', callback)

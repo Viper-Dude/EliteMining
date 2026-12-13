@@ -23,6 +23,7 @@ class StarSystemsTabMixin:
             POWER_FILTER_OPTIONS, PP_STATE_OPTIONS
         )
         from config import load_theme
+        from ui.checkbox_dropdown import CheckboxDropdown
         
         self._sysfinder_option_values = {}
         def localized_options(options):
@@ -167,22 +168,21 @@ class StarSystemsTabMixin:
         ttk.Label(search_frame, text=t('system_finder.economy') + ":").grid(
             row=row, column=0, sticky="w", padx=(0, 5), pady=3)
         
-        self.sysfinder_economy = tk.StringVar(value=self._sysfinder_option_label("Any"))
-        economy_combo = ttk.Combobox(
-            search_frame, textvariable=self.sysfinder_economy,
-            values=localized_options(ECONOMY_OPTIONS), width=15, state="readonly"
+        self.sysfinder_economy = CheckboxDropdown(
+            search_frame,
+            {value: self._sysfinder_option_label(value) for value in ECONOMY_OPTIONS if value != 'Any'},
+            self._sysfinder_option_label("Any"), sf_theme, self._scaled_px(100) / 100, width=15,
         )
-        economy_combo.grid(row=row, column=1, sticky="w", padx=5, pady=3)
+        self.sysfinder_economy.grid(row=row, column=1, sticky="w", padx=5, pady=3)
         
         ttk.Label(search_frame, text=t('system_finder.state') + ":").grid(
             row=row, column=2, sticky="w", padx=(15, 5), pady=3)
         
-        self.sysfinder_state = tk.StringVar(value=self._sysfinder_option_label("Any"))
-        state_combo = ttk.Combobox(
-            search_frame, textvariable=self.sysfinder_state,
-            values=localized_options(STATE_OPTIONS), width=18, state="readonly"
+        self.sysfinder_state = CheckboxDropdown(
+            search_frame, {value: self._sysfinder_option_label(value) for value in STATE_OPTIONS if value != 'Any'},
+            self._sysfinder_option_label("Any"), sf_theme, self._scaled_px(100) / 100, width=18, allow_clear=True,
         )
-        state_combo.grid(row=row, column=3, sticky="w", padx=5, pady=3)
+        self.sysfinder_state.grid(row=row, column=3, sticky="w", padx=5, pady=3)
         
         # Row 4: Power and PP State filters
         row = 4
@@ -201,14 +201,12 @@ class StarSystemsTabMixin:
         ttk.Label(search_frame, text=t('system_finder.pp_state') + ":").grid(
             row=row, column=2, sticky="w", padx=(15, 5), pady=3)
 
-        self.sysfinder_pp_state = tk.StringVar(value=self._sysfinder_option_label("Any"))
-        pp_state_combo = ttk.Combobox(
-            search_frame, textvariable=self.sysfinder_pp_state,
-            values=localized_options(PP_STATE_OPTIONS), width=18, state="readonly"
+        self.sysfinder_pp_state = CheckboxDropdown(
+            search_frame, {value: self._sysfinder_option_label(value) for value in PP_STATE_OPTIONS if value != 'Any'},
+            self._sysfinder_option_label("Any"), sf_theme, self._scaled_px(100) / 100, width=18, allow_clear=True,
         )
-        pp_state_combo.grid(row=row, column=3, sticky="w", padx=5, pady=3)
-        pp_state_combo.bind("<<ComboboxSelected>>", lambda e: pp_state_combo.selection_clear())
-        ToolTip(pp_state_combo, t('system_finder.pp_state_tooltip'))
+        self.sysfinder_pp_state.grid(row=row, column=3, sticky="w", padx=5, pady=3)
+        ToolTip(self.sysfinder_pp_state, t('system_finder.pp_state_tooltip'))
 
         # Row 5: Reference system info display
         row = 5
@@ -954,14 +952,14 @@ class StarSystemsTabMixin:
             'allegiance': self.sysfinder_allegiance.get(),
             'government': self.sysfinder_government.get(),
             'security': self.sysfinder_security.get(),
-            'economy': self.sysfinder_economy.get(),
-            'state': self.sysfinder_state.get(),
             'population': self.sysfinder_population.get(),
             'power': self.sysfinder_power.get() if hasattr(self, 'sysfinder_power') else 'Any',
-            'pp_state': self.sysfinder_pp_state.get() if hasattr(self, 'sysfinder_pp_state') else 'Any',
         }
 
         filters = {key: self._sysfinder_option_value(value) for key, value in filters.items()}
+        filters['economy'] = self.sysfinder_economy.selected() or 'Any'
+        filters['state'] = self.sysfinder_state.selected() or 'Any'
+        filters['pp_state'] = self.sysfinder_pp_state.selected() or 'Any'
 
         # Run search in background thread
         thread = threading.Thread(target=self._search_systems_worker, args=(reference, filters, control), daemon=True)

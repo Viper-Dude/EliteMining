@@ -632,31 +632,7 @@ class MiningMissionsTab(tk.Frame):
             return
         
         try:
-            # Check if commodity exists in Ring Finder mineral dropdown
-            material_in_dropdown = False
-            matched_value = None
-            
-            if hasattr(self.ring_finder, 'specific_material_var'):
-                # Get the dropdown values
-                dropdown = getattr(self.ring_finder, 'specific_material_combo', None)
-                if dropdown:
-                    values = dropdown.cget('values')
-                    commodity_lower = commodity.lower()
-                    for val in values:
-                        val_lower = val.lower()
-                        # Skip "All Minerals" type entries
-                        if 'all' in val_lower:
-                            continue
-                        if commodity_lower in val_lower or val_lower in commodity_lower:
-                            matched_value = val
-                            material_in_dropdown = True
-                            break
-            
-            if material_in_dropdown and matched_value:
-                # Material found in dropdown - do Ring Finder search
-                # Set the mineral
-                self.ring_finder.specific_material_var.set(matched_value)
-                
+            if self.ring_finder.select_mineral(commodity):
                 # Set reference system to destination system
                 if destination_system and hasattr(self.ring_finder, 'system_var'):
                     self.ring_finder.system_var.set(destination_system)
@@ -686,11 +662,10 @@ class MiningMissionsTab(tk.Frame):
                     
                     # Then switch to Reference sub-tab (via prospector_panel's notebook)
                     if hasattr(self.main_app, 'prospector_panel') and hasattr(self.main_app.prospector_panel, 'nb'):
+                        from localization import t
                         sub_nb = self.main_app.prospector_panel.nb
-                        # Find the Reference tab
                         for i, tab_id in enumerate(sub_nb.tabs()):
-                            tab_text = sub_nb.tab(tab_id, "text")
-                            if "Reference" in tab_text:
+                            if sub_nb.tab(tab_id, "text") == t('ring_guide.tab_title'):
                                 sub_nb.select(i)
                                 break
                 

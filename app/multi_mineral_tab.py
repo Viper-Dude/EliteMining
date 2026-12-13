@@ -1,4 +1,5 @@
 """Multi-Mineral sub-tab of Commodity Market: find the best stations to sell several minerals at once."""
+from ui.checkbox_dropdown import CheckboxDropdown
 from ui.striped_treeview import StripedTreeview
 from ui.themed_checkbox import ThemedCheckbutton
 from ui.theme import modern_color
@@ -27,7 +28,7 @@ class MultiMineralTab:
 
     def _build(self, frame: ttk.Frame) -> None:
         app = self.app
-        from config import load_theme
+        from config import load_theme, load_ui_scale
         theme = load_theme()
         bg = "#000000" if theme == "elite_orange" else "#1e1e1e"
         self._bg = bg
@@ -83,12 +84,15 @@ class MultiMineralTab:
         filt = tk.Frame(box, bg=bg)
         filt.pack(fill="x")
         ttk.Label(filt, text=t('marketplace.station')).pack(side="left", padx=(0, 5))
-        self.station_var = tk.StringVar(value=app.marketplace_station_type.get())
-        ttk.Combobox(filt, textvariable=self.station_var, state="readonly", width=12,
-                     values=[app._station_type_map[k] for k in app._station_type_order]).pack(side="left", padx=(0, 15))
+        self.station_combo = CheckboxDropdown(
+            filt, {key: label for key, label in app._station_type_map.items() if key != 'All'},
+            app._station_type_map['All'], theme, load_ui_scale(), width=12,
+            command=self._on_station_type_change, allow_clear=True,
+        )
+        self.station_combo.set_selected(app.marketplace_station_type.selected())
+        self.station_combo.pack(side="left", padx=(0, 15))
         self.exclude_carriers_var = tk.BooleanVar(value=app.marketplace_exclude_carriers.get())
         self.large_pad_var = tk.BooleanVar(value=app.marketplace_large_pad_only.get())
-        self.station_var.trace_add('write', self._on_station_type_change)
         for text, var in ((t('marketplace.exclude_carriers'), self.exclude_carriers_var),
                           (t('marketplace.large_pads'), self.large_pad_var)):
             cb = ThemedCheckbutton(filt, text=text, variable=var, bg=bg, fg="#e0e0e0", selectcolor=bg,
@@ -338,9 +342,9 @@ class MultiMineralTab:
         if not system:
             self.status_label.config(text=t('marketplace.enter_reference_system'))
             return
-        station_type = app._station_type_rev_map.get(self.station_var.get(), self.station_var.get())
+        station_type = self.station_combo.selected()
         max_age = app._age_rev_map.get(self.age_var.get(), self.age_var.get())
-        exclude_carriers = self.exclude_carriers_var.get() and station_type != "Fleet Carrier"
+        exclude_carriers = self.exclude_carriers_var.get() and "Fleet Carrier" not in station_type
         large_pad = self.large_pad_var.get()
 
         self.status_label.config(text=t('marketplace.searching_selling'))
@@ -416,8 +420,6 @@ class MultiMineralTab:
                 self._row_source[child] = format_market_source(r)
         self.status_label.config(text=t('marketplace.multi_found').format(count=len(stations)))
 
-    def _on_station_type_change(self, *args):
-        carrier = self.app._station_type_rev_map.get(self.station_var.get(), self.station_var.get()) == 'Fleet Carrier'
-        if carrier:
-            self.exclude_carriers_var.set(False)
-        self.exclude_carriers_cb.config(state='disabled' if carrier else 'normal')
+    def _on_station_type_change(self):
+        self.app._sync_market_carrier_filter(
+            self.station_combo.selected(), self.exclude_carriers_var, self.exclude_carriers_cb)
