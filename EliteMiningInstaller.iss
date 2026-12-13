@@ -171,7 +171,7 @@ end;
 
 function BundledSoundVersion: String;
 begin
-  Result := '';
+  Result := '5.8.7';
 end;
 
 function SoundsNeedUpdate: Boolean;

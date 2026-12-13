@@ -101,7 +101,7 @@ def main():
     else:
         # No profile update this release - suppress the update notice page
         content = re.sub(r'^;?InfoBeforeFile=', ';InfoBeforeFile=', content, flags=re.MULTILINE)
-    content = re.sub(r"(function BundledSoundVersion: String;\r?\nbegin\r?\n  Result := ')[^']+(')", lambda m: m.group(1) + SOUND_PACK_VERSION + m.group(2), content)
+    content = re.sub(r"(function BundledSoundVersion: String;\r?\nbegin\r?\n  Result := ')[^']*(')", lambda m: m.group(1) + SOUND_PACK_VERSION + m.group(2), content)
     installer_file.write_text(content, encoding="utf-8")
     print(f"✓ Updated {installer_file.name}")
     
