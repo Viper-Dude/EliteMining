@@ -188,8 +188,9 @@
   "rhino_guide": {
     "button": "Abbauhilfe",
     "title": "Rhino-Kurzanleitung",
-    "one_location": "Für diesen Körper ist 1 Abbauort bekannt. Kartieren Sie den Körper im Spiel, um die Mineralien zu sehen.",
-    "locations": "Für diesen Körper sind {count} Abbauorte bekannt. Kartieren Sie ihn im Spiel, um die Mineralien je Abbauort zu sehen.",
+    "map_body": "Kartieren Sie einen Körper im Spiel, um die Mineralien an jedem Abbauort zu sehen.",
+    "one_location": "1 bekannter Abbauort. Kartieren Sie den Körper im Spiel, um die Mineralien zu sehen.",
+    "locations": "{count} bekannte Abbauorte. Kartieren Sie den Körper im Spiel, um die Mineralien je Abbauort zu sehen.",
     "equip_heading": "1. Schiff ausrüsten",
     "equip": "Bauen Sie einen großen Planetenfahrzeughangar in ein geeignetes Schiff ein und nehmen Sie einen Rhino mit. Rüsten Sie einen Detail-Oberflächenscanner aus und halten Sie Frachtraum für die Ausbeute frei.",
     "find_heading": "2. Abbauort auswählen",

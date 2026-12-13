@@ -82,7 +82,6 @@ class SurfaceMiningMixin:
         top_row = tk.Frame(frame, bg=bg)
         top_row.pack(fill="x", padx=5, pady=(5, 4))
         self._sm_columns_btn = self._cv_add_columns_button(top_row, 'surface_mining')
-        self._cv_header_button(top_row, t('rhino_guide.button'), lambda: show_rhino_guide(frame))
 
         self._sm_search_btn = self._rf_button(top_row, text=t('ring_finder.search'), **self._view_button_style(),
                                               command=self._sm_on_search)
@@ -118,6 +117,15 @@ class SurfaceMiningMixin:
 
         self._sm_name_label = ttk.Label(top_row, text="", font=scaled_font(9, "bold"))
         self._sm_name_label.pack(side="left")
+
+        guide_row = tk.Frame(frame, bg=bg)
+        guide_row.pack(fill="x", padx=5, pady=(0, 4))
+        self._cv_header_button(guide_row, t('rhino_guide.button'), lambda: show_rhino_guide(frame))
+        location_hint = tk.Label(guide_row, text=t('rhino_guide.map_body'), bg=bg,
+                                 fg=get_theme_colors(current_theme)['fg'], font=scaled_font(9),
+                                 anchor="w", justify="left")
+        location_hint.pack(side="left", fill="x", expand=True)
+        location_hint.bind("<Configure>", lambda e: location_hint.configure(wraplength=max(1, e.width - 6)))
 
         tree_frame = ttk.Frame(frame, relief="solid", borderwidth=1)
         tree_frame.pack(fill="both", expand=True, padx=5, pady=(0, 2))
@@ -163,18 +171,14 @@ class SurfaceMiningMixin:
         tree_frame.grid_columnconfigure(0, weight=1)
         tree_frame.grid_rowconfigure(0, weight=1)
 
-        location_hint = tk.Label(tree_frame, bg=bg, fg=get_theme_colors(current_theme)['fg'],
-                                 font=scaled_font(9), anchor="w", justify="left")
-
         def show_location_count(event):
             row_id = self._sm_selected_row()
             if not row_id:
-                location_hint.grid_remove()
+                location_hint.configure(text=t('rhino_guide.map_body'))
                 return
             count = int(tree.set(row_id, "Locations"))
             key = 'rhino_guide.one_location' if count == 1 else 'rhino_guide.locations'
             location_hint.configure(text=t(key, count=count))
-            location_hint.grid(row=2, column=0, columnspan=2, sticky="ew", ipady=scaled_px(3))
 
         tree.bind("<<TreeviewSelect>>", show_location_count, add="+")
 

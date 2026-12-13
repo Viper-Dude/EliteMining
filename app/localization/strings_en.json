@@ -188,8 +188,9 @@
   "rhino_guide": {
     "button": "Mining Guide",
     "title": "Rhino Quick Guide",
-    "one_location": "This body has 1 recorded mining location. Map the body in game to see its minerals.",
-    "locations": "This body has {count} recorded mining locations. Map the body in game to see the minerals at each one.",
+    "map_body": "Map a body in game to see which minerals each mining location contains.",
+    "one_location": "1 recorded mining location. Map the body in game to see its minerals.",
+    "locations": "{count} recorded mining locations. Map the body in game to see the minerals at each one.",
     "equip_heading": "1. Equip your ship",
     "equip": "Fit a Large Planetary Vehicle Hangar on a compatible ship and load a Rhino. Bring a Detailed Surface Scanner and leave room in your ship’s cargo racks for the haul.",
     "find_heading": "2. Choose a mining location",

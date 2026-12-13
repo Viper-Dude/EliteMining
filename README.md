@@ -341,6 +341,13 @@ The Hotspots tab is an advanced mining search tool. Search saved hotspots and Sp
 - Right-click Spansh results to save up to 50 selected rows locally or update missing reserve levels.
 - **Auto-Save** (Spansh/Both only, off by default) saves new hotspots without changing existing entries.
 
+#### Surface Mining (beta)
+
+Click the **Surface Mining** view to find landable bodies with surface mining locations for the Rhino, nearest to the Reference System. Filter by **Max Distance**, **Body Type** and **Volcanic only**; **Mining Locations** shows how many sites each body has. Bodies the view finds and your own surface scans are saved, so earlier finds still show when Spansh is unavailable. Right-click a body to mark it as a favourite or add a comment, for example the minerals you found there. Minerals at each location show in game after you map the body with the Detailed Surface Scanner; **Mining Guide** explains the steps. This is an early version and may change.
+
+<img src="https://github.com/Viper-Dude/EliteMining/blob/main/Screenshot/surface_mining.png" alt="Surface Mining view with nearby landable bodies, body type, volcanism and mining locations" width="900"><br>
+*Surface Mining view: the nearest landable bodies with surface mining locations.*
+
 ### Setting & Managing Overlap/RES Data
 - **Edit Ring Data** – Right-click a ring saved in your local database to set hotspot counts, reserve level, overlaps (2x, 3x), RES sites (Hazardous, High, Normal, Low), ring type, visit count and density
 - **Remove Overlap/RES** – Select "None" for overlap, or untick the RES boxes, to remove existing entries
