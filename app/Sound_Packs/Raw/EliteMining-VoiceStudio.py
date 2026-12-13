@@ -17,6 +17,7 @@ CALLOUTS = (
     ("core_scanning_initiated", "Core scanning initiated."),
     ("core_scanning_terminated", "Core scanning terminated."),
     ("executing_clear_and_vector_protocol", "Executing clear and vector protocol."),
+    ("limpet_stock_insufficient_for_mining", "Limpet stock insufficient for mining."),
     ("mining_sequence_reset_complete", "Mining sequence reset complete."),
     ("mining_sequence_reset_initiated", "Mining sequence reset initiated."),
     ("prospector_sequence_initiated", "Prospector sequence initiated."),

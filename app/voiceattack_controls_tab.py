@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import announcer
+import limpet_reminder
 from config import _load_cfg
 from core.constants import (
     FIREGROUPS, VA_VARS, TOOL_ORDER, TOGGLES, TIMERS, SOUND_EVENT_CATEGORIES, SOUND_CATEGORY_ORDER,
@@ -174,6 +175,7 @@ class VoiceAttackControlsTabMixin:
         _default_voice = "Female"
         _tts_voices = announcer.list_voices()
         self.sound_event_options = self._list_sound_events()
+        self.sound_event_options.pop(limpet_reminder.SOUND_EVENT, None)  # played by the app, set in General Settings
         self.sound_event_vars = {}
         self.sound_event_tts_vars = {}
         self.sound_event_names = {}

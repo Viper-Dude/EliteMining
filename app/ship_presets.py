@@ -985,6 +985,7 @@ class ShipPresetsMixin:
         self.after(0, self._handle_ship_info_changed)
 
     def _handle_ship_info_changed(self) -> None:
+        self._refresh_limpet_minimum()
         if not getattr(self, '_ship_presets_ready', False):
             return
         if hasattr(self, 'prospector_panel') and self.prospector_panel:

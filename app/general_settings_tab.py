@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from app_utils import compact_classic_button
+import limpet_reminder
 from config import _load_cfg, update_config_value
 from localization import t
 from ring_refill import CORE_DAYS_RANGE, DEFAULT_CORE_DAYS, DEFAULT_ROCK_HOURS, ROCK_HOURS_RANGE, refill_settings
@@ -20,6 +21,28 @@ log = logging.getLogger("EliteMining")
 
 
 class GeneralSettingsTabMixin:
+    def _refresh_limpet_minimum(self) -> None:
+        """Show the limpet minimum of the ship currently flown"""
+        if not hasattr(self, '_limpet_min_label'):
+            return
+        key = self._current_ship_key()
+        ship = self._current_ship_label() if key else t('settings.limpet_reminder_no_ship')
+        self._limpet_min_label.configure(text=t('settings.limpet_reminder_minimum').format(ship=ship))
+        self.limpet_minimum_var.set(limpet_reminder.ship_minimum(_load_cfg(), key))
+        self._limpet_min_stepper.configure(state="normal" if key else "disabled")
+
+    def _save_limpet_minimum(self) -> None:
+        key = self._current_ship_key()
+        if not key:
+            return
+        try:
+            value = int(self.limpet_minimum_var.get())
+        except (tk.TclError, ValueError):
+            return
+        minimums = dict(_load_cfg().get(limpet_reminder.MINIMUMS_KEY) or {})
+        minimums[key] = value
+        update_config_value(limpet_reminder.MINIMUMS_KEY, minimums)
+
     def _build_interface_options_tab(self, frame: ttk.Frame) -> None:
         # Theme-aware background color
         from config import load_theme
@@ -647,6 +670,51 @@ class GeneralSettingsTabMixin:
         tk.Label(scrollable_frame, text=t('settings.prices_return_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
                  font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
         r += 1
+
+        self.limpet_reminder_enabled = tk.BooleanVar(value=bool(_load_cfg().get(limpet_reminder.ENABLED_KEY, True)))
+        ThemedCheckbutton(scrollable_frame, text=t('settings.limpet_reminder'), variable=self.limpet_reminder_enabled,
+                          command=lambda: update_config_value(limpet_reminder.ENABLED_KEY, bool(self.limpet_reminder_enabled.get())),
+                          **_cb_kw).grid(row=r, column=0, sticky="w")
+        r += 1
+        limpet_row = tk.Frame(scrollable_frame, bg=_gs_bg)
+        limpet_row.grid(row=r, column=0, sticky="w", pady=(2, 2))
+        self._limpet_min_label = tk.Label(limpet_row, bg=_gs_bg, fg="#ffffff", font=self._scaled_font(9))
+        self._limpet_min_label.pack(side="left", padx=(4, 8))
+        self.limpet_minimum_var = tk.IntVar(value=0)
+        self._limpet_min_stepper = self._make_stepper(limpet_row, 0, 999, self.limpet_minimum_var, _gs_bg, "#ffffff",
+                                                      command=self._save_limpet_minimum)
+        self._limpet_min_stepper.pack(side="left")
+        r += 1
+        voice_row = tk.Frame(scrollable_frame, bg=_gs_bg)
+        voice_row.grid(row=r, column=0, sticky="w", pady=(2, 2))
+        tk.Label(voice_row, text=t('settings.limpet_alert_voice'), bg=_gs_bg, fg="#ffffff",
+                 font=self._scaled_font(9)).pack(side="left", padx=(4, 8))
+        _voice_labels = {"off": t('voiceattack.sound_event_off'), "tts": t('voiceattack.sound_event_tts')}
+        _packs = limpet_reminder.voice_packs(self)
+        _choice = limpet_reminder.saved_voice(_load_cfg(), _packs)
+        _voice_values = [_voice_labels["off"], _voice_labels["tts"]] + _packs
+        _to_choice = {v: k for k, v in _voice_labels.items()}
+        self.limpet_alert_voice_var = tk.StringVar(value=_voice_labels.get(_choice, _choice))
+
+        def _selected_voice():
+            shown = self.limpet_alert_voice_var.get()
+            return _to_choice.get(shown, shown)
+
+        def _on_voice_selected(event):
+            event.widget.selection_clear()
+            update_config_value(limpet_reminder.VOICE_KEY, _selected_voice())
+
+        voice_combo = ttk.Combobox(voice_row, textvariable=self.limpet_alert_voice_var, values=_voice_values,
+                                   state="readonly", width=22)
+        voice_combo.pack(side="left")
+        voice_combo.bind("<<ComboboxSelected>>", _on_voice_selected)
+        ttk.Button(voice_row, text=t('voiceattack.sound_event_test'), style="Small.TButton", width=5,
+                   command=lambda: limpet_reminder.play(self, _selected_voice())).pack(side="left", padx=(8, 0))
+        r += 1
+        tk.Label(scrollable_frame, text=t('settings.limpet_reminder_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
+                 font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
+        r += 1
+        self._refresh_limpet_minimum()
 
         # ========== ASTEROID REFILL TIMER SECTION ==========
         ttk.Label(scrollable_frame, text=t('settings.refill_title'), font=self._scaled_font(10, "bold")).grid(row=r, column=0, sticky="w", pady=(5, 8))

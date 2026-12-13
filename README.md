@@ -52,6 +52,7 @@
 - [Bookmarks](#bookmarks)
 - [Ship Presets & Cargo Monitor](#ship-presets--cargo-monitor-sidebar)
 - [Settings](#settings-tab)
+  - [Limpet Warning](#limpet-warning)
   - [Announcements](#announcement-panel)
 - [VoiceAttack Commands](#voiceattack-commands)
 - [Mining Presets](#mining-presets)
@@ -815,6 +816,13 @@ Open **Settings** and choose **Announcements** for mineral alerts and presets, o
 
 <img src="https://github.com/Viper-Dude/EliteMining/blob/main/Screenshot/settings.png" width="900"><br>
 *UI and announcement preferences.*  
+
+#### Limpet Warning
+
+**Settings → General Settings → Warn when leaving with too few limpets** speaks a warning when you undock a mining ship with fewer limpets than the minimum set for that ship (at 0, only when you have none). Each ship remembers its own minimum. Pick a recorded voice or the computer voice, and use **Test** to hear it. It is played by EliteMining itself, so it works without VoiceAttack, at the volume set under **Announcements**.
+
+<img src="https://github.com/Viper-Dude/EliteMining/blob/main/Screenshot/mimimum_limpets.png" width="900"><br>
+*Limpet warning settings in the General Settings tab.*
 
 #### Announcement Panel
 

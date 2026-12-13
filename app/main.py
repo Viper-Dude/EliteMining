@@ -115,7 +115,7 @@ from overlays import (
 
 
 APP_TITLE = "EliteMining"
-APP_VERSION = "v5.8.6"
+APP_VERSION = "v5.8.7"
 PRESET_INDENT = "   "  # spaces used to indent preset names
 
 LOG_FILE = os.path.join(os.path.expanduser("~"), "EliteMining.log")
@@ -177,6 +177,7 @@ def detect_va_folder_interactive(parent: tk.Tk) -> Optional[str]:
     return None
 
 from cargo_monitor import CargoMonitor
+import limpet_reminder
 from route_tab import RouteTab
 
 from prospector_panel import ProspectorPanel
@@ -590,6 +591,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         # Set the main app reference so cargo monitor can access prospector panel later
         self.cargo_monitor.main_app_ref = self
         self.cargo_monitor.add_journal_listener(self._on_journal_pledge_events)
+        limpet_reminder.attach(self)
         self._set_splash_status("Preparing interface...")
 
         # Centralized current system tracking (single source of truth)
