@@ -3,7 +3,7 @@
 
 ## New Features & Improvements
 
-- A voice warning plays when you undock a mining ship with too few limpets, with a minimum per ship in General Settings.
+- A voice warning plays when you undock a mining ship with too few limpets, with a minimum per ship in General Settings; works without VoiceAttack.
 
 
 ## Bug Fixes
