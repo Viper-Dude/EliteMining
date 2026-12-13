@@ -402,7 +402,7 @@ Find buyers for your mined cargo or stations selling trade goods. Choose a refer
 
 | Tab | Use it to |
 |---|---|
-| Mining Commodities | Find prices for one mining commodity, including Ruby and Magnesite. |
+| Mining Commodities | Find prices for one mining commodity, including Ruby, Iridium and Sapphire. |
 | Multiple Prices | Compare buyers for up to five minerals at one station. |
 | Sell My Hold | Compare one-stop, nearby, and two-stop sales for your cargo, reserving mission requirements. |
 | Trade Commodities | Search trade goods across 15 categories. |

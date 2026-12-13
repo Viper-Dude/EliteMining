@@ -99,6 +99,9 @@ class MarketplaceAPI:
         "gold":                   "Gold",
         "silver":                 "Silver",
         "palladium":              "Palladium",
+        "helium3":                "Helium-3",
+        "periclasedunite":        "Periclase Dunite",
+        "quartzpyroxenite":       "Quartz Pyroxenite",
     }
 
     # Map EliteMining commodity names to API names
@@ -126,6 +129,7 @@ class MarketplaceAPI:
         "serendibite": "serendibite",
         "taaffeite": "taaffeite",
         "tritium": "tritium",
+        "helium-3": "helium3",
     }
     
     @staticmethod

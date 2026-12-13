@@ -993,7 +993,7 @@
     "multi_title": "Sell Several Minerals",
     "multi_hint": "Pick minerals, then click Search",
     "multi_select_minerals": "Minerals to sell (up to {max}):",
-    "no_surface_hotspots": "Ruby and Magnesite are mined on planet surfaces, not in rings",
+    "no_surface_hotspots": "This mineral is mined on planet surfaces, not in rings",
     "multi_select_one": "Please tick at least one mineral",
     "multi_max_reached": "You can pick up to {max} minerals",
     "multi_col_station": "System / Station",

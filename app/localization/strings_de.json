@@ -989,7 +989,7 @@
     "multi_title": "Mehrere Mineralien verkaufen",
     "multi_hint": "Mineralien wählen, dann Suchen klicken",
     "multi_select_minerals": "Zu verkaufende Mineralien (bis zu {max}):",
-    "no_surface_hotspots": "Rubin und Magnesit werden auf Planetenoberflächen abgebaut, nicht in Ringen",
+    "no_surface_hotspots": "Dieses Mineral wird auf Planetenoberflächen abgebaut, nicht in Ringen",
     "multi_select_one": "Bitte mindestens ein Mineral wählen",
     "multi_max_reached": "Du kannst bis zu {max} Mineralien wählen",
     "multi_col_station": "System / Station",

@@ -80,8 +80,7 @@ class EDDNListener:
         "serendibite",
         "taaffeite",
         # Surface mining
-        "magnesite",
-        "ruby",
+        "bastnasite", "deuterium", "diamond", "helium", "helium3", "iridium", "jadeite", "magnesite", "olivine", "periclasedunite", "quartzpyroxenite", "ruby", "sapphire", "thortveitite",
         # Carrier fuel & common high-value
         "tritium",
         "gold",

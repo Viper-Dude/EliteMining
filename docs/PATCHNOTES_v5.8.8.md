@@ -3,7 +3,7 @@
 
 ## New Features & Improvements
 
-- Ruby and Magnesite can now be selected in the Commodity Market to find where to sell them.
+- The Commodity Market now lists 14 more minerals to sell, such as Ruby, Iridium and Sapphire.
 - Hotspots Finder can now filter Spansh and Both searches by Fortified and Stronghold systems, and shows their PowerPlay column.
 - Hotspots Finder always checks Spansh for PowerPlay information, so the PowerPlay tick box is gone.
 - Hotspots Finder now shows how many new hotspots Auto-Save stored, instead of first calling them not saved.

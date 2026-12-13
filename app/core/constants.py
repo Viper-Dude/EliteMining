@@ -151,7 +151,7 @@ MINING_COMMODITY_ORDER = ["Alexandrite", "Bauxite", "Benitoite", "Bertrandite", 
                           "Tritium", "Uraninite", "Void Opals"]
 
 # Mined on planet surfaces only: sellable in Commodity Market, but never found in rings
-SURFACE_COMMODITIES = ["Magnesite", "Ruby"]
+SURFACE_COMMODITIES = ["Bastnasite", "Deuterium", "Diamond", "Helium", "Helium-3", "Iridium", "Jadeite", "Magnesite", "Olivine", "Periclase Dunite", "Quartz Pyroxenite", "Ruby", "Sapphire", "Thortveitite"]
 MARKET_COMMODITY_ORDER = sorted(MINING_COMMODITY_ORDER + SURFACE_COMMODITIES)
 
 # Mining Materials Database
