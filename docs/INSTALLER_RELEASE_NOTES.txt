@@ -1,6 +1,13 @@
-﻿What's new in EliteMining v5.8.7
+﻿What's new in EliteMining v5.8.8
 
 New Features & Improvements
-- Open your current ship in EDSY or Coriolis, or copy its build, from the Ship Presets right-click menu.
-- Settings are easier to navigate, split into Interface, Overlay, Mining and Data & Files tabs.
-- A voice warning plays (optional) when you undock a mining ship with too few limpets, with a minimum per ship in Settings > Mining; works without VoiceAttack.
+- The Commodity Market now lists 14 more minerals to sell, such as Ruby, Iridium and Sapphire.
+- Hotspots Finder can now filter Spansh and Both searches by Fortified and Stronghold systems, and shows their PowerPlay column.
+- Hotspots Finder always checks Spansh for PowerPlay information, so the PowerPlay tick box is gone.
+- Hotspots Finder now shows how many new hotspots Auto-Save stored, instead of first calling them not saved.
+- Hotspots Finder keeps your Max Distance and Max Results after restarts and jumps with Auto-Search on.
+- New Surface Mining view (beta) in the Hotspots Finder lists the nearest landable bodies with surface mining locations for the Rhino, remembers them along with your own scans, and lets you mark favourites and add comments; this is an early version and may change.
+- Mining Guide button in the Surface Mining view explains Rhino mining step by step, with a link to CMDR Dunn Actual's full field guide.
+
+Bug Fixes
+- Hotspots Finder now finds Fortified and Stronghold systems further out, not just the closest ones.
