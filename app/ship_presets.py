@@ -935,9 +935,54 @@ class ShipPresetsMixin:
 
     def _ask_import_preset_name(self, detected_ship: str, detected_variant: str, original_name: str) -> Optional[str]:
         return self._ask_edit_preset_name(detected_ship, detected_variant, original_name, importing=True)
+    # ---------- Current ship build (EDSY / Coriolis) ----------
+    def _add_ship_build_cascade(self, parent_menu, menu_colors) -> None:
+        submenu = tk.Menu(parent_menu, tearoff=0,
+                          bg=menu_colors["bg"], fg=menu_colors["fg"],
+                          activebackground=menu_colors["activebackground"],
+                          activeforeground=menu_colors["activeforeground"],
+                          selectcolor=menu_colors["selectcolor"])
+        submenu.add_command(label=t('context_menu.open_in_edsy'),
+                            command=lambda: self._open_ship_build_in('edsy'))
+        submenu.add_command(label=t('context_menu.open_in_coriolis'),
+                            command=lambda: self._open_ship_build_in('coriolis'))
+        submenu.add_command(label=t('context_menu.copy_ship_build'), command=self._copy_ship_build)
+        parent_menu.add_cascade(label=t('context_menu.current_ship_build') + "  ▸", menu=submenu)
+        if not hasattr(self, '_ship_build_cascades'):
+            self._ship_build_cascades = []
+        self._ship_build_cascades.append((parent_menu, parent_menu.index('end')))
+
+    def _current_loadout(self):
+        monitor = getattr(self, 'cargo_monitor', None)
+        return getattr(monitor, 'latest_loadout', None) if monitor else None
+
+    def _update_ship_build_cascades(self) -> None:
+        state = "normal" if self._current_loadout() else "disabled"
+        for menu, index in getattr(self, '_ship_build_cascades', []):
+            menu.entryconfig(index, state=state)
+
+    def _open_ship_build_in(self, planner: str) -> None:
+        loadout = self._current_loadout()
+        if not loadout:
+            return
+        import webbrowser
+        from route_planner import coriolis_url, edsy_url
+        url = edsy_url(loadout) if planner == 'edsy' else coriolis_url(loadout)
+        webbrowser.open(url)
+
+    def _copy_ship_build(self) -> None:
+        loadout = self._current_loadout()
+        if not loadout:
+            return
+        from route_planner import build_slef
+        self.clipboard_clear()
+        self.clipboard_append(build_slef(loadout))
+        self._ship_preset_done('build_copied')
+
     def _show_preset_menu(self, event) -> None:
         """Show context menu for presets or empty space"""
         try:
+            self._update_ship_build_cascades()
             item = self.preset_list.identify_row(event.y)
             
             if not item:

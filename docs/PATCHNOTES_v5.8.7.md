@@ -5,6 +5,7 @@
 
 - A voice warning plays when you undock a mining ship with too few limpets, with a minimum per ship in Settings > Mining; works without VoiceAttack.
 - Settings are easier to find, split into Interface, Overlay, Mining and Data & Files tabs.
+- Open your current ship in EDSY or Coriolis, or copy its build, from the Ship Presets right-click menu.
 
 
 ## Bug Fixes

@@ -1,6 +1,8 @@
 """Ship range, Spansh route plots, and active routes."""
 
+import base64
 import csv
+import gzip
 import io
 import json
 import math
@@ -293,6 +295,19 @@ def build_slef(loadout):
         "header": {"appName": "EliteMining", "appVersion": __version__},
         "data": loadout,
     }])
+
+
+def _planner_payload(loadout):
+    raw = gzip.compress(json.dumps(loadout, separators=(",", ":")).encode("utf-8"))
+    return base64.urlsafe_b64encode(raw).decode("ascii")
+
+
+def edsy_url(loadout):
+    return "https://edsy.org/#/I=" + _planner_payload(loadout)
+
+
+def coriolis_url(loadout):
+    return "https://coriolis.io/import?data=" + _planner_payload(loadout)
 
 
 def build_route_form(loadout, source, destination, cargo, *, is_supercharged=False,

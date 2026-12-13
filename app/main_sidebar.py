@@ -353,6 +353,8 @@ class MainSidebarMixin:
         self._preset_menu.add_command(label="", command=self._move_preset_to_ship_type)
         self._preset_move_type_index = self._preset_menu.index('end')
         self._preset_menu.add_separator()
+        self._add_ship_build_cascade(self._preset_menu, menu_colors)
+        self._preset_menu.add_separator()
         self._preset_menu.add_command(label=t('context_menu.expand_all'), command=self._expand_all_preset_groups)
         self._preset_menu.add_command(label=t('context_menu.collapse_all'), command=self._collapse_all_preset_groups)
         self._preset_menu.add_separator()
@@ -368,9 +370,11 @@ class MainSidebarMixin:
         self._preset_empty_menu.add_command(label=t('context_menu.import'), command=self._import_preset_file)
         self._preset_empty_menu.add_command(label=t('reports.open_folder'), command=self._open_ship_presets_folder)
         self._preset_empty_menu.add_separator()
+        self._add_ship_build_cascade(self._preset_empty_menu, menu_colors)
+        self._preset_empty_menu.add_separator()
         self._preset_empty_menu.add_command(label=t('context_menu.expand_all'), command=self._expand_all_preset_groups)
         self._preset_empty_menu.add_command(label=t('context_menu.collapse_all'), command=self._collapse_all_preset_groups)
-        
+
         self.preset_list.bind("<Button-3>", self._show_preset_menu)
 
         # Bottom pane - Cargo Monitor
