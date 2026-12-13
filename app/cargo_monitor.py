@@ -50,6 +50,7 @@ class CargoMonitor:
         self.max_cargo = 200  # Will be auto-detected from journal
         self.current_cargo = 0
         self.cargo_items = {}  # Dict of item_name: quantity (current cargo hold)
+        self.in_srv = False  # SRV/Rhino cargo is a separate hold and must not replace the ship's
         self.refinery_contents = {}  # Dict of refinery material adjustments
         self.materials_collected = {}  # Dict of engineering material_name: quantity (Raw materials only)
         
@@ -528,7 +529,9 @@ class CargoMonitor:
             
             with open(self.cargo_json_path, 'r', encoding='utf-8') as f:
                 cargo_data = json.load(f)
-            
+            if cargo_data.get("Vessel", "Ship") != "Ship":
+                return False
+
             # Extract cargo information
             count = cargo_data.get("Count", 0)
             inventory = cargo_data.get("Inventory", [])
@@ -1332,7 +1335,12 @@ class CargoMonitor:
             if market_handler is not None:
                 market_handler.process_journal_event(event)
             self.journal_parser.process_carrier_event(event)
-            
+
+            if event_type == "LaunchSRV" and event.get("PlayerControlled", True):
+                self.in_srv = True
+            elif event_type in ("DockSRV", "SRVDestroyed", "LoadGame"):
+                self.in_srv = False
+
             if event_type == "Loadout":
                 self.latest_loadout = event
 
@@ -1418,8 +1426,11 @@ class CargoMonitor:
                 # Handle cargo events - check if we have detailed inventory
                 inventory = event.get("Inventory", [])
                 count = event.get("Count", 0)
-                
-                if inventory:
+
+                if event.get("Vessel", "Ship") == "SRV":
+                    # Logging in inside the SRV writes no LaunchSRV
+                    self.in_srv = True
+                elif inventory:
                     # We have detailed inventory - use it!
                     # Track changes before clearing
                     new_cargo = {}
@@ -1480,7 +1491,12 @@ class CargoMonitor:
                 for transfer in transfers:
                     direction = transfer.get("Direction", "")
                     type_name = transfer.get("Type", "").replace("$", "").replace("_name;", "")
-                    item_name = LIMPET_KEY if _is_limpet_type(type_name) else type_name.replace("_", " ").title()
+                    # Same naming as Cargo.json, so a transferred mineral lands on its existing row
+                    item_name = (transfer.get("Type_Localised") or type_name.replace("_", " ")).title()
+                    if item_name.lower() in ('low temp. diamonds', 'low temp diamonds'):
+                        item_name = 'Low Temperature Diamonds'
+                    if _is_limpet_type(type_name):
+                        item_name = LIMPET_KEY
                     count = transfer.get("Count", 0)
                     
                     if direction == "toship":
@@ -1493,9 +1509,9 @@ class CargoMonitor:
                             self.cargo_items[item_name] = count
                         # Don't add to mining stats, but continue processing to update display properly
                         
-                    elif direction == "tocarrier":
-                        # Transfer FROM ship TO carrier
-                        print(f"[DEBUG] CargoTransfer TO carrier: '{item_name}' x{count}t (direction: {direction})")
+                    elif direction in ("tocarrier", "tosrv"):
+                        # Transfer FROM ship TO carrier or SRV
+                        print(f"[DEBUG] CargoTransfer from ship: '{item_name}' x{count}t (direction: {direction})")
                         if item_name in self.cargo_items:
                             new_qty = max(0, self.cargo_items[item_name] - count)
                             if new_qty > 0:
@@ -1511,8 +1527,8 @@ class CargoMonitor:
                 if self.update_callback:
                     self.update_callback()
             
-            elif event_type == "EjectCargo":
-                # Handle cargo ejection (dumping/abandoning)
+            elif event_type == "EjectCargo" and not self.in_srv:
+                # Handle cargo ejection (dumping/abandoning); in the SRV it leaves the SRV's hold
                 type_name = event.get("Type", "").replace("$", "").replace("_name;", "")
                 type_localized = event.get("Type_Localised", type_name)
                 item_name = type_localized if type_localized else type_name.replace("_", " ").title()

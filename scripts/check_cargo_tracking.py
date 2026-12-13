@@ -47,7 +47,7 @@ class CargoTrackingChecks(unittest.TestCase):
         self.monitor = m = ns['Monitor']()
         m.cargo_json_path = str(Path(self.folder.name) / 'Cargo.json')
         m.status_json_path = str(Path(self.folder.name) / 'Status.json')
-        m.cargo_items = {}; m.current_cargo = 0; m.max_cargo = 200
+        m.cargo_items = {}; m.current_cargo = 0; m.max_cargo = 200; m.in_srv = False
         m.materials_collected = {}; m.materials_localized_names = {}; m.MATERIAL_GRADES = {'Iron': 1}
         m.session_start_snapshot = {'active': True}
         m.refinery_contents = {}
@@ -121,6 +121,30 @@ class CargoTrackingChecks(unittest.TestCase):
         self.assertEqual(m.cargo_items, {'Limpet': 4})
         self.event('CargoTransfer', Transfers=[{'Type': 'platinum', 'Count': 8, 'Direction': 'toship'}])
         self.assertEqual(m.current_cargo, 12)
+
+    def test_rhino_cargo_never_replaces_the_ship_hold(self):
+        m = self.monitor
+        m.cargo_items = {'Limpet': 256}; m.current_cargo = 256; m.max_cargo = 256
+        self.event('LaunchSRV', SRVType='mev_rhino', ID=17, PlayerControlled=True)
+        self.event('Cargo', Vessel='SRV', Count=0)
+        self.event('Cargo', Vessel='SRV', Count=14)
+        Path(m.cargo_json_path).write_text(json.dumps({'Vessel': 'SRV', 'Count': 14, 'Inventory': [
+            {'Name': 'lowtemperaturediamond', 'Name_Localised': 'Low Temp. Diamonds', 'Count': 14}]}), encoding='utf-8')
+        self.assertFalse(m.read_cargo_json())
+        self.assertEqual((m.cargo_items, m.current_cargo), ({'Limpet': 256}, 256))
+        self.event('CargoTransfer', Transfers=[{'Type': 'drones', 'Type_Localised': 'Limpet', 'Count': 14, 'Direction': 'tosrv'}])
+        self.event('CargoTransfer', Transfers=[{'Type': 'lowtemperaturediamond', 'Type_Localised': 'Low Temp. Diamonds',
+                                                'Count': 14, 'Direction': 'toship'}])
+        self.event('EjectCargo', Type='drones', Count=1, Abandoned=True)
+        self.assertEqual(m.cargo_items, {'Limpet': 242, 'Low Temperature Diamonds': 14})
+        self.event('DockSRV', SRVType='mev_rhino', ID=17)
+        self.event('EjectCargo', Type='drones', Count=242, Abandoned=True)
+        self.assertEqual((m.cargo_items, m.current_cargo), ({'Low Temperature Diamonds': 14}, 14))
+        m.refresh_ship_capacity = Mock(return_value=True)
+        self.event('LoadGame', Ship='MEV_Rhino', ShipID=17)
+        self.event('Cargo', Vessel='SRV', Count=3)
+        self.event('EjectCargo', Type='lowtemperaturediamond', Count=3)
+        self.assertEqual(m.cargo_items, {'Low Temperature Diamonds': 14})
 
     def test_materials_and_loadout_callbacks_work_without_widgets(self):
         m = self.monitor
