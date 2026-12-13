@@ -362,7 +362,9 @@ class RingFinderSaveMixin:
 
     def _auto_save_complete(self, new_hotspot_count):
         if new_hotspot_count > 0:
-            self.status_var.set(t('ring_finder.auto_saved').format(count=new_hotspot_count))
+            found = getattr(self, '_auto_save_status', '')
+            if found and self.status_var.get() == found:
+                self.status_var.set(f"{found} · " + t('ring_finder.auto_saved').format(count=new_hotspot_count))
             self._update_database_info()
             if hasattr(self, 'local_db') and hasattr(self.local_db, 'clear_cache'):
                 self.local_db.clear_cache()

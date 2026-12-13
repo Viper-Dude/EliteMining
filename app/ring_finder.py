@@ -754,6 +754,8 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         
         return display_name
     
+    SPANSH_PP_STATES = ('Any', 'Fortified', 'Stronghold')
+
     def _on_pp_power_changed(self, event=None):
         """Keep Power/PP State a valid pair: picking a specific Power with State still on
         'Any' would otherwise query Spansh for that power's entire territory (thousands of
@@ -786,7 +788,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         Power State is selected (_search_worker overrides max_distance to 500 regardless of
         the dropdown for any state) - otherwise the dropdown would keep showing the user's
         picked value (e.g. 200) while a different distance is actually used.
-        Only applies for Local Database - Spansh/Both already disable Power State entirely."""
+        Only applies for Local Database - Spansh/Both keep the chosen Max Distance."""
         if not hasattr(self, 'distance_combo') or not hasattr(self, 'data_source_var'):
             return
         if self.data_source_var.get() == 'database' and self.pp_state_var.get() != 'Any':
@@ -815,31 +817,25 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 self.distance_combo['values'] = ("10", "20", "30", "50", "100", "150", "200")
                 if hasattr(self, 'distance_var') and int(self.distance_var.get() or 200) > 200:
                     self.distance_var.set("200")
-            # PowerPlay filtering only works against the local EDDN cache - not available
-            # for Spansh/Both, so reset and grey it out, and hide the PowerPlay column.
-            self.pp_power_var.set('Any')
-            self.pp_state_var.set('Any')
-            self.pp_power_combo.configure(state="disabled")
-            self.pp_state_combo.configure(state="disabled")
-            self._cv_set_force_hidden('ring_finder', 'PowerPlay', True)
-            if str(self.spansh_pp_cb.cget('state')) != 'disabled':
-                self._spansh_pp_stashed = self.spansh_pp_var.get()
-            self.spansh_pp_var.set(False)
-            self.spansh_pp_cb.configure(state="disabled")
+            # Spansh's ring search has no PowerPlay filter: rings are matched against Spansh's
+            # full system list for the state, which is only practical for Fortified/Stronghold
+            self.pp_state_combo['values'] = self.SPANSH_PP_STATES
+            self._pp_state_tip.text = (t('ring_finder.pp_state_tooltip_spansh') + "\n"
+                                       + t('ring_finder.pp_merit_tooltip'))
+            if self.pp_state_var.get() not in self.SPANSH_PP_STATES:
+                self.pp_power_var.set('Any')
+                self.pp_state_var.set('Any')
             self.auto_save_cb.configure(state="normal")
         else:
             # Re-enable for database
             self.auto_save_cb.configure(state="disabled")
-            if str(self.spansh_pp_cb.cget('state')) == 'disabled':
-                self.spansh_pp_var.set(self._spansh_pp_stashed)
-            self.spansh_pp_cb.configure(state="normal")
             self.overlaps_only_cb.configure(state="normal")
             self.res_only_cb.configure(state="normal")
             if hasattr(self, 'distance_combo'):
                 self.distance_combo['values'] = ("10", "20", "30", "50", "100", "150", "200")
-            self.pp_power_combo.configure(state="readonly")
-            self.pp_state_combo.configure(state="readonly")
-            self._cv_set_force_hidden('ring_finder', 'PowerPlay', False)
+            from system_finder_api import PP_STATE_OPTIONS
+            self.pp_state_combo['values'] = PP_STATE_OPTIONS
+            self._pp_state_tip.text = t('ring_finder.pp_state_tooltip') + "\n" + t('ring_finder.pp_merit_tooltip')
 
         self._sync_max_distance_for_pp_state()
         self._save_filter_settings()
@@ -1278,19 +1274,16 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         
         return False
     
-    def _reset_filters(self, reset_powerplay=False, keep_data_source=False):
-        """Reset all filters to default values. The PowerPlay lookup tick is only cleared
-        when the user presses Reset Filters; the automatic resets (startup, each jump) keep it,
-        and keep the Data Source too."""
-        # Max Distance / Max Results - back to the 50/50 default (auto-search on jump
-        # relies on this so it always searches a fixed radius, not whatever distance
-        # was left over from a manual search).
-        if hasattr(self, 'distance_var'):
-            self.distance_var.set("50")
-        if hasattr(self, 'max_results_var'):
-            self.max_results_var.set("100")
-        # A remembered pre-Power-State distance would otherwise overwrite the 50 below
-        self._pp_distance_override_saved = None
+    def _reset_filters(self, keep_data_source=False):
+        """Reset all filters to default values. The automatic resets (startup, each jump)
+        keep the Data Source, Max Distance and Max Results."""
+        if not keep_data_source:
+            if hasattr(self, 'distance_var'):
+                self.distance_var.set("50")
+            if hasattr(self, 'max_results_var'):
+                self.max_results_var.set("100")
+            # A remembered pre-Power-State distance would otherwise overwrite the 50 below
+            self._pp_distance_override_saved = None
 
         # Ring Type
         self.material_var.set(t('ring_finder.all'))
@@ -1309,12 +1302,7 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             source = ((self.mined_only_var.get() and getattr(self, '_mined_only_stashed_source', None))
                       or self.data_source_var.get())
         self.data_source_var.set(source)
-        if reset_powerplay:
-            # Switching back from Spansh/Both restores the stashed PowerPlay tick, so clear it too
-            self._spansh_pp_stashed = False
         self._on_data_source_changed()
-        if reset_powerplay:
-            self.spansh_pp_var.set(False)
         
         # Unvisited Only
         if hasattr(self, 'unvisited_only_var'):
@@ -1405,7 +1393,6 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 "reference_system": self.system_var.get(),  # Save last reference system
                 "pp_power": self.pp_power_var.get() if hasattr(self, 'pp_power_var') else 'Any',
                 "pp_state": self.pp_state_var.get() if hasattr(self, 'pp_state_var') else 'Any',
-                "spansh_pp_lookup": self._spansh_pp_stashed if str(self.spansh_pp_cb.cget('state')) == 'disabled' else self.spansh_pp_var.get(),
                 "auto_save_new": self.auto_save_var.get()
             }
             
@@ -1454,7 +1441,6 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 self.max_results_var.set(max_results_value)
             if "min_hotspots" in settings:
                 self.min_hotspots_var.set(settings["min_hotspots"])
-            self.spansh_pp_var.set(settings.get("spansh_pp_lookup", False))
             self.auto_save_var.set(settings.get("auto_save_new", False))
             if "data_source" in settings:
                 # Restore data source preference (default to "both" if not saved)
@@ -1487,6 +1473,10 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             if hasattr(self, 'pp_power_var') and hasattr(self, 'pp_state_var'):
                 if self.pp_power_var.get() != 'Any' and self.pp_state_var.get() == 'Any':
                     self.pp_state_var.set('Fortified')
+                if (self.data_source_var.get() != 'database'
+                        and self.pp_state_var.get() not in self.SPANSH_PP_STATES):
+                    self.pp_power_var.set('Any')
+                    self.pp_state_var.set('Any')
                 self._sync_max_distance_for_pp_state()
             # Restore last reference system only if journal hasn't already set one
             if "reference_system" in settings and settings["reference_system"]:
@@ -2438,10 +2428,13 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 else:
                     status_msg = t('ring_finder.no_rings_found')
 
-        hint = self._new_entries_hint()
+        # With Auto-Save the 'not saved' counts would be stale a moment later
+        auto_save = self.auto_save_var.get() and self.data_source_var.get() in ("spansh", "both")
+        hint = '' if auto_save else self._new_entries_hint()
         self.status_var.set(f"{status_msg} · {hint}" if hint else status_msg)
 
-        if self.auto_save_var.get() and self.data_source_var.get() in ("spansh", "both"):
+        if auto_save:
+            self._auto_save_status = status_msg
             self._save_items_to_database(self.results_tree.get_children(), new_only=True)
 
         if hasattr(self, '_first_new_item'):

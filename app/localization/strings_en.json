@@ -234,9 +234,7 @@
     "data_source_both": "Both",
     "auto_save": "Auto-Save",
     "auto_save_tooltip": "Saves new hotspots from Spansh searches to your local database. Existing entries are never changed. Not used for Ring Search.",
-    "auto_saved": "Auto-saved {count} new hotspots to database",
-    "spansh_pp_lookup": "PowerPlay",
-    "spansh_pp_lookup_tooltip": "Local searches only: make Spansh API calls to fetch PowerPlay data.\nOff = faster, shows only PowerPlay data already saved locally.",
+    "auto_saved": "Auto-saved {count:,} new hotspots",
     "data_source_tooltip":"Local: Local database (your scanned hotspots)\nSpansh: spansh.co.uk API (all rings with reserve levels)\nBoth: Merged results (~50 LY typical)\nReserve levels come from Spansh only.",
     "reset_filters": "Reset Filters",
     "more_filters": "More filters",
@@ -448,8 +446,10 @@
     "col_powerplay": "Powerplay",
     "pp_power": "Power",
     "pp_state": "Power State",
-    "pp_power_tooltip": "Filter by controlling power. Needs a specific State. Exploited, Fortified, Stronghold and Unoccupied search up to 500 LY; Expansion and Contested only cover systems already seen. 'No Powerplay' = no controlling power.",
-    "pp_state_tooltip": "Filter by PowerPlay state. Exploited, Fortified, Stronghold and Unoccupied search up to 500 LY; Expansion and Contested only cover systems already seen.\nMerit mining: mine in your power's Fortified or Stronghold system, sell in the Unoccupied, Expansion or Contested target (within 20 / 30 LY). Don't store cargo on a Fleet Carrier, it loses its merit tags."
+    "pp_power_tooltip": "Filter by controlling power. Needs a State. 'No Powerplay' = no controlling power.",
+    "pp_state_tooltip": "Filter by PowerPlay state. Fortified and Stronghold give the fullest results; other states mostly show systems already seen.",
+    "pp_state_tooltip_spansh": "Filter by PowerPlay state. Spansh and Both offer Fortified and Stronghold only.",
+    "pp_merit_tooltip": "Merit mining: mine in your power's Fortified or Stronghold system, sell in an Unoccupied, Expansion or Contested system within 20 / 30 LY. Cargo stored on a Fleet Carrier loses its merits."
   },
   "sidebar": {
     "ship_presets": "Ship Presets",
@@ -993,6 +993,7 @@
     "multi_title": "Sell Several Minerals",
     "multi_hint": "Pick minerals, then click Search",
     "multi_select_minerals": "Minerals to sell (up to {max}):",
+    "no_surface_hotspots": "Ruby and Magnesite are mined on planet surfaces, not in rings",
     "multi_select_one": "Please tick at least one mineral",
     "multi_max_reached": "You can pick up to {max} minerals",
     "multi_col_station": "System / Station",

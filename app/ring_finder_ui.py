@@ -313,7 +313,8 @@ class RingFinderUiMixin:
         self.pp_state_combo.pack(side="left", padx=(5, 0))
         self.pp_state_combo.bind('<<ComboboxSelected>>', self._on_pp_state_changed)
         self.pp_state_combo.bind('<<ComboboxSelected>>', lambda e: e.widget.selection_clear(), add='+')
-        ToolTip(self.pp_state_combo, t('ring_finder.pp_state_tooltip'))
+        self._pp_state_tip = ToolTip(self.pp_state_combo, t('ring_finder.pp_state_tooltip') + "\n"
+                                     + t('ring_finder.pp_merit_tooltip'))
 
         reset_btn_fg = "#ff8c00" if _cb_theme == "elite_orange" else "#ffffff"
         reset_btn_active_fg = "#ffa500" if _cb_theme == "elite_orange" else "#ffffff"
@@ -322,7 +323,7 @@ class RingFinderUiMixin:
             self._more_btn = self._rf_button(self._rf_actions, text=t('ring_finder.more_filters'),
                                              command=self._toggle_more_filters)
         reset_btn = self._rf_button(self._rf_actions if _modern_form else pp_inner_row, text=t('ring_finder.reset_filters'),
-                             command=lambda: self._reset_filters(reset_powerplay=True),
+                             command=self._reset_filters,
                              bg="#3a3a3a", fg=reset_btn_fg,
                              activebackground="#4a4a4a", activeforeground=reset_btn_active_fg,
                              relief="raised", bd=1, cursor="hand2",
@@ -535,12 +536,6 @@ class RingFinderUiMixin:
                       value="both", command=self._on_data_source_changed, **rb_style)
         self.data_source_both_rb.pack(side="left", padx=(0, 15))
 
-        self.spansh_pp_var = tk.BooleanVar(value=False)
-        self._spansh_pp_stashed = False
-        self.spansh_pp_cb = ThemedCheckbutton(source_frame, text=t('ring_finder.spansh_pp_lookup'), variable=self.spansh_pp_var,
-                      command=self._save_filter_settings, **rb_style)
-        self.spansh_pp_cb.pack(side="left")
-        ToolTip(self.spansh_pp_cb, t('ring_finder.spansh_pp_lookup_tooltip'))
         
         # Tooltips for data sources
         for _rb in (self.data_source_db_rb, self.data_source_spansh_rb, self.data_source_both_rb):

@@ -5,6 +5,8 @@
     "version": "1.0"
   },
   "names": {
+    "Magnesite": "Magnesit",
+    "Ruby": "Rubin",
     "Alexandrite": "Alexandrit",
     "Bauxite": "Bauxit",
     "Benitoite": "Benitoit",
@@ -270,6 +272,8 @@
     "Water": "H2O"
   },
   "to_english": {
+    "Magnesit": "Magnesite",
+    "Rubin": "Ruby",
     "Alle Mineralien": "All Minerals",
     "Alexandrit": "Alexandrite",
     "Bauxit": "Bauxite",

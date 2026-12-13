@@ -168,8 +168,8 @@ class CommodityMarketTabMixin:
         ttk.Label(filter_grid, text=t('marketplace.commodity_type')).grid(row=0, column=3, sticky="w", padx=(0, 8), pady=(0, 8))
 
         # Commodity list with localization
-        from core.constants import MINING_COMMODITY_ORDER
-        self._commodity_order = list(MINING_COMMODITY_ORDER)
+        from core.constants import MARKET_COMMODITY_ORDER
+        self._commodity_order = list(MARKET_COMMODITY_ORDER)
         
         # Low Temperature Diamonds is too long for the dropdown, so it uses its short form
         def format_commodity_display(name):
@@ -1007,6 +1007,11 @@ class CommodityMarketTabMixin:
         
         if not commodity_english:
             self.marketplace_total_label.config(text=t('marketplace.select_commodity'))
+            return
+
+        from core.constants import SURFACE_COMMODITIES
+        if commodity_english in SURFACE_COMMODITIES:
+            self.marketplace_total_label.config(text=t('marketplace.no_surface_hotspots'))
             return
         
         # Get the system from the selected row

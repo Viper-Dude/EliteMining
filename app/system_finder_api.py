@@ -5,6 +5,8 @@ Provides nearby system lookup with full server-side filtering (security, allegia
 import requests
 from service_status import tracked_request
 import logging
+import math
+from concurrent.futures import ThreadPoolExecutor
 import sqlite3
 import re
 import datetime
@@ -28,6 +30,7 @@ class SystemFinderAPI:
 
     # Maximum results to return
     MAX_RESULTS = 500
+    MAX_PP_PAGES = 10
 
     # Power states Spansh doesn't index at all — filtered from the local EDDN cache instead
     LOCAL_ONLY_PP_STATES = ('Expansion', 'Contested')
@@ -125,7 +128,8 @@ class SystemFinderAPI:
 
     @classmethod
     def _query_spansh_powerplay_systems(cls, reference_system: str, max_distance: float,
-                                         power: str, pp_state: str, is_cancelled=None) -> Tuple[Dict[str, Dict], bool]:
+                                         power: str, pp_state: str, is_cancelled=None,
+                                         all_pages: bool = False) -> Tuple[Dict[str, Dict], bool]:
         """
         Query Spansh's systems-search for authoritative Fortified/Stronghold power/state data,
         scoped to the same reference_system + max_distance as the ring search.
@@ -133,7 +137,10 @@ class SystemFinderAPI:
         cancellation that is ({}, False) — this is a supplementary enrichment call, never
         required for the search to succeed.
 
-        is_cancelled: optional zero-arg callable checked right before the request is sent —
+        all_pages: Spansh returns the nearest MAX_RESULTS systems per request; fetch the further
+        pages too, up to max_distance. Only practical for Fortified/Stronghold - the other
+        states have far too many systems. A failed page keeps the others (answered False).
+        is_cancelled: optional zero-arg callable checked right before each request is sent —
         lets the caller (e.g. the user clicking Stop) skip the call entirely if it's already
         stale. Once the request is in flight it still runs to completion (or ENRICHMENT_TIMEOUT),
         since a blocking HTTP call can't be aborted mid-flight from another thread.
@@ -150,23 +157,37 @@ class SystemFinderAPI:
             'reference_system': reference_system,
             'size': cls.MAX_RESULTS,
             'sort': [{'distance': {'direction': 'asc'}}],
-            'filters': spansh_filters
+            # The distance limit also keeps Spansh's 'count' (and so the page count) to the radius
+            'filters': {**spansh_filters, 'distance': {'min': 0, 'max': float(max_distance)}}
         }
 
-        import time
+        def fetch(page):
+            if is_cancelled and is_cancelled():
+                return None
+            try:
+                response = tracked_request('spansh', requests.post, cls.SPANSH_URL,
+                                           json={**payload, 'page': page}, timeout=cls.ENRICHMENT_TIMEOUT)
+                response.raise_for_status()
+                return response.json()
+            except Exception as e:
+                log.debug(f"[SYSTEM_FINDER] Spansh PowerPlay enrichment page {page} failed: {e}")
+                return None
+
         log.debug(f"[SYSTEM_FINDER] Spansh PowerPlay enrichment: querying {reference_system!r} (max {max_distance} LY) with filters={spansh_filters}")
+        first = fetch(0)
+        if first is None:
+            return {}, False
+        pages = [first]
+        results = first.get('results', [])
+        if all_pages and results and results[-1].get('distance', 0) <= max_distance:
+            count = min(math.ceil(first.get('count', 0) / cls.MAX_RESULTS), cls.MAX_PP_PAGES)
+            if count > 1:
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    pages += list(pool.map(fetch, range(1, count)))
 
-        try:
-            _t0 = time.time()
-            response = tracked_request('spansh', requests.post, cls.SPANSH_URL, json=payload, timeout=cls.ENRICHMENT_TIMEOUT)
-            log.debug(f"[SYSTEM_FINDER] Spansh PowerPlay enrichment: request took {time.time() - _t0:.1f}s")
-            response.raise_for_status()
-            data = response.json()
-            results = data.get('results', [])
-            log.debug(f"[SYSTEM_FINDER] Spansh PowerPlay enrichment: got {len(results)} raw results from Spansh")
-
-            pp_systems = {}
-            for system in results:
+        pp_systems = {}
+        for data in pages:
+            for system in (data or {}).get('results', []):
                 if system.get('distance', 0) > max_distance:
                     continue
                 system_name = system.get('name', '')
@@ -182,18 +203,17 @@ class SystemFinderAPI:
                     'updated_at': system.get('updated_at', ''),
                     'distance': system.get('distance', 0),
                 }
-            log.debug(f"[SYSTEM_FINDER] Spansh PowerPlay enrichment: {len(pp_systems)} within {max_distance} LY after distance filter")
-            return pp_systems, True
-        except Exception as e:
-            log.debug(f"[SYSTEM_FINDER] Spansh PowerPlay enrichment failed: {e}")
-            return {}, False
+        log.debug(f"[SYSTEM_FINDER] Spansh PowerPlay enrichment: {len(pp_systems)} within {max_distance} LY from {len(pages)} page(s)")
+        return pp_systems, all(data is not None for data in pages)
 
     @classmethod
     def _fetch_spansh_powerplay_systems(cls, reference_system: str, max_distance: float,
-                                         power: str, pp_state: str, is_cancelled=None) -> Dict[str, Dict]:
+                                         power: str, pp_state: str, is_cancelled=None,
+                                         all_pages: bool = False) -> Dict[str, Dict]:
         """Like _query_spansh_powerplay_systems, but returns only the systems."""
         return cls._query_spansh_powerplay_systems(
-            reference_system, max_distance, power, pp_state, is_cancelled=is_cancelled)[0]
+            reference_system, max_distance, power, pp_state, is_cancelled=is_cancelled,
+            all_pages=all_pages)[0]
 
     # PowerPlay states Spansh's systems-search can filter on directly (Expansion/Contested
     # aren't in its index at all - see LOCAL_ONLY_PP_STATES).
@@ -228,7 +248,8 @@ class SystemFinderAPI:
         with ThreadPoolExecutor(max_workers=len(states)) as pool:
             answers = list(pool.map(
                 lambda state: cls._query_spansh_powerplay_systems(
-                    reference_system, max_distance, 'Any', state, is_cancelled=is_cancelled),
+                    reference_system, max_distance, 'Any', state, is_cancelled=is_cancelled,
+                    all_pages=state in ('Fortified', 'Stronghold')),
                 states))
         merged: Dict[str, Dict] = {}
         for state_systems, _answered in answers:

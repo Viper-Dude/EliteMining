@@ -485,6 +485,15 @@ class SearchStateTests(unittest.TestCase):
         self.assertEqual(f._cached_spansh_results, ['old row'])
         self.assertEqual(f._get_hotspots.call_args.kwargs['reference_coords'], dict(x=1, y=2, z=3))
 
+    def test_spansh_power_state_filter_uses_spansh_powerplay_list(self):
+        f = self.finder
+        f._apply_powerplay_filter = Mock(side_effect=lambda hotspots, *a, **k: (hotspots, {}))
+        f._search_worker('Old', 'All', 'All Minerals', False, 50, dict(x=1, y=2, z=3), 10,
+                         data_source='spansh', search_generation=1, pp_state='Fortified',
+                         use_spansh_pp=False)
+        f.parent.flush()
+        self.assertTrue(f._apply_powerplay_filter.call_args.kwargs['use_spansh'])
+
     def test_search_without_powerplay_filter_clears_old_powerplay_data(self):
         f = self.finder
         f._search_worker('Old', 'All', 'All Minerals', False, 50, dict(x=1, y=2, z=3), 10,
@@ -1046,21 +1055,27 @@ class StatusAndAutoSearchTests(unittest.TestCase):
 
 
 class ResetFiltersPowerPlayTests(unittest.TestCase):
-    """Only the Reset Filters button clears the PowerPlay lookup tick; automatic resets keep it."""
+    """Reset Filters goes back to Local; automatic resets keep the source."""
     def run_reset(self, **kwargs):
         with patch.object(sys, 'path', [str(ROOT / 'app')] + sys.path):
             from ring_finder import RingFinder
         finder = Mock()
-        finder.spansh_pp_var = Mock()
-        finder._spansh_pp_stashed = True
         finder.data_source_var.get.return_value = 'spansh'
         finder.mined_only_var.get.return_value = False
         RingFinder._reset_filters(finder, **kwargs)
         return finder
 
     def test_button_reset_sets_local_and_automatic_reset_keeps_the_source(self):
-        self.run_reset(reset_powerplay=True).data_source_var.set.assert_called_once_with('database')
+        self.run_reset().data_source_var.set.assert_called_once_with('database')
         self.run_reset(keep_data_source=True).data_source_var.set.assert_called_once_with('spansh')
+
+    def test_automatic_reset_keeps_max_distance_and_max_results(self):
+        button = self.run_reset()
+        button.distance_var.set.assert_called_once_with('50')
+        button.max_results_var.set.assert_called_once_with('100')
+        automatic = self.run_reset(keep_data_source=True)
+        automatic.distance_var.set.assert_not_called()
+        automatic.max_results_var.set.assert_not_called()
 
     def test_automatic_reset_ends_mined_only_on_the_source_it_replaced(self):
         with patch.object(sys, 'path', [str(ROOT / 'app')] + sys.path):
@@ -1071,16 +1086,6 @@ class ResetFiltersPowerPlayTests(unittest.TestCase):
         finder._mined_only_stashed_source = 'both'
         RingFinder._reset_filters(finder, keep_data_source=True)
         finder.data_source_var.set.assert_called_once_with('both')
-
-    def test_button_reset_clears_the_tick_and_the_stash(self):
-        finder = self.run_reset(reset_powerplay=True)
-        finder.spansh_pp_var.set.assert_called_once_with(False)
-        self.assertFalse(finder._spansh_pp_stashed)
-
-    def test_automatic_reset_keeps_the_tick(self):
-        finder = self.run_reset()
-        finder.spansh_pp_var.set.assert_not_called()
-        self.assertTrue(finder._spansh_pp_stashed)
 
 
 class RingFinderSaveFailureTests(unittest.TestCase):

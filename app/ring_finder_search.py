@@ -242,10 +242,10 @@ class RingFinderSearchMixin:
         ring_type_only = hasattr(self, 'ring_type_only_var') and self.ring_type_only_var.get()
         pp_power_filter = self.pp_power_var.get() if hasattr(self, 'pp_power_var') else 'Any'
         pp_state_filter = self.pp_state_var.get() if hasattr(self, 'pp_state_var') else 'Any'
-        # The PowerPlay column is hidden for Spansh/Both, so only Local searches fetch it
-        use_spansh_pp = data_source == 'database' and self.spansh_pp_var.get()
+        # Without a Power State filter the PowerPlay column is filled from Spansh for every source
+        use_spansh_pp = True
 
-        if pp_state_filter in ('Exploited', 'Fortified', 'Stronghold', 'Unoccupied', 'Expansion', 'Contested'):
+        if data_source == 'database' and pp_state_filter in ('Exploited', 'Fortified', 'Stronghold', 'Unoccupied', 'Expansion', 'Contested'):
             # Widen to 500 LY for any specific PowerPlay state. For the 4 Spansh-backed states
             # this also widens the Spansh systems-search call; for Expansion/Contested (EDDN
             # cache only, no Spansh support) it only widens the local DB query, which is cheap
@@ -381,8 +381,8 @@ class RingFinderSearchMixin:
                                                reference_coords=reference_coords, cached_spansh=cached_spansh,
                                                spansh_fetched=fetched)
 
-            # Apply PowerPlay filter using EDDN cache (local database only — Power/State
-            # combos are greyed out and reset to Any for Spansh/Both data sources)
+            # Apply PowerPlay filter (Spansh/Both offer only Fortified/Stronghold) to every
+            # fetched row, before the result limit
             pp_backfill = None
             if pp_power != 'Any' or pp_state != 'Any':
                 if search_generation != self._search_generation:
@@ -391,7 +391,7 @@ class RingFinderSearchMixin:
                 hotspots, pp_enrichment = self._apply_powerplay_filter(
                     hotspots, pp_power, pp_state, reference_system, max_distance,
                     is_cancelled=lambda: search_generation != self._search_generation,
-                    use_spansh=use_spansh_pp)
+                    use_spansh=True)
             else:
                 # No Power/PP State filter active — the PowerPlay column is still backfilled
                 # with Spansh's own data, after the rows are shown (_start_pp_backfill).
@@ -1105,7 +1105,8 @@ class RingFinderSearchMixin:
         if use_spansh and pp_state in ('Exploited', 'Fortified', 'Stronghold', 'Unoccupied'):
             # max_distance is already widened to 500 LY by _search_worker for these states
             spansh_pp = SystemFinderAPI._fetch_spansh_powerplay_systems(
-                reference_system, max_distance, pp_power, pp_state, is_cancelled=is_cancelled)
+                reference_system, max_distance, pp_power, pp_state, is_cancelled=is_cancelled,
+                all_pages=pp_state in ('Fortified', 'Stronghold'))
             to_persist = {}
             for sys_name, entry in spansh_pp.items():
                 cached = pp_cache.get(sys_name)

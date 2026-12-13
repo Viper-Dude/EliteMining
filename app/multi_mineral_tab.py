@@ -13,7 +13,7 @@ from localization import t
 from ui.search_control import SearchControl
 from carrier_names import station_display_name
 from marketplace_api import MarketplaceAPI
-from core.constants import MINING_COMMODITY_ORDER, get_menu_colors
+from core.constants import MARKET_COMMODITY_ORDER, get_menu_colors
 from app_utils import create_action_button, format_market_pad, format_market_powerplay, format_market_source, format_market_station_type, format_relative_age
 
 MAX_MINERALS = 5
@@ -68,7 +68,7 @@ class MultiMineralTab:
         self._mineral_checks = []
         self._mineral_columns = 0
         self._mineral_vars = {}
-        for name in MINING_COMMODITY_ORDER:
+        for name in MARKET_COMMODITY_ORDER:
             var = tk.BooleanVar(value=False)
             self._mineral_vars[name] = var
             cb = ThemedCheckbutton(grid, text=app._commodity_map.get(name, name), variable=var,

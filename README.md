@@ -321,8 +321,8 @@ The Hotspots tab is an advanced mining search tool. Search saved hotspots and Sp
 - **Two minerals** — Use the **And** box under Mineral to find systems with a second mineral too, either anywhere in the **same system** or in the **same ring**. Rings are listed in ring-number order, shaded one colour per system. Not available with All Minerals, Overlaps Only, RES Only or Ring Search.
 - **Search range** — Local searches support up to 500 LY; Spansh hotspot coverage is typically around 50 LY, and Ring Search reaches 300 LY.
 - **Overlaps and RES sites** — Find double/triple hotspots and Resource Extraction Sites. The bundled data includes 161 overlaps and 71 RES locations.
-- **Power/State** — Available for Local Database searches. Fortified/Stronghold searches use Spansh up to 500 LY; other states use locally received data and Max Distance.
-- **PowerPlay checkbox** — Off uses saved PowerPlay information for faster searches. On also checks Spansh. Your own visits update information immediately; coverage elsewhere depends on other commanders. Double-click a System or PowerPlay cell to open Inara and refresh its PowerPlay information.
+- **Power/State** — With Local, Fortified and Stronghold search up to 500 LY; Exploited and Unoccupied cover the nearest systems and those already seen; Expansion and Contested only those already seen. With Spansh or Both, only Fortified and Stronghold are offered, within Max Distance.
+- **PowerPlay column** — Filled from Spansh and saved PowerPlay information for every data source. Your own visits update information immediately; coverage elsewhere depends on other commanders. Double-click a System or PowerPlay cell to open Inara and refresh its PowerPlay information.
 
 #### Prices and PowerPlay
 
@@ -402,7 +402,7 @@ Find buyers for your mined cargo or stations selling trade goods. Choose a refer
 
 | Tab | Use it to |
 |---|---|
-| Mining Commodities | Find prices for one mining commodity. |
+| Mining Commodities | Find prices for one mining commodity, including Ruby and Magnesite. |
 | Multiple Prices | Compare buyers for up to five minerals at one station. |
 | Sell My Hold | Compare one-stop, nearby, and two-stop sales for your cargo, reserving mission requirements. |
 | Trade Commodities | Search trade goods across 15 categories. |

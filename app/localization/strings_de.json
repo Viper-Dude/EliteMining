@@ -234,9 +234,7 @@
     "data_source_both": "Beide",
     "auto_save": "Auto-Speichern",
     "auto_save_tooltip": "Speichert neue Hotspots aus Spansh-Suchen in der lokalen Datenbank. Bestehende Einträge werden nie geändert. Wird für die Ringsuche nicht verwendet.",
-    "auto_saved": "{count} neue Hotspots automatisch in Datenbank gespeichert",
-    "spansh_pp_lookup": "PowerPlay",
-    "spansh_pp_lookup_tooltip": "Nur lokale Suche: Spansh-API-Aufrufe für PowerPlay-Daten durchführen.\nAus = schneller, zeigt nur lokal gespeicherte PowerPlay-Daten.",
+    "auto_saved": "{count:,} neue Hotspots automatisch gespeichert",
     "data_source_tooltip":"Lokal: Lokale Datenbank (Ihre gescannten Hotspots)\nSpansh: spansh.co.uk API (alle Ringe mit Reserve-Level)\nBeide: Zusammengeführte Ergebnisse (~50 LJ typisch)\nReserve-Level stammen nur von Spansh.",
     "reset_filters": "Filter zurücksetzen",
     "more_filters": "Weitere Filter",
@@ -444,8 +442,10 @@
     "col_powerplay": "Powerplay",
     "pp_power": "Macht",
     "pp_state": "Power-Zustand",
-    "pp_power_tooltip": "Nach kontrollierender Macht filtern. Erfordert einen bestimmten Zustand. Ausgebeutet, Befestigt, Hochburg und Unbesetzt suchen bis zu 500 Ly; Expansion und Umkämpft nur in bereits gesehenen Systemen. 'Kein Powerplay' = keine kontrollierende Macht.",
-    "pp_state_tooltip": "Nach Powerplay-Zustand filtern. Ausgebeutet, Befestigt, Hochburg und Unbesetzt suchen bis zu 500 Ly; Expansion und Umkämpft nur in bereits gesehenen Systemen.\nVerdienst-Mining: Abbau im befestigten oder Hochburg-System deiner Macht, Verkauf im unbesetzten, Expansion- oder umkämpften Zielsystem (innerhalb von 20 / 30 Ly). Lagere Fracht nicht auf einem Träger, sie verliert ihre Verdienst-Markierung."
+    "pp_power_tooltip": "Nach kontrollierender Macht filtern. Erfordert einen Zustand. 'Kein Powerplay' = keine kontrollierende Macht.",
+    "pp_state_tooltip": "Nach Powerplay-Zustand filtern. Befestigt und Hochburg liefern die vollständigsten Ergebnisse; andere Zustände zeigen meist nur bereits gesehene Systeme.",
+    "pp_state_tooltip_spansh": "Nach Powerplay-Zustand filtern. Spansh und Beide bieten nur Befestigt und Hochburg.",
+    "pp_merit_tooltip": "Verdienst-Mining: Abbau im befestigten oder Hochburg-System deiner Macht, Verkauf in einem unbesetzten, Expansion- oder umkämpften System innerhalb von 20 / 30 Ly. Auf einem Träger gelagerte Fracht verliert ihre Verdienste."
   },
   "sidebar": {
     "ship_presets": "Schiff-Presets",
@@ -989,6 +989,7 @@
     "multi_title": "Mehrere Mineralien verkaufen",
     "multi_hint": "Mineralien wählen, dann Suchen klicken",
     "multi_select_minerals": "Zu verkaufende Mineralien (bis zu {max}):",
+    "no_surface_hotspots": "Rubin und Magnesit werden auf Planetenoberflächen abgebaut, nicht in Ringen",
     "multi_select_one": "Bitte mindestens ein Mineral wählen",
     "multi_max_reached": "Du kannst bis zu {max} Mineralien wählen",
     "multi_col_station": "System / Station",

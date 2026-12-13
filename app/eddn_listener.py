@@ -79,6 +79,9 @@ class EDDNListener:
         "rhodplumsite",
         "serendibite",
         "taaffeite",
+        # Surface mining
+        "magnesite",
+        "ruby",
         # Carrier fuel & common high-value
         "tritium",
         "gold",
