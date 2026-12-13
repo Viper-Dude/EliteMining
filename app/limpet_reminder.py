@@ -11,6 +11,8 @@ SOUND_EVENT = "limpet_stock_insufficient_for_mining"
 ENABLED_KEY = "limpet_departure_reminder"
 MINIMUMS_KEY = "limpet_minimums"
 VOICE_KEY = "limpet_alert_voice"  # sound pack label such as "UK 01 Female", or "tts" / "off"
+VOICES_KEY = "limpet_alert_voices"  # {ship key: voice}; VOICE_KEY is the fallback saved before voices were per ship
+DEFAULT_VOICE = "UK 01 Female"
 _MINING_CONTROLLERS = ("dronecontrol_prospector", "dronecontrol_collection")
 
 
@@ -36,10 +38,13 @@ def voice_packs(app) -> list:
     return app._list_sound_events().get(SOUND_EVENT, [])
 
 
-def saved_voice(cfg: dict, packs: list) -> str:
-    choice = cfg.get(VOICE_KEY)
-    if choice in ("tts", "off") or choice in packs:
-        return choice
+def saved_voice(cfg: dict, packs: list, ship_key=None) -> str:
+    ship_choice = (cfg.get(VOICES_KEY) or {}).get(ship_key) if ship_key else None
+    for choice in (ship_choice, cfg.get(VOICE_KEY)):
+        if choice in ("tts", "off") or choice in packs:
+            return choice
+    if DEFAULT_VOICE in packs:
+        return DEFAULT_VOICE
     return next((p for p in packs if p.endswith(" Female")), packs[0] if packs else "tts")
 
 
@@ -63,8 +68,8 @@ def attach(app) -> None:
         cfg = _load_cfg()
         if not cfg.get(ENABLED_KEY, True):
             return
-        minimum = ship_minimum(cfg, app._current_ship_key())
-        if should_warn(monitor.latest_loadout, monitor._get_prospector_count(), minimum):
-            play(app, saved_voice(cfg, voice_packs(app)))
+        ship_key = app._current_ship_key()
+        if should_warn(monitor.latest_loadout, monitor._get_prospector_count(), ship_minimum(cfg, ship_key)):
+            play(app, saved_voice(cfg, voice_packs(app), ship_key))
 
     monitor.add_journal_listener(on_events)

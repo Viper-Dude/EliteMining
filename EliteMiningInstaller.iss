@@ -45,8 +45,8 @@ Type: files; Name: "{app}\app\Ship Presets\Copperhead Test build.json"
 ; The app handles profile version detection and keybind preservation
 ; v4.7.6+: Clean EliteAPI folder completely to ensure fresh install of all files (only if user confirmed)
 Type: filesandordirs; Name: "{app}\..\EliteAPI\*"; Check: ShouldInstallEliteAPI
-; Remove old sound packs so stale/renamed event wavs don't linger. Revisit if custom user voices are ever supported.
-Type: filesandordirs; Name: "{app}\app\Sound_Packs"; Check: IsVADetected and SoundsNeedUpdate
+; Remove old sound packs so stale/renamed event wavs don't linger. Installed without VoiceAttack too: the app plays some sounds itself. Revisit if custom user voices are ever supported.
+Type: filesandordirs; Name: "{app}\app\Sound_Packs"; Check: SoundsNeedUpdate
 
 [Files]
 Source: "docs\INSTALLER_RELEASE_NOTES.txt"; Flags: dontcopy
@@ -58,6 +58,8 @@ Source: "app\localization\*.json";  DestDir: "{app}\app\localization";  Flags: i
 ; Only the shipped (default) presets; anything else in the dev folder is a test preset
 Source: "app\Ship Presets\* (default).json";  DestDir: "{app}\app\Ship Presets";  Flags: onlyifdoesntexist; Check: IsVADetected
 Source: "app\Sound_Packs\Sound_packs_For_install\*";  DestDir: "{app}\app\Sound_Packs";  Flags: recursesubdirs createallsubdirs ignoreversion; Check: IsVADetected and SoundsNeedUpdate
+; Without VoiceAttack only the sounds the app plays itself; add any new app-played sound here
+Source: "app\Sound_Packs\Sound_packs_For_install\limpet_stock_insufficient_for_mining.wav";  DestDir: "{app}\app\Sound_Packs";  Flags: recursesubdirs createallsubdirs ignoreversion; Check: (not IsVADetected) and SoundsNeedUpdate
 ; Reports folder intentionally excluded - users must earn their reports by mining! 😉
 
 ; New Configurator executable
@@ -174,13 +176,21 @@ begin
   Result := '5.8.7';
 end;
 
+{ Without VoiceAttack only the app-played sounds are installed; the suffix makes a later VoiceAttack install fetch the full packs }
+function InstalledSoundMarker: String;
+begin
+  Result := BundledSoundVersion;
+  if not IsVADetected then
+    Result := Result + ' app-only';
+end;
+
 function SoundsNeedUpdate: Boolean;
 var
   InstalledSoundVersion: AnsiString;
 begin
   Result := True;
   if LoadStringFromFile(ExpandConstant('{app}\app\Sound_Packs\sound_version.txt'), InstalledSoundVersion) then
-    Result := Trim(String(InstalledSoundVersion)) <> BundledSoundVersion;
+    Result := Trim(String(InstalledSoundVersion)) <> InstalledSoundMarker;
 end;
 
 function BoolToStr(Value: Boolean): String;
@@ -799,11 +809,11 @@ begin
   end;
 
   { VoiceAttack keeps replaced sound files loaded until it restarts }
-  if (CurStep = ssPostInstall) and IsVADetected and SoundsNeedUpdate then
+  if (CurStep = ssPostInstall) and SoundsNeedUpdate then
   begin
-    SaveStringToFile(ExpandConstant('{app}\app\Sound_Packs\sound_version.txt'), BundledSoundVersion, False);
-    if not WizardSilent then
-      MsgBox('Sound files were updated. Please restart VoiceAttack so it uses the new sounds.', mbInformation, MB_OK);
+    SaveStringToFile(ExpandConstant('{app}\app\Sound_Packs\sound_version.txt'), InstalledSoundMarker, False);
+    if IsVADetected and not WizardSilent then
+      MsgBox('Sound files were updated. If VoiceAttack is running, restart it so it uses the new sounds.', mbInformation, MB_OK);
   end;
 end;
 

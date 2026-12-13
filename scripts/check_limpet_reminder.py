@@ -41,6 +41,12 @@ class Voice(unittest.TestCase):
         self.assertEqual(limpet_reminder.saved_voice({"limpet_alert_voice": "off"}, PACKS), "off")
         self.assertEqual(limpet_reminder.saved_voice({"limpet_alert_voice": "Gone Pack Male"}, []), "tts")
 
+    def test_saved_voice_per_ship_then_old_shared_choice(self):
+        cfg = {"limpet_alert_voices": {"F1:5": "US 01 Female"}, "limpet_alert_voice": "US 01 Male"}
+        self.assertEqual(limpet_reminder.saved_voice(cfg, PACKS, "F1:5"), "US 01 Female")
+        self.assertEqual(limpet_reminder.saved_voice(cfg, PACKS, "F1:6"), "US 01 Male")
+        self.assertEqual(limpet_reminder.saved_voice({"limpet_alert_voices": {"F1:5": "off"}}, PACKS, "F1:5"), "off")
+
     def test_off_is_silent_and_missing_file_speaks(self):
         app = Mock(_sound_label_map={})
         with patch.object(limpet_reminder.announcer, "say") as say:
@@ -63,7 +69,7 @@ class Listener(unittest.TestCase):
 
     def test_undock_with_too_few_plays_once(self):
         app, listener = self._attach(5)
-        cfg = {"limpet_minimums": {"F1:5": 20}, "limpet_alert_voice": "US 01 Male"}
+        cfg = {"limpet_minimums": {"F1:5": 20}, "limpet_alert_voices": {"F1:5": "US 01 Male"}}
         with patch.object(limpet_reminder, "_load_cfg", return_value=cfg), \
                 patch.object(limpet_reminder, "play") as play:
             listener([{"event": "Undocked"}])

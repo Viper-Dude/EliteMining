@@ -22,14 +22,26 @@ log = logging.getLogger("EliteMining")
 
 class GeneralSettingsTabMixin:
     def _refresh_limpet_minimum(self) -> None:
-        """Show the limpet minimum of the ship currently flown"""
+        """Show the limpet minimum and warning voice of the ship currently flown"""
         if not hasattr(self, '_limpet_min_label'):
             return
         key = self._current_ship_key()
         ship = self._current_ship_label() if key else t('settings.limpet_reminder_no_ship')
         self._limpet_min_label.configure(text=t('settings.limpet_reminder_minimum').format(ship=ship))
-        self.limpet_minimum_var.set(limpet_reminder.ship_minimum(_load_cfg(), key))
+        cfg = _load_cfg()
+        self.limpet_minimum_var.set(limpet_reminder.ship_minimum(cfg, key))
         self._limpet_min_stepper.configure(state="normal" if key else "disabled")
+        choice = limpet_reminder.saved_voice(cfg, self._limpet_voice_packs, key)
+        self.limpet_alert_voice_var.set(self._limpet_voice_labels.get(choice, choice))
+        self._limpet_voice_combo.configure(state="readonly" if key else "disabled")
+
+    def _save_limpet_voice(self, choice: str) -> None:
+        key = self._current_ship_key()
+        if not key:
+            return
+        voices = dict(_load_cfg().get(limpet_reminder.VOICES_KEY) or {})
+        voices[key] = choice
+        update_config_value(limpet_reminder.VOICES_KEY, voices)
 
     def _save_limpet_minimum(self) -> None:
         key = self._current_ship_key()
@@ -619,10 +631,11 @@ class GeneralSettingsTabMixin:
                  font=self._scaled_font(9)).pack(side="left", padx=(4, 8))
         _voice_labels = {"off": t('voiceattack.sound_event_off'), "tts": t('voiceattack.sound_event_tts')}
         _packs = limpet_reminder.voice_packs(self)
-        _choice = limpet_reminder.saved_voice(_load_cfg(), _packs)
+        self._limpet_voice_labels = _voice_labels
+        self._limpet_voice_packs = _packs
         _voice_values = [_voice_labels["off"], _voice_labels["tts"]] + _packs
         _to_choice = {v: k for k, v in _voice_labels.items()}
-        self.limpet_alert_voice_var = tk.StringVar(value=_voice_labels.get(_choice, _choice))
+        self.limpet_alert_voice_var = tk.StringVar()
 
         def _selected_voice():
             shown = self.limpet_alert_voice_var.get()
@@ -630,12 +643,13 @@ class GeneralSettingsTabMixin:
 
         def _on_voice_selected(event):
             event.widget.selection_clear()
-            update_config_value(limpet_reminder.VOICE_KEY, _selected_voice())
+            self._save_limpet_voice(_selected_voice())
 
         voice_combo = ttk.Combobox(voice_row, textvariable=self.limpet_alert_voice_var, values=_voice_values,
                                    state="readonly", width=22)
         voice_combo.pack(side="left")
         voice_combo.bind("<<ComboboxSelected>>", _on_voice_selected)
+        self._limpet_voice_combo = voice_combo
         ttk.Button(voice_row, text=t('voiceattack.sound_event_test'), style="Small.TButton", width=5,
                    command=lambda: limpet_reminder.play(self, _selected_voice())).pack(side="left", padx=(8, 0))
         r += 1
