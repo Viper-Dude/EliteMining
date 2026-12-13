@@ -790,6 +790,9 @@ class JournalCatchupMixin:
                                         hotspots_added += 1
                                     except:
                                         scan_failures += 1
+
+                                elif event_type == 'FSSBodySignals':
+                                    self.cargo_monitor.journal_parser.process_body_signals(event, current_system)
                             
                                 elif event_type == 'MissionAccepted':
                                     try:
@@ -1039,6 +1042,9 @@ class JournalCatchupMixin:
                                         hotspots_added += 1
                                     except Exception as e:
                                         log.error(f"Error processing SAASignalsFound event: {e}")
+
+                                elif event_type == 'FSSBodySignals':
+                                    self.cargo_monitor.journal_parser.process_body_signals(event, current_system)
                             
                                 # Process mining missions
                                 elif event_type == 'MissionAccepted':

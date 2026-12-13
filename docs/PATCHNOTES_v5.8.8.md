@@ -8,6 +8,7 @@
 - Hotspots Finder always checks Spansh for PowerPlay information, so the PowerPlay tick box is gone.
 - Hotspots Finder now shows how many new hotspots Auto-Save stored, instead of first calling them not saved.
 - Hotspots Finder keeps your Max Distance and Max Results after restarts and jumps with Auto-Search on.
+- New Surface Mining view (beta) in the Hotspots Finder lists the nearest landable bodies with surface mining locations for the Rhino, remembers them along with your own scans, and lets you mark favourites and add comments; this is an early version and may change.
 
 
 ## Bug Fixes

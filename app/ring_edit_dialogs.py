@@ -297,6 +297,26 @@ class RingEditDialogsMixin:
 
             current_comment = self.user_db.get_ring_comment(system_name, ring_name) or ""
 
+            def on_save(new_comment):
+                if self.user_db.set_ring_comment(system_name, ring_name, new_comment):
+                    self.results_tree.set(item, "Comment", "💬" if new_comment.strip() else "")
+                    self.status_var.set(f"Comment updated for {system_name} - {ring_name}")
+                else:
+                    self.status_var.set("Failed to save comment")
+
+            self._open_comment_editor(f"{system_name} - {ring_name}", current_comment, on_save)
+
+        except Exception as e:
+            log.error(f"Error showing comment dialog: {e}")
+            import traceback
+            traceback.print_exc()
+            self.status_var.set(f"Error: {e}")
+
+    def _open_comment_editor(self, location_text: str, current_comment: str, on_save):
+        """Comment dialog for a ring or surface body; on_save(text) gets the trimmed text
+        (empty clears the comment)."""
+        from config import scaled_font
+        try:
             dialog = tk.Toplevel(self.parent)
             dialog.withdraw()
             dialog.title(t('context_menu.edit_comment_title'))
@@ -314,7 +334,7 @@ class RingEditDialogsMixin:
             frame.pack(fill="both", expand=True)
 
             ttk.Label(frame, text=t('context_menu.edit_comment_for'), font=scaled_font(9, "bold")).grid(row=0, column=0, sticky="w", pady=(0, 5))
-            ttk.Label(frame, text=f"{system_name} - {ring_name}", font=scaled_font(9)).grid(row=1, column=0, sticky="w", pady=(0, 15))
+            ttk.Label(frame, text=location_text, font=scaled_font(9)).grid(row=1, column=0, sticky="w", pady=(0, 15))
 
             comment_text = tk.Text(frame, width=35, height=4, insertbackground="#ffffff")
             comment_text.grid(row=2, column=0, sticky="w", pady=5)
@@ -327,12 +347,7 @@ class RingEditDialogsMixin:
             button_frame.grid(row=3, column=0, pady=(15, 0))
 
             def save():
-                new_comment = comment_text.get("1.0", "end-1c").strip()
-                if self.user_db.set_ring_comment(system_name, ring_name, new_comment):
-                    self.results_tree.set(item, "Comment", "💬" if new_comment.strip() else "")
-                    self.status_var.set(f"Comment updated for {system_name} - {ring_name}")
-                else:
-                    self.status_var.set("Failed to save comment")
+                on_save(comment_text.get("1.0", "end-1c").strip())
                 dialog.destroy()
 
             def cancel():

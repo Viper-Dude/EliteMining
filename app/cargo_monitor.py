@@ -1654,6 +1654,12 @@ class CargoMonitor:
                 except Exception as scan_err:
                     log.warning(f"Warning: Failed to process Scan event: {scan_err}")
                         
+            elif event_type == "FSSBodySignals":
+                try:
+                    self.journal_parser.process_body_signals(event, self.current_system)
+                except Exception as fss_err:
+                    log.warning(f"Warning: Failed to process FSSBodySignals event: {fss_err}")
+
             elif event_type == "SAASignalsFound":
                 # Process ring scans through JournalParser for complete hotspot data with ring info
                 try:

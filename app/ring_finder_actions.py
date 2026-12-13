@@ -496,15 +496,16 @@ class RingFinderActionsMixin:
                 self.parent.clipboard_append(system_name)
                 self.status_var.set(f"Copied '{system_name}' to clipboard")
 
-    def _find_in_star_systems(self):
-        """Switch to Star Systems tab and search for the selected system"""
-        selection = self.results_tree.selection()
-        if not selection:
-            return
-        values = self.results_tree.item(selection[0], 'values')
-        if not values or len(values) <= 2:
-            return
-        system_name = values[2]
+    def _find_in_star_systems(self, system_name=None):
+        """Switch to Star Systems tab and search for system_name (default: the selected hotspot row's system)"""
+        if not system_name:
+            selection = self.results_tree.selection()
+            if not selection:
+                return
+            values = self.results_tree.item(selection[0], 'values')
+            if not values or len(values) <= 2:
+                return
+            system_name = values[2]
         try:
             main_app = self.parent.winfo_toplevel()
             if hasattr(main_app, 'sysfinder_reference_system'):

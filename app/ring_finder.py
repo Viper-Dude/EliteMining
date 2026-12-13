@@ -45,6 +45,7 @@ from best_minerals_view import BestMineralsMixin
 from acquisition_view import AcquisitionMixin
 from merit_miner_view import MeritMinerMixin
 from best_mining_view import BestMiningMixin
+from surface_mining_view import SurfaceMiningMixin
 from ring_edit_dialogs import RingEditDialogsMixin
 from ring_finder_actions import RingFinderActionsMixin
 from ring_finder_ui import RingFinderUiMixin
@@ -125,7 +126,7 @@ class ToolTip:
 from column_visibility_helper import ColumnVisibilityMixin
 
 
-class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, MeritMinerMixin, BestMiningMixin, RingEditDialogsMixin, RingFinderActionsMixin, RingFinderUiMixin, RingFinderAutoMixin, RingFinderSaveMixin,
+class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, MeritMinerMixin, BestMiningMixin, SurfaceMiningMixin, RingEditDialogsMixin, RingFinderActionsMixin, RingFinderUiMixin, RingFinderAutoMixin, RingFinderSaveMixin,
                  ColumnVisibilityMixin):
     """Mining hotspot finder with EDDB API integration"""
     

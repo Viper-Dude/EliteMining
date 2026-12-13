@@ -227,7 +227,13 @@ class JournalParser:
         # Dictionary to store ring information from Scan events
         # Key: (SystemAddress, RingName), Value: {'ring_class': str, 'ls_distance': float}
         self.ring_info = {}
-        
+
+        # Landable non-ring bodies from Scan, for surface mining signals that arrive later
+        # Key: (SystemAddress, BodyID)
+        self.surface_scan_info = {}
+        # Bodies whose signals were saved this session, so a later Scan can fill their details
+        self._surface_saved = set()
+
         # Cache for system reserve levels from Spansh (per system entry)
         # Key: ring_name, Value: reserve_level string
         self.system_reserve_levels = {}
@@ -979,6 +985,7 @@ class JournalParser:
             event: Journal Scan event data
         """
         try:
+            self._remember_surface_scan(event)
             rings = event.get('Rings', [])
 
             # Ring-body Scan events (BodyName ends in " Ring") carry DistanceFromArrivalLS
@@ -1159,6 +1166,77 @@ class JournalParser:
         except Exception as e:
             log.debug(f"Could not update hotspots with ring metadata: {e}")
     
+    # Journal PlanetClass names that Spansh spells differently
+    _SURFACE_TYPE_NAMES = {'High metal content body': 'High metal content world',
+                           'Rocky ice body': 'Rocky Ice world', 'Metal rich body': 'Metal-rich body'}
+
+    @classmethod
+    def surface_body_type(cls, planet_class: str) -> Optional[str]:
+        """Journal PlanetClass in Spansh's spelling, as the Surface Mining view uses."""
+        if not planet_class:
+            return None
+        return cls._SURFACE_TYPE_NAMES.get(planet_class, planet_class)
+
+    @staticmethod
+    def surface_volcanism(volcanism) -> Optional[str]:
+        """Journal Volcanism ("minor rocky magma volcanism", "") in Spansh's spelling."""
+        if volcanism is None:
+            return None
+        text = volcanism.strip()
+        if text.lower().endswith(' volcanism'):
+            text = text[:-len(' volcanism')]
+        return text.title() if text else 'No volcanism'
+
+    def _remember_surface_scan(self, event: Dict[str, Any]) -> None:
+        """Keep a landable body's details for its surface mining signals, and fill them
+        in on a body whose signals were saved before this Scan."""
+        if not event.get('Landable') or not event.get('PlanetClass'):
+            return
+        key = (event.get('SystemAddress'), event.get('BodyID'))
+        if key[0] is None or key[1] is None:
+            return
+        info = {'system': event.get('StarSystem') or '', 'body_type': self.surface_body_type(event.get('PlanetClass')),
+                'volcanism': self.surface_volcanism(event.get('Volcanism')),
+                'distance_ls': event.get('DistanceFromArrivalLS')}
+        if len(self.surface_scan_info) > 5000:
+            self.surface_scan_info.clear()
+        self.surface_scan_info[key] = info
+        if key in self._surface_saved:
+            self.user_db.update_surface_body_scan(key[0], key[1], info['body_type'], info['volcanism'],
+                                                  info['distance_ls'])
+
+    def process_body_signals(self, event: Dict[str, Any], current_system: str) -> None:
+        """Save a body's Planetary Mining Location count from FSSBodySignals or a
+        non-ring SAASignalsFound (Rhino surface mining)."""
+        try:
+            count = None
+            for signal in event.get('Signals') or []:
+                if 'PlanetaryMiningLocation' in str(signal.get('Type', '')):
+                    count = signal.get('Count')
+            if not count:
+                return
+            key = (event.get('SystemAddress'), event.get('BodyID'))
+            info = self.surface_scan_info.get(key, {})
+            body_full = (event.get('BodyName') or '').strip()
+            system = info.get('system') or ''
+            if not system and current_system and body_full.lower().startswith(current_system.lower()):
+                system = current_system
+            if not system or not body_full:
+                return
+            body = body_full[len(system):].strip() if body_full.lower().startswith(system.lower()) else body_full
+            coords = self.user_db._get_coordinates_from_visited_systems(system)
+            self.user_db.upsert_surface_bodies([{
+                'system_name': system, 'body_name': body or body_full, 'system_address': key[0], 'body_id': key[1],
+                'body_type': info.get('body_type'), 'volcanism': info.get('volcanism'),
+                'mining_locations': count, 'distance_ls': info.get('distance_ls'),
+                'x_coord': coords[0] if coords else None, 'y_coord': coords[1] if coords else None,
+                'z_coord': coords[2] if coords else None, 'source': 'journal', 'updated_at': event.get('timestamp'),
+            }])
+            if key[0] is not None and key[1] is not None:
+                self._surface_saved.add(key)
+        except Exception as e:
+            log.error(f"Error processing surface mining signals: {e}")
+
     def process_saa_signals_found(self, event: Dict[str, Any], current_system: str) -> None:
         """Process SAASignalsFound event to extract hotspot data
         
@@ -1170,7 +1248,7 @@ class JournalParser:
             body_name = event.get('BodyName', '')
             log.debug(f"[JOURNAL PARSER] Processing SAASignalsFound: {current_system} - {body_name}")
             if not self.is_ring_body(body_name):
-                log.debug(f"[JOURNAL PARSER] Skipping non-ring body: {body_name}")
+                self.process_body_signals(event, current_system)
                 return
             
             # Filter out phantom rings that were removed by Frontier
@@ -1701,6 +1779,9 @@ class JournalParser:
                     # Process Scan events to extract ring class information
                     self.process_scan(event)
                         
+                elif event_type == 'FSSBodySignals':
+                    self.process_body_signals(event, current_system)
+
                 elif event_type == 'SAASignalsFound':
                     initial_hotspots = stats['hotspots_found']
                     self.process_saa_signals_found(event, current_system)

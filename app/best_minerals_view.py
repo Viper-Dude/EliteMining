@@ -992,6 +992,9 @@ class BestMineralsMixin:
         if self._results_view_var.get() == 'best_mining':
             self._bm_on_view_click()
             return
+        if self._results_view_var.get() == 'surface_mining':
+            self._sm_on_view_click()
+            return
         bp = self._bp
         if self._results_view_var.get() != 'best_prices' or bp['busy']:
             return
@@ -1006,15 +1009,16 @@ class BestMineralsMixin:
         self._rank_minerals_for_system('ring')
 
     def _apply_results_view(self):
-        """Show the hotspot table, the Best Prices, Where to Mine, Acquisition or Merit
-        Miner view, each with its own Columns button."""
+        """Show the hotspot table, the Best Prices, Where to Mine, Acquisition, Merit
+        Miner or Surface Mining view, each with its own Columns button."""
         from config import scaled_px
         view = self._results_view_var.get()
         acq_frame = getattr(self, '_acq_frame', None)
         mm_frame = getattr(self, '_mm_frame', None)
         bm_frame = getattr(self, '_bm_frame', None)
+        sm_frame = getattr(self, '_sm_frame', None)
         if ((view == 'acquisition' and acq_frame is None) or (view == 'merit_miner' and mm_frame is None)
-                or (view == 'best_mining' and bm_frame is None)):
+                or (view == 'best_mining' and bm_frame is None) or (view == 'surface_mining' and sm_frame is None)):
             view = 'hotspots'
         status = getattr(self, '_results_status_label', None)
         before = {'before': status} if status is not None and status.winfo_manager() else {}
@@ -1029,11 +1033,13 @@ class BestMineralsMixin:
                 tools_row.pack(fill="x", padx=(10, 15), pady=(6, 0), after=self._results_header)
         if view != 'best_prices':
             self._bp_close_extra_picker()
-        for frame in (self._hotspots_tree_frame, self._bp_frame, acq_frame, mm_frame, bm_frame):
+        for frame in (self._hotspots_tree_frame, self._bp_frame, acq_frame, mm_frame, bm_frame, sm_frame):
             if frame is not None:
                 frame.pack_forget()
         if view == 'best_prices':
             self._bp_frame.pack(fill="both", expand=True)
+        elif view == 'surface_mining':
+            sm_frame.pack(fill="both", expand=True)
         elif view == 'acquisition':
             acq_frame.pack(fill="both", expand=True)
         elif view == 'merit_miner':

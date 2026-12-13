@@ -346,6 +346,16 @@ def save_merit_miner_column_widths(widths: Dict[str, int]) -> None:
     cfg["merit_miner_column_widths"] = widths
     _save_cfg(cfg)
 
+def load_surface_mining_filters() -> Dict[str, Any]:
+    """Surface Mining view filters: distance, body_type (Spansh subtype or 'All'), volcanic_only"""
+    cfg = _load_cfg()
+    return dict(cfg.get("surface_mining_filters", {}) or {})
+
+def save_surface_mining_filters(filters: Dict[str, Any]) -> None:
+    cfg = _load_cfg()
+    cfg["surface_mining_filters"] = filters
+    _save_cfg(cfg)
+
 def load_merit_miner_minerals() -> list:
     """Load the mineral chosen in the Merit Miner view, as a one-item list (English name)"""
     cfg = _load_cfg()

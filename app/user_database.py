@@ -1428,9 +1428,34 @@ class UserDatabase:
                     )
                 ''')
                 
+                # Rhino surface mining bodies: Planetary Mining Location counts from Spansh
+                # and the player's own scans, plus the player's favourite and comment
+                conn.execute('''
+                    CREATE TABLE IF NOT EXISTS surface_bodies (
+                        system_name TEXT NOT NULL,
+                        body_name TEXT NOT NULL,
+                        system_address INTEGER,
+                        body_id INTEGER,
+                        body_type TEXT,
+                        volcanism TEXT,
+                        mining_locations INTEGER,
+                        distance_ls REAL,
+                        x_coord REAL,
+                        y_coord REAL,
+                        z_coord REAL,
+                        source TEXT,
+                        updated_at TEXT,
+                        favourite INTEGER DEFAULT 0,
+                        comment TEXT,
+                        UNIQUE(system_name, body_name)
+                    )
+                ''')
+                conn.execute('CREATE INDEX IF NOT EXISTS idx_surface_x ON surface_bodies(x_coord)')
+                conn.execute('CREATE INDEX IF NOT EXISTS idx_surface_address ON surface_bodies(system_address, body_id)')
+
                 # Create indexes for better query performance
                 conn.execute('''
-                    CREATE INDEX IF NOT EXISTS idx_hotspot_system 
+                    CREATE INDEX IF NOT EXISTS idx_hotspot_system
                     ON hotspot_data(system_name)
                 ''')
                 
@@ -2883,6 +2908,113 @@ class UserDatabase:
         except Exception as e:
             log.error(f"Error getting ring comment: {e}")
             return None
+
+    # --- Surface mining bodies (Rhino) ----------------------------------------------
+
+    _SURFACE_COLUMNS = ('system_name', 'body_name', 'system_address', 'body_id', 'body_type', 'volcanism',
+                        'mining_locations', 'distance_ls', 'x_coord', 'y_coord', 'z_coord', 'source', 'updated_at')
+
+    def upsert_surface_bodies(self, rows: list) -> int:
+        """Save surface mining bodies; returns how many were new.
+
+        Each row is a dict with the _SURFACE_COLUMNS keys (missing ones are None). Known
+        details are never blanked by a source that lacks them; the location count and
+        source follow the newer report. Favourite and comment are left alone."""
+        rows = [r for r in rows if r.get('system_name') and r.get('body_name')]
+        if not rows:
+            return 0
+        cols = self._SURFACE_COLUMNS
+        values = [tuple(r.get(c) for c in cols) for r in rows]
+        newer = "COALESCE(excluded.updated_at, '') >= COALESCE(surface_bodies.updated_at, '')"
+        keep = ', '.join(f"{c} = COALESCE(excluded.{c}, surface_bodies.{c})"
+                         for c in ('system_address', 'body_id', 'body_type', 'volcanism', 'distance_ls',
+                                   'x_coord', 'y_coord', 'z_coord'))
+        try:
+            with sqlite3.connect(self.db_path) as conn:
+                before = conn.execute('SELECT COUNT(*) FROM surface_bodies').fetchone()[0]
+                conn.executemany(f'''
+                    INSERT INTO surface_bodies ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})
+                    ON CONFLICT(system_name, body_name) DO UPDATE SET {keep},
+                        mining_locations = CASE WHEN {newer} AND excluded.mining_locations IS NOT NULL
+                            THEN excluded.mining_locations ELSE surface_bodies.mining_locations END,
+                        source = CASE WHEN {newer} THEN excluded.source ELSE surface_bodies.source END,
+                        updated_at = CASE WHEN {newer} THEN excluded.updated_at ELSE surface_bodies.updated_at END
+                ''', values)
+                after = conn.execute('SELECT COUNT(*) FROM surface_bodies').fetchone()[0]
+                conn.commit()
+                return after - before
+        except Exception as e:
+            log.error(f"Error saving surface bodies: {e}")
+            return 0
+
+    def update_surface_body_scan(self, system_address, body_id, body_type: Optional[str],
+                                 volcanism: Optional[str], distance_ls: Optional[float]) -> None:
+        """Fill body details on an already saved surface body (a Scan read after its signals)."""
+        if system_address is None or body_id is None:
+            return
+        try:
+            with sqlite3.connect(self.db_path) as conn:
+                conn.execute('''
+                    UPDATE surface_bodies SET body_type = COALESCE(?, body_type),
+                        volcanism = COALESCE(?, volcanism), distance_ls = COALESCE(?, distance_ls)
+                    WHERE system_address = ? AND body_id = ?
+                ''', (body_type, volcanism, distance_ls, system_address, body_id))
+                conn.commit()
+        except Exception as e:
+            log.error(f"Error updating surface body scan: {e}")
+
+    def search_surface_bodies(self, ref: Dict[str, float], max_distance: float, body_type: str = '',
+                              volcanic_only: bool = False) -> List[Dict[str, Any]]:
+        """Saved surface bodies within max_distance Ly of ref ({'x','y','z'}), nearest first."""
+        try:
+            rx, ry, rz = float(ref['x']), float(ref['y']), float(ref['z'])
+            d = float(max_distance)
+            sql = '''SELECT * FROM surface_bodies
+                     WHERE x_coord BETWEEN ? AND ? AND y_coord BETWEEN ? AND ? AND z_coord BETWEEN ? AND ?
+                       AND COALESCE(mining_locations, 0) > 0'''
+            params = [rx - d, rx + d, ry - d, ry + d, rz - d, rz + d]
+            if body_type:
+                sql += ' AND body_type = ?'
+                params.append(body_type)
+            if volcanic_only:
+                sql += " AND volcanism IS NOT NULL AND volcanism NOT IN ('', 'No volcanism')"
+            with sqlite3.connect(self.db_path) as conn:
+                conn.row_factory = sqlite3.Row
+                rows = [dict(r) for r in conn.execute(sql, params)]
+        except Exception as e:
+            log.error(f"Error searching surface bodies: {e}")
+            return []
+        found = []
+        for r in rows:
+            dist = ((r['x_coord'] - rx) ** 2 + (r['y_coord'] - ry) ** 2 + (r['z_coord'] - rz) ** 2) ** 0.5
+            if dist <= d:
+                r['distance'] = dist
+                found.append(r)
+        found.sort(key=lambda r: (r['distance'], r['system_name'], r['body_name']))
+        return found
+
+    def set_surface_favourite(self, system_name: str, body_name: str, is_favourite: bool) -> bool:
+        try:
+            with sqlite3.connect(self.db_path) as conn:
+                cur = conn.execute('UPDATE surface_bodies SET favourite = ? WHERE system_name = ? AND body_name = ?',
+                                   (1 if is_favourite else 0, system_name, body_name))
+                conn.commit()
+                return cur.rowcount > 0
+        except Exception as e:
+            log.error(f"Error setting surface favourite: {e}")
+            return False
+
+    def set_surface_comment(self, system_name: str, body_name: str, comment: str) -> bool:
+        """Set or clear (empty text) the comment of a saved surface body."""
+        try:
+            with sqlite3.connect(self.db_path) as conn:
+                cur = conn.execute('UPDATE surface_bodies SET comment = ? WHERE system_name = ? AND body_name = ?',
+                                   ((comment or '').strip() or None, system_name, body_name))
+                conn.commit()
+                return cur.rowcount > 0
+        except Exception as e:
+            log.error(f"Error setting surface comment: {e}")
+            return False
 
     def bulk_get_ring_comments_for_rings(self, system_names: list) -> dict:
         """Batch fetch comments for all rings belonging to a list of systems.
