@@ -91,7 +91,7 @@ except Exception as e:
 # Now import modules that depend on localization
 from ring_finder import RingFinder
 from marketplace_api import MarketplaceAPI
-from config import _load_cfg, _save_cfg, flush_config, load_saved_va_folder, save_va_folder, save_window_geometry
+from config import _load_cfg, _save_cfg, flush_config, load_saved_va_folder, save_va_folder, save_window_geometry, update_config_value
 from version import get_version, UPDATE_CHECK_URL, UPDATE_CHECK_INTERVAL
 from update_checker import UpdateChecker
 from journal_parser import JournalParser
@@ -1770,10 +1770,19 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         self._build_announcements_tab(announcements_tab)
         self.settings_notebook.add(announcements_tab, text=t('settings.announcements'))
 
-        # === GENERAL SETTINGS SUB-TAB ===
-        general_tab = ttk.Frame(self.settings_notebook, padding=8)
-        self._build_interface_options_tab(general_tab)
-        self.settings_notebook.add(general_tab, text=t('settings.general_settings'))
+        # === INTERFACE / OVERLAY / MINING / DATA & FILES SUB-TABS ===
+        self._build_general_settings_tabs(self.settings_notebook)
+
+        try:
+            self.settings_notebook.select(int(_load_cfg().get("settings_subtab", 0)))
+        except (tk.TclError, ValueError, TypeError):
+            pass
+
+        def _on_settings_subtab(event=None):
+            # Drop focus so readonly comboboxes on the new page don't show a selection highlight
+            self.settings_notebook.focus_set()
+            update_config_value("settings_subtab", self.settings_notebook.index("current"))
+        self.settings_notebook.bind('<<NotebookTabChanged>>', _on_settings_subtab)
 
     def _build_bookmarks_tab(self, frame: ttk.Frame) -> None:
         """Build the Bookmarks tab - Mining location bookmarks"""

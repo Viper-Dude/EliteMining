@@ -1,4 +1,4 @@
-"""Settings > General Settings tab builder (moved from main.py)."""
+"""Settings > Interface, Overlay, Mining and Data & Files sub-tab builders."""
 
 import logging
 import os
@@ -43,49 +43,39 @@ class GeneralSettingsTabMixin:
         minimums[key] = value
         update_config_value(limpet_reminder.MINIMUMS_KEY, minimums)
 
-    def _build_interface_options_tab(self, frame: ttk.Frame) -> None:
+    def _settings_scroll_page(self, notebook: ttk.Notebook, title: str, bg: str) -> ttk.Frame:
+        """Add one scrollable Settings sub-tab and return the frame its content goes in"""
+        tab = ttk.Frame(notebook, padding=8)
+        notebook.add(tab, text=title)
+        canvas = tk.Canvas(tab, bg=bg, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(tab, orient="vertical", command=canvas.yview)
+        page = ttk.Frame(canvas)
+        page.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.create_window((0, 0), window=page, anchor="nw")
+        canvas.configure(yscrollcommand=scrollbar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+
+        def _on_mousewheel(event):
+            canvas.yview_scroll(int(-1*(event.delta/120)), "units")
+
+        from app_utils import bind_mousewheel_recursive
+        canvas.bind("<MouseWheel>", _on_mousewheel)
+        page.bind("<MouseWheel>", _on_mousewheel)
+        tab.after(100, lambda: bind_mousewheel_recursive(page, _on_mousewheel))
+        page.columnconfigure(0, weight=1)
+        return page
+
+    def _build_general_settings_tabs(self, notebook: ttk.Notebook) -> None:
         # Theme-aware background color
         from config import load_theme
         _gs_theme = load_theme()
         _gs_bg = "#000000" if _gs_theme == "elite_orange" else "#1e1e1e"
         
-        # Create a canvas and scrollbar for scrollable content
-        canvas = tk.Canvas(frame, bg=_gs_bg, highlightthickness=0)
-        scrollbar = ttk.Scrollbar(frame, orient="vertical", command=canvas.yview)
-        scrollable_frame = ttk.Frame(canvas)
+        # ========== INTERFACE SUB-TAB ==========
+        scrollable_frame = self._settings_scroll_page(notebook, t('settings.tab_interface'), _gs_bg)
+        r = 0
 
-        scrollable_frame.bind(
-            "<Configure>",
-            lambda e: canvas.configure(scrollregion=canvas.bbox("all"))
-        )
-
-        canvas.create_window((0, 0), window=scrollable_frame, anchor="nw")
-        canvas.configure(yscrollcommand=scrollbar.set)
-
-        canvas.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
-
-        # Bind mousewheel to canvas for scrolling
-        def _on_mousewheel(event):
-            canvas.yview_scroll(int(-1*(event.delta/120)), "units")
-        
-        # Bind mousewheel to canvas and all child widgets
-        from app_utils import bind_mousewheel_recursive
-        
-        # Bind to canvas and scrollable_frame initially
-        canvas.bind("<MouseWheel>", _on_mousewheel)
-        scrollable_frame.bind("<MouseWheel>", _on_mousewheel)
-        
-        # Rebind to all children after content is built
-        def _bind_all_children():
-            bind_mousewheel_recursive(scrollable_frame, _on_mousewheel)
-        frame.after(100, _bind_all_children)
-
-        # Now build content in scrollable_frame instead of frame
-        scrollable_frame.columnconfigure(0, weight=1)
-        ttk.Label(scrollable_frame, text=t('settings.interface_options'), font=self._scaled_font(12, "bold")).grid(row=0, column=0, sticky="w", pady=(0, 10))
-        r = 1
-        
         # ========== GENERAL INTERFACE SECTION ==========
         ttk.Label(scrollable_frame, text=t('settings.general_interface'), font=self._scaled_font(10, "bold")).grid(row=r, column=0, sticky="w", pady=(5, 8))
         r += 1
@@ -289,29 +279,32 @@ class GeneralSettingsTabMixin:
         tk.Label(scrollable_frame, text=t('settings.choose_language_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
                  font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
         r += 1
-        
-        # ========== EDDN SECTION ==========
-        ttk.Label(scrollable_frame, text=t('settings.eddn'), font=self._scaled_font(10, "bold")).grid(row=r, column=0, sticky="w", pady=(5, 8))
+
+        # ========== UPDATES SECTION ==========
+        ttk.Label(scrollable_frame, text=t('settings.updates_title'), font=self._scaled_font(10, "bold")).grid(row=r, column=0, sticky="w", pady=(5, 8))
         r += 1
         
-        # Add separator
-        separator_eddn = tk.Frame(scrollable_frame, height=1, bg="#444444")
-        separator_eddn.grid(row=r, column=0, sticky="ew", pady=(0, 8))
+        # Add a subtle separator line
+        separator5 = tk.Frame(scrollable_frame, height=1, bg="#444444")
+        separator5.grid(row=r, column=0, sticky="ew", pady=(0, 8))
         r += 1
         
-        # EDDN send enable/disable
-        ThemedCheckbutton(scrollable_frame, text="✓ " + t('settings.send_eddn'), variable=self.eddn_send_enabled, 
-                      command=self._on_eddn_send_toggle,
-                      bg=_gs_bg, fg="#ffffff", selectcolor="#1e1e1e", activebackground="#1e1e1e", 
-                      activeforeground="#ffffff", highlightthickness=0, bd=0, font=self._scaled_font(9), 
-                      padx=4, pady=2, anchor="w", relief="flat", highlightbackground="#1e1e1e", 
-                      highlightcolor="#1e1e1e", takefocus=False).grid(row=r, column=0, sticky="w")
+        # Check for updates button
+        update_btn = tk.Button(scrollable_frame, text=t('settings.check_for_updates'), command=self._manual_update_check,
+                              bg="#2a4a2a", fg="#e0e0e0", 
+                              activebackground="#3a5a3a", activeforeground="#ffffff",
+                              relief="ridge", bd=1, padx=12, pady=4,
+                              font=self._scaled_font(9, "normal"), cursor="hand2")
+        update_btn.grid(row=r, column=0, sticky="w", pady=(4, 0))
         r += 1
-        tk.Label(scrollable_frame, text=t('settings.send_eddn_desc'), 
-                 wraplength=760, justify="left", fg="gray", bg=_gs_bg,
+        tk.Label(scrollable_frame, text=t('settings.updates_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
                  font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
         r += 1
-        
+
+        # ========== OVERLAY SUB-TAB ==========
+        scrollable_frame = self._settings_scroll_page(notebook, t('settings.tab_overlay'), _gs_bg)
+        r = 0
+
         # ========== TEXT OVERLAY DISPLAY SECTION ==========
         ttk.Label(scrollable_frame, text=t('settings.text_overlay'), font=self._scaled_font(10, "bold")).grid(row=r, column=0, sticky="w", pady=(5, 8))
         r += 1
@@ -529,75 +522,10 @@ class GeneralSettingsTabMixin:
         # Apply initial greyed-out state for overlay sub-controls if master toggle is off
         self._apply_overlay_enabled_state()
 
-        # ========== JOURNAL FILES SECTION ==========
-        ttk.Label(scrollable_frame, text=t('settings.journal_files'), font=self._scaled_font(10, "bold")).grid(row=r, column=0, sticky="w", pady=(5, 8))
-        r += 1
-        
-        # Add a subtle separator line
-        separator4 = tk.Frame(scrollable_frame, height=1, bg="#444444")
-        separator4.grid(row=r, column=0, sticky="ew", pady=(0, 8))
-        r += 1
-        
-        # Journal folder path setting
-        journal_frame = tk.Frame(scrollable_frame, bg=_gs_bg)
-        journal_frame.grid(row=r, column=0, sticky="w", pady=(4, 0))
-        tk.Label(journal_frame, text=t('settings.journal_location'), bg=_gs_bg, fg="#ffffff", font=self._scaled_font(9)).pack(side="left")
-        
-        # Initialize journal label (will be updated after prospector panel creation)
-        self.journal_lbl = tk.Label(journal_frame, text="(not set)", fg="gray", bg=_gs_bg, font=self._scaled_font(9))
-        self.journal_lbl.pack(side="left", padx=(6, 0))
-        
-        journal_btn = tk.Button(journal_frame, text=t('settings.change'), command=self._change_journal_dir,
-                               bg="#2a4a2a", fg="#e0e0e0", activebackground="#3a5a3a",
-                               activeforeground="#ffffff", relief="ridge", bd=1, 
-                               font=self._scaled_font(8, "normal"), cursor="hand2")
-        journal_btn.pack(side="left", padx=(8, 0))
-        ToolTip(journal_btn, t('tooltips.journal_folder'))
-        
-        import_btn = tk.Button(journal_frame, text=t('settings.import_history'), command=self._import_journal_history,
-                              bg="#2a4a2a", fg="#e0e0e0", activebackground="#3a5a3a",
-                              activeforeground="#ffffff", relief="ridge", bd=1,
-                              font=self._scaled_font(8, "normal"), cursor="hand2")
-        import_btn.pack(side="left", padx=(8, 0))
-        ToolTip(import_btn, t('tooltips.import_history'))
-        
-        r += 1
-        tk.Label(scrollable_frame, text=t('settings.journal_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
-                 font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
-        r += 1
-        
-        # Import prompt preference checkbox
-        self.ask_import_on_path_change = tk.IntVar()
-        import_prompt_check = ThemedCheckbutton(
-            scrollable_frame,
-            text=t('settings.ask_import_prompt'),
-            variable=self.ask_import_on_path_change,
-            command=self._save_import_prompt_preference,
-            bg=_gs_bg,
-            fg="#ffffff",
-            selectcolor="#34495e",
-            activebackground="#1e1e1e",
-            activeforeground="#ffffff",
-            font=self._scaled_font(9)
-        )
-        import_prompt_check.grid(row=r, column=0, sticky="w", pady=(0, 4))
-        
-        # Load preference
-        cfg = _load_cfg()
-        self.ask_import_on_path_change.set(1 if cfg.get("ask_import_on_path_change", True) else 0)
-        r += 1
-        
-        # Auto-scan journals on startup checkbox
-        ThemedCheckbutton(scrollable_frame, text=t('settings.auto_scan_journals'), variable=self.auto_scan_journals, 
-                      bg=_gs_bg, fg="#ffffff", selectcolor="#1e1e1e", activebackground="#1e1e1e", 
-                      activeforeground="#ffffff", highlightthickness=0, bd=0, font=self._scaled_font(9), 
-                      padx=4, pady=2, anchor="w", relief="flat", highlightbackground="#1e1e1e", 
-                      highlightcolor="#1e1e1e", takefocus=False).grid(row=r, column=0, sticky="w")
-        r += 1
-        tk.Label(scrollable_frame, text=t('settings.auto_scan_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
-                 font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
-        r += 1
-        
+        # ========== MINING SUB-TAB ==========
+        scrollable_frame = self._settings_scroll_page(notebook, t('settings.tab_mining'), _gs_bg)
+        r = 0
+
         # ========== AUTOMATION SECTION ==========
         ttk.Label(scrollable_frame, text=t('settings.automation_title'), font=self._scaled_font(10, "bold")).grid(row=r, column=0, sticky="w", pady=(5, 8))
         r += 1
@@ -769,6 +697,96 @@ class GeneralSettingsTabMixin:
                  font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(4, 12))
         r += 1
 
+        # ========== DATA & FILES SUB-TAB ==========
+        scrollable_frame = self._settings_scroll_page(notebook, t('settings.tab_data_files'), _gs_bg)
+        r = 0
+
+        # ========== JOURNAL FILES SECTION ==========
+        ttk.Label(scrollable_frame, text=t('settings.journal_files'), font=self._scaled_font(10, "bold")).grid(row=r, column=0, sticky="w", pady=(5, 8))
+        r += 1
+        
+        # Add a subtle separator line
+        separator4 = tk.Frame(scrollable_frame, height=1, bg="#444444")
+        separator4.grid(row=r, column=0, sticky="ew", pady=(0, 8))
+        r += 1
+        
+        # Journal folder path setting
+        journal_frame = tk.Frame(scrollable_frame, bg=_gs_bg)
+        journal_frame.grid(row=r, column=0, sticky="w", pady=(4, 0))
+        tk.Label(journal_frame, text=t('settings.journal_location'), bg=_gs_bg, fg="#ffffff", font=self._scaled_font(9)).pack(side="left")
+        
+        # Initialize journal label (will be updated after prospector panel creation)
+        self.journal_lbl = tk.Label(journal_frame, text="(not set)", fg="gray", bg=_gs_bg, font=self._scaled_font(9))
+        self.journal_lbl.pack(side="left", padx=(6, 0))
+        
+        journal_btn = tk.Button(journal_frame, text=t('settings.change'), command=self._change_journal_dir,
+                               bg="#2a4a2a", fg="#e0e0e0", activebackground="#3a5a3a",
+                               activeforeground="#ffffff", relief="ridge", bd=1, 
+                               font=self._scaled_font(8, "normal"), cursor="hand2")
+        journal_btn.pack(side="left", padx=(8, 0))
+        ToolTip(journal_btn, t('tooltips.journal_folder'))
+        
+        import_btn = tk.Button(journal_frame, text=t('settings.import_history'), command=self._import_journal_history,
+                              bg="#2a4a2a", fg="#e0e0e0", activebackground="#3a5a3a",
+                              activeforeground="#ffffff", relief="ridge", bd=1,
+                              font=self._scaled_font(8, "normal"), cursor="hand2")
+        import_btn.pack(side="left", padx=(8, 0))
+        ToolTip(import_btn, t('tooltips.import_history'))
+        
+        r += 1
+        tk.Label(scrollable_frame, text=t('settings.journal_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
+                 font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
+        r += 1
+        
+        # Import prompt preference checkbox
+        self.ask_import_on_path_change = tk.IntVar()
+        import_prompt_check = ThemedCheckbutton(
+            scrollable_frame,
+            text=t('settings.ask_import_prompt'),
+            variable=self.ask_import_on_path_change,
+            command=self._save_import_prompt_preference,
+            **_cb_kw
+        )
+        import_prompt_check.grid(row=r, column=0, sticky="w", pady=(0, 4))
+        
+        # Load preference
+        cfg = _load_cfg()
+        self.ask_import_on_path_change.set(1 if cfg.get("ask_import_on_path_change", True) else 0)
+        r += 1
+        
+        # Auto-scan journals on startup checkbox
+        ThemedCheckbutton(scrollable_frame, text=t('settings.auto_scan_journals'), variable=self.auto_scan_journals, 
+                      bg=_gs_bg, fg="#ffffff", selectcolor="#1e1e1e", activebackground="#1e1e1e", 
+                      activeforeground="#ffffff", highlightthickness=0, bd=0, font=self._scaled_font(9), 
+                      padx=4, pady=2, anchor="w", relief="flat", highlightbackground="#1e1e1e", 
+                      highlightcolor="#1e1e1e", takefocus=False).grid(row=r, column=0, sticky="w")
+        r += 1
+        tk.Label(scrollable_frame, text=t('settings.auto_scan_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
+                 font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
+        r += 1
+
+        # ========== EDDN SECTION ==========
+        ttk.Label(scrollable_frame, text=t('settings.eddn'), font=self._scaled_font(10, "bold")).grid(row=r, column=0, sticky="w", pady=(5, 8))
+        r += 1
+        
+        # Add separator
+        separator_eddn = tk.Frame(scrollable_frame, height=1, bg="#444444")
+        separator_eddn.grid(row=r, column=0, sticky="ew", pady=(0, 8))
+        r += 1
+        
+        # EDDN send enable/disable
+        ThemedCheckbutton(scrollable_frame, text="✓ " + t('settings.send_eddn'), variable=self.eddn_send_enabled, 
+                      command=self._on_eddn_send_toggle,
+                      bg=_gs_bg, fg="#ffffff", selectcolor="#1e1e1e", activebackground="#1e1e1e", 
+                      activeforeground="#ffffff", highlightthickness=0, bd=0, font=self._scaled_font(9), 
+                      padx=4, pady=2, anchor="w", relief="flat", highlightbackground="#1e1e1e", 
+                      highlightcolor="#1e1e1e", takefocus=False).grid(row=r, column=0, sticky="w")
+        r += 1
+        tk.Label(scrollable_frame, text=t('settings.send_eddn_desc'), 
+                 wraplength=760, justify="left", fg="gray", bg=_gs_bg,
+                 font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
+        r += 1
+
         # ========== SCREENSHOTS FOLDER SECTION ==========
         ttk.Label(scrollable_frame, text=t('settings.screenshots_folder_title'), font=self._scaled_font(10, "bold")).grid(row=r, column=0, sticky="w", pady=(5, 8))
         r += 1
@@ -863,26 +881,5 @@ class GeneralSettingsTabMixin:
         ToolTip(va_keybind_btn, t('tooltips.va_keybind_preserve'))
         r += 1
         tk.Label(scrollable_frame, text=t('settings.va_keybind_preserve_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
-                 font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
-        r += 1
-
-        # ========== UPDATES SECTION ==========
-        ttk.Label(scrollable_frame, text=t('settings.updates_title'), font=self._scaled_font(10, "bold")).grid(row=r, column=0, sticky="w", pady=(5, 8))
-        r += 1
-        
-        # Add a subtle separator line
-        separator5 = tk.Frame(scrollable_frame, height=1, bg="#444444")
-        separator5.grid(row=r, column=0, sticky="ew", pady=(0, 8))
-        r += 1
-        
-        # Check for updates button
-        update_btn = tk.Button(scrollable_frame, text=t('settings.check_for_updates'), command=self._manual_update_check,
-                              bg="#2a4a2a", fg="#e0e0e0", 
-                              activebackground="#3a5a3a", activeforeground="#ffffff",
-                              relief="ridge", bd=1, padx=12, pady=4,
-                              font=self._scaled_font(9, "normal"), cursor="hand2")
-        update_btn.grid(row=r, column=0, sticky="w", pady=(4, 0))
-        r += 1
-        tk.Label(scrollable_frame, text=t('settings.updates_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
                  font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
         r += 1

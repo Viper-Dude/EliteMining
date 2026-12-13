@@ -210,7 +210,7 @@ Use the app to track mining, search for locations and prices, and configure anno
 
 ### Themes
 
-Choose **Classic Orange**, **Classic Dark**, **Navy**, **Modern Dark**, or **Modern Orange** using the theme button at the bottom of the app or in **Settings → General Settings**. **Navy** is the default for new installs. Changing themes requires a restart; table functions and column customization work across all themes.
+Choose **Classic Orange**, **Classic Dark**, **Navy**, **Modern Dark**, or **Modern Orange** using the theme button at the bottom of the app or in **Settings → Interface**. **Navy** is the default for new installs. Changing themes requires a restart; table functions and column customization work across all themes.
 
 ### Customize Table Columns
 
@@ -812,17 +812,17 @@ Right-click a location to copy its system, open Inara/EDSM/Spansh, view its repo
 
 #### Settings Tab
 
-Open **Settings** and choose **Announcements** for mineral alerts and presets, or **General Settings** for themes, UI scale, session automation, overlays, and backup/restore. Hover over controls for individual explanations. See [Themes](#themes), [Session Options](#session-options), and [Text Overlay](#text-overlay) for details.
+Open **Settings** and choose **Announcements** for mineral alerts and presets, **Interface** for themes, UI scale and language, **Overlay** for the text overlay, **Mining** for automation, the limpet warning and the respawn timer, or **Data & Files** for journals, EDDN, screenshots and backup/restore. Hover over controls for individual explanations. See [Themes](#themes), [Session Options](#session-options), and [Text Overlay](#text-overlay) for details.
 
 <img src="https://github.com/Viper-Dude/EliteMining/blob/main/Screenshot/settings.png" width="900"><br>
 *UI and announcement preferences.*  
 
 #### Limpet Warning
 
-**Settings → General Settings → Warn when leaving with too few limpets** speaks a warning when you undock a mining ship with fewer limpets than the minimum set for that ship (at 0, only when you have none). Each ship remembers its own minimum. Pick a recorded voice or the computer voice, and use **Test** to hear it. It is played by EliteMining itself, so it works without VoiceAttack, at the volume set under **Announcements**.
+**Settings → Mining → Warn when leaving with too few limpets** speaks a warning when you undock a mining ship with fewer limpets than the minimum set for that ship (at 0, only when you have none). Each ship remembers its own minimum. Pick a recorded voice or the computer voice, and use **Test** to hear it. It is played by EliteMining itself, so it works without VoiceAttack, at the volume set under **Announcements**.
 
 <img src="https://github.com/Viper-Dude/EliteMining/blob/main/Screenshot/mimimum_limpets.png" width="900"><br>
-*Limpet warning settings in the General Settings tab.*
+*Limpet warning settings in the Mining tab.*
 
 #### Announcement Panel
 
@@ -851,13 +851,13 @@ Open **Settings → Announcements** to choose which minerals trigger alerts and 
 
 > **Note:** The text overlay automatically follows the game window across monitors. On high DPI scaling settings (above 150%), the overlay position may be slightly offset. For best results, use 100–150% display scaling on the monitor running the game.
 
-> **Hide in Supercruise:** Enable "Hide in Supercruise" in the General Settings tab to automatically hide all text overlays (including cargo status) while in supercruise. Overlays are instantly restored when you drop out of supercruise.
+> **Hide in Supercruise:** Enable "Hide in Supercruise" in **Settings → Overlay** to automatically hide all text overlays (including cargo status) while in supercruise. Overlays are instantly restored when you drop out of supercruise.
 
 > **Only during Mining Session:** Enable "Only during Mining Session" to show overlays only while a mining session is active. When no session is running, overlays stay hidden to keep your screen clean.
 
 **Auto Prices on the overlay:**
 
-- On the Hotspots tab, open **Auto Options > Auto Prices Options** and tick **Show on overlay**, or enable it in General Settings.
+- On the Hotspots tab, open **Auto Options > Auto Prices Options** and tick **Show on overlay**, or enable it in **Settings → Overlay**.
 - Requires **Enable Text Overlay**. The prices also appear in the **Best Prices** view on the Hotspots tab either way.
 - Appears only in supercruise, ignores **Hide in Supercruise**, and uses its own display duration (10–60 seconds).
 - Use **+ Add Minerals** in the Best Prices view to include minerals without hotspots.
@@ -866,14 +866,14 @@ Open **Settings → Announcements** to choose which minerals trigger alerts and 
 *Auto Prices on the text overlay: best sell price, demand, station and distance for each mineral.*
 
 <img src="Screenshot/text_overlay_settings.png" width="900"><br>
-*Text overlay settings in the General Settings tab.*
+*Text overlay settings in the Overlay tab.*
 
 [Back to Top](#top)
 
 ---
 
 ### Backup & Restore 
-Open **Settings → General Settings → Backup & Restore**.
+Open **Settings → Data & Files → Backup & Restore**.
 
 - **Backup** — Choose what to include (or select everything), then save the ZIP file.
 - **Restore** — Select an EliteMining backup ZIP and choose which available items to restore. Restoring replaces the selected saved data, so create a backup first.

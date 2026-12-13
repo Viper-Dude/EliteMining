@@ -101,7 +101,7 @@ class SettingsChecks(unittest.TestCase):
         return self.compile(METHODS[name])
 
     def nested(self, name, extra):
-        node = next(n for n in ast.walk(GS_METHODS['_build_interface_options_tab'])
+        node = next(n for n in ast.walk(GS_METHODS['_build_general_settings_tabs'])
                     if isinstance(n, ast.FunctionDef) and n.name == name)
         return self.compile(node, extra)
 
