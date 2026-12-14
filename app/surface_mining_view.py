@@ -97,10 +97,6 @@ class SurfaceMiningMixin:
         top_row = tk.Frame(frame, bg=bg)
         top_row.pack(fill="x", padx=(0, 5), pady=(5, 4))
         self._cv_header_button(top_row, t('rhino_guide.button'), lambda: show_rhino_guide(frame))
-        map_info = ttk.Label(top_row, text="\u24d8", foreground=modern_color("#8A94A3"),
-                             cursor="hand2", font=scaled_font(10))
-        map_info.pack(side="right", padx=(6, 0))
-        ToolTip(map_info, t('rhino_guide.map_body'))
         # The result line sits under the table; packed first so a low window never clips it
         self._sm_name_label = ttk.Label(frame, text="", font=scaled_font(9, "bold"))
         self._sm_name_label.pack(side="bottom", anchor="w", padx=5, pady=(2, 0))
@@ -139,6 +135,10 @@ class SurfaceMiningMixin:
         self._sm_search_btn = self._rf_button(top_row, text=t('ring_finder.search'), **self._view_button_style(),
                                               command=self._sm_on_search)
         self._sm_search_btn.pack(side="left")
+        map_info = ttk.Label(top_row, text="\u24d8", foreground=modern_color("#8A94A3"),
+                             cursor="hand2", font=scaled_font(10))
+        map_info.pack(side="left", padx=(8, 0))
+        ToolTip(map_info, t('rhino_guide.map_body'))
 
         tree_frame = ttk.Frame(frame, relief="solid", borderwidth=1)
         tree_frame.pack(fill="both", expand=True, padx=5, pady=(0, 2))

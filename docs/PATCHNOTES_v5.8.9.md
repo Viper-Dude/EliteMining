@@ -3,25 +3,26 @@
 
 ## New Features & Improvements
 
-- Select multiple options at once with scrollable checklists in Star Systems, Market, Hotspots, and Bookmarks.
-- Surface Mining now shows how much you have mined on each body with the Rhino and when, including earlier runs.
-- Surface Mining can list just your favourite or mined bodies.
-- Surface Mining is still in beta, and your feedback on our Discord is much appreciated.
-- Where to Mine, Acquisition, Merit Miner and Surface Mining grey out the filters they do not use, and the top Search button now searches the view you are in.
-- All Hotspots views now have the same layout, with Columns beside the view buttons and the result line below the table.
-- Best Prices remembers prices for 10 minutes, so switching between This Ring and Whole System is instant.
-
+- Select multiple filter options in Star Systems, Market, Hotspots and Bookmarks.
+- Surface Mining shows how much you mined with the Rhino on each body and when, including past runs.
+- In Surface Mining, show only favourite bodies or only bodies you have mined.
+- Search runs the selected Hotspots view, and filters that do not apply are greyed out.
+- Every Hotspots view puts Columns beside the view buttons and results information below the table.
+- Switch instantly between This Ring and Whole System in Best Prices using prices from the last 10 minutes.
 
 ## Bug Fixes
 
-- The Cargo Monitor now keeps your ship's cargo correct while you drive the Rhino or SRV, including limpets moved to or dumped from it.
-- Added Pad column in Where to Mine search results tabel.
-- Logging in while driving the Rhino or SRV no longer makes Ship Presets treat it as your ship.
-- A long journal folder path no longer hides the import buttons in Settings or the Import Journal History prompt.
-- You can switch Best Prices back to This Ring after running a new search.
-
+- Cargo Monitor shows the correct ship cargo while you drive the Rhino or SRV, even when you transfer or dump limpets.
+- Where to Mine shows the landing pad size at each selling station.
+- Ship Presets keeps your ship selected when you log in while driving the Rhino or SRV.
+- Import buttons stay visible when the journal folder path is long.
+- Switch back to This Ring after running a new Best Prices search.
 
 ### Voiceattack Profile - no  update (v5.8.0)
 
+
+### Important Notes
+
+- Surface Mining is still in beta. Share feedback on Discord.
 
 [![Discord](https://img.shields.io/badge/Discord%20Community-Join%20Server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/5dsF3UshRR)
