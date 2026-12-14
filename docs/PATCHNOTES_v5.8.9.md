@@ -26,7 +26,7 @@
 - Star Systems no longer shows a different power from the one you filtered on.
 - Star Systems replaces outdated PowerPlay information with newer online results.
 
-### Voiceattack Profile - no  update (v5.8.0)
+### VoiceAttack Profile - no update (v5.8.0)
 
 
 ### Important Notes
