@@ -1896,8 +1896,16 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             self._search_generation += 1  # Any in-flight worker's generation check now fails
             self._reset_search_button()
         else:
-            self._show_results_view('hotspots')
-            self.search_hotspots()
+            self._search_active_view()
+
+    def _search_active_view(self):
+        """Search and Enter in Reference System run the Surface Mining search while that
+        view is shown, otherwise the hotspot search."""
+        if self._results_view_var.get() == 'surface_mining' and getattr(self, '_sm_frame', None) is not None:
+            self._sm_on_search()
+            return
+        self._show_results_view('hotspots')
+        self.search_hotspots()
 
     @staticmethod
     def _ring_location_display(system_name: str, ring_name: str) -> str:

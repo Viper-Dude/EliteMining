@@ -1049,6 +1049,8 @@ class BestMineralsMixin:
         else:
             self._hotspots_tree_frame.pack(fill="both", expand=True, padx=5, pady=(5, 2))
             self._columns_btn.pack(side="right", padx=(scaled_px(8), 0), **before)
+        if sm_frame is not None:
+            self._sm_lock_hotspot_filters(view == 'surface_mining')
 
     # --- Auto Prices -----------------------------------------------------------------
 

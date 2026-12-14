@@ -417,6 +417,9 @@
     "surface_volcanism_unknown": "Unknown",
     "surface_col_locations": "Mining Locations",
     "surface_col_mined": "Mined",
+    "surface_favourites_only": "Favourites only",
+    "surface_mined_only": "Mined only",
+    "surface_mining_none_saved": "None of your favourite or mined bodies match these filters.",
     "surface_body_types": {
       "Rocky body": "Rocky",
       "High metal content world": "High Metal Content",

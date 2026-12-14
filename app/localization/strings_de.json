@@ -417,6 +417,9 @@
     "surface_volcanism_unknown": "Unbekannt",
     "surface_col_locations": "Abbauorte",
     "surface_col_mined": "Abgebaut",
+    "surface_favourites_only": "Nur Favoriten",
+    "surface_mined_only": "Nur abgebaut",
+    "surface_mining_none_saved": "Keiner Ihrer favorisierten oder abgebauten Körper passt zu diesen Filtern.",
     "surface_body_types": {
       "Rocky body": "Felsig",
       "High metal content world": "Hoher Metallgehalt",

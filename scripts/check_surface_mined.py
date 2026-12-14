@@ -145,11 +145,68 @@ class MinedTextChecks(unittest.TestCase):
         import localization
         localization.get_abbr = lambda name: {'Low Temperature Diamonds': 'LTD'}.get(name, name)
         text = SurfaceMiningMixin._sm_mined_text
-        self.assertEqual(text({}), '-')
+        self.assertEqual(text({}), '')
         self.assertEqual(text({'Low Temperature Diamonds': 105}), '105 t LTD')
         self.assertEqual(text({'Low Temperature Diamonds': 195, 'Helium': 1760}), '1,955 t: Helium 1,760, LTD 195')
-        self.assertEqual(SurfaceMiningMixin._sm_date_text(''), '-')
+        self.assertEqual(SurfaceMiningMixin._sm_date_text(''), '')
         self.assertRegex(SurfaceMiningMixin._sm_date_text('2026-12-13T12:08:00Z'), r'^2026-12-1[34] \d\d:\d\d$')
+
+
+class SavedBodySearchChecks(unittest.TestCase):
+    def test_any_distance_favourites_and_unknown_coordinates(self):
+        from unittest.mock import patch
+        from user_database import UserDatabase
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            with patch.object(UserDatabase, '_run_migrations'):
+                db = UserDatabase(db_path=os.path.join(tmp, 'user_data.db'))
+            row = dict(body_type='Icy body', volcanism=None, mining_locations=5, distance_ls=10.0, source='spansh',
+                       updated_at='2026-12-13T12:00:00Z', system_address=None, body_id=None)
+            db.upsert_surface_bodies([
+                dict(row, system_name='Near', body_name='1', x_coord=1.0, y_coord=0.0, z_coord=0.0),
+                dict(row, system_name='Far', body_name='2', x_coord=500.0, y_coord=0.0, z_coord=0.0),
+                dict(row, system_name='Nowhere', body_name='3', x_coord=None, y_coord=None, z_coord=None),
+            ])
+            db.set_surface_favourite('Far', '2', True)
+            ref = {'x': 0.0, 'y': 0.0, 'z': 0.0}
+            self.assertEqual([r['system_name'] for r in db.search_surface_bodies(ref, 30)], ['Near'])
+            self.assertEqual([(r['system_name'], r['distance']) for r in db.search_surface_bodies(ref, None)],
+                             [('Near', 1.0), ('Far', 500.0), ('Nowhere', None)])
+            self.assertEqual([r['system_name'] for r in db.search_surface_bodies(None, None, favourites_only=True)],
+                             ['Far'])
+
+
+class HotspotFilterLockChecks(unittest.TestCase):
+    def test_lock_greys_filters_and_restores_each_state(self):
+        import tkinter as tk
+        from tkinter import ttk
+        from surface_mining_view import SurfaceMiningMixin
+        from ui.themed_checkbox import ThemedCheckbutton
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest('no display')
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        frame = tk.Frame(root)
+        buttons = tk.Frame(frame)
+        search = tk.Button(buttons, text='Search')
+        view = types.SimpleNamespace(system_entry=ttk.Entry(frame), _ref_system_label=ttk.Label(frame, text='Ref'),
+                                     _rf_search_buttons=buttons, _rf_search_frame=frame)
+        combo = ttk.Combobox(frame, state='readonly')
+        grey_box = ThemedCheckbutton(frame, text='Ring Search', state='disabled')
+        more = tk.Frame(frame)
+        reset = tk.Button(more, text='Reset')
+        label = ttk.Label(frame, text='Mineral', foreground='#ff8c00')
+        lock = lambda on: SurfaceMiningMixin._sm_lock_hotspot_filters(view, on)
+        lock(True)
+        lock(True)
+        self.assertEqual([str(w.cget('state')) for w in (combo, reset, grey_box, search, view.system_entry)],
+                         ['disabled', 'disabled', 'disabled', 'normal', 'normal'])
+        self.assertNotIn(str(label.cget('state')), ('disabled',))
+        self.assertNotEqual(str(label.cget('foreground')), '#ff8c00')
+        lock(False)
+        self.assertEqual([str(w.cget('state')) for w in (combo, reset, grey_box)], ['readonly', 'normal', 'disabled'])
+        self.assertEqual((str(label.cget('state')), str(label.cget('foreground'))), ('normal', '#ff8c00'))
 
 
 class SrvLoginShipChecks(unittest.TestCase):

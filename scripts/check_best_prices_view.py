@@ -144,14 +144,27 @@ class ViewSwitchTests(unittest.TestCase):
         self.assertEqual(view._results_view_var.value, 'best_prices')
 
     def test_manual_search_returns_to_hotspots(self):
-        cls = load_methods('app/ring_finder.py', 'RingFinder', {'_on_search_btn_clicked'})
+        cls = load_methods('app/ring_finder.py', 'RingFinder', {'_on_search_btn_clicked', '_search_active_view'})
         finder = cls()
         order = []
         finder._search_in_progress = False
+        finder._results_view_var = Var('best_prices')
         finder._show_results_view = lambda view: order.append(view)
         finder.search_hotspots = lambda: order.append('search')
         finder._on_search_btn_clicked()
         self.assertEqual(order, ['hotspots', 'search'])
+
+    def test_search_in_surface_mining_runs_its_own_search(self):
+        cls = load_methods('app/ring_finder.py', 'RingFinder', {'_on_search_btn_clicked', '_search_active_view'})
+        finder = cls()
+        finder._search_in_progress = False
+        finder._results_view_var = Var('surface_mining')
+        finder._sm_frame = object()
+        finder._sm_on_search = Mock()
+        finder.search_hotspots = Mock()
+        finder._on_search_btn_clicked()
+        finder._sm_on_search.assert_called_once()
+        finder.search_hotspots.assert_not_called()
 
     def test_stop_click_keeps_view(self):
         cls = load_methods('app/ring_finder.py', 'RingFinder', {'_on_search_btn_clicked'})

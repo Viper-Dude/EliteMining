@@ -96,6 +96,14 @@ class SurfaceMiningMixin:
                           command=self._sm_save_filters, bg=bg, fg=get_theme_colors(current_theme)['fg'],
                           activebackground=bg, selectcolor=select_bg, relief="flat",
                           font=scaled_font(9)).pack(side="right", padx=(0, 12))
+        self._sm_mined_only_var = tk.BooleanVar(value=bool(saved.get('mined_only', False)))
+        self._sm_favourites_only_var = tk.BooleanVar(value=bool(saved.get('favourites_only', False)))
+        for text_key, var in (('ring_finder.surface_mined_only', self._sm_mined_only_var),
+                              ('ring_finder.surface_favourites_only', self._sm_favourites_only_var)):
+            ThemedCheckbutton(top_row, text=t(text_key), variable=var, command=self._sm_on_only_changed,
+                              bg=bg, fg=get_theme_colors(current_theme)['fg'], activebackground=bg,
+                              selectcolor=select_bg, relief="flat",
+                              font=scaled_font(9)).pack(side="right", padx=(0, 12))
 
         self._sm_body_combo = body_combo = CheckboxDropdown(
             top_row, {bt: self._sm_label('surface_body_types', bt) for bt in SURFACE_BODY_TYPES},
@@ -111,6 +119,8 @@ class SurfaceMiningMixin:
         distance_combo = ttk.Combobox(top_row, textvariable=self._sm_distance_var, width=6, state="readonly",
                                       values=self.SM_DISTANCES)
         distance_combo.pack(side="right", padx=(0, 12))
+        self._sm_distance_combo = distance_combo
+        self._sm_update_distance_state()
         distance_combo.bind('<<ComboboxSelected>>',
                             lambda e: (distance_combo.selection_clear(), self._sm_save_filters()), add='+')
         ttk.Label(top_row, text=t('ring_finder.reverse_search_max_distance')).pack(side="right", padx=(0, 4))
@@ -251,7 +261,69 @@ class SurfaceMiningMixin:
         from config import save_surface_mining_filters
         save_surface_mining_filters({'distance': self._sm_distance_var.get(),
                                      'body_types': self._sm_body_combo.selected(),
-                                     'volcanic_only': bool(self._sm_volcanic_var.get())})
+                                     'volcanic_only': bool(self._sm_volcanic_var.get()),
+                                     'favourites_only': bool(self._sm_favourites_only_var.get()),
+                                     'mined_only': bool(self._sm_mined_only_var.get())})
+
+    def _sm_only_saved(self) -> bool:
+        return bool(self._sm_favourites_only_var.get() or self._sm_mined_only_var.get())
+
+    def _sm_update_distance_state(self):
+        """Favourites only and Mined only show every matching body, so Max Distance is ignored."""
+        self._sm_distance_combo.configure(state="disabled" if self._sm_only_saved() else "readonly")
+
+    def _sm_on_only_changed(self):
+        self._sm_update_distance_state()
+        self._sm_save_filters()
+
+    def _sm_lock_hotspot_filters(self, locked: bool):
+        """Surface Mining uses only the Reference System, so the other Hotspots filters are
+        greyed out while it is shown. Each gets back the exact state it had, because rules
+        such as Mined Only or Ring Search keep some of them greyed."""
+        saved = getattr(self, '_sm_locked_states', None)
+        if locked == (saved is not None):
+            return
+        if not locked:
+            self._sm_locked_states = None
+            for widget, option, value in saved:
+                try:
+                    if widget.winfo_exists():
+                        widget.configure(**{option: value})
+                except tk.TclError:
+                    pass
+            return
+        keep = {self.system_entry, self._ref_system_label, self._rf_search_buttons}
+        from config import load_theme
+        from ui.theme import get_theme_colors
+        muted = get_theme_colors(load_theme())['btn_fg_disabled']
+        states = []
+
+        def walk(parent):
+            for widget in parent.winfo_children():
+                if widget in keep or isinstance(widget, tk.Toplevel):
+                    continue
+                if isinstance(widget, ttk.Label):
+                    # A disabled ttk label gets a light background in these themes; grey its text instead
+                    try:
+                        states.append((widget, 'foreground', str(widget.cget('foreground'))))
+                        widget.configure(foreground=muted)
+                    except tk.TclError:
+                        pass
+                    continue
+                try:
+                    state = str(widget.cget('state')) or 'normal'
+                except (tk.TclError, ValueError):
+                    state = 'disabled'  # no state option (frames)
+                if state != 'disabled':
+                    try:
+                        widget.configure(state='disabled')
+                        states.append((widget, 'state', state))
+                    except tk.TclError:
+                        pass
+                walk(widget)
+
+        walk(self._rf_search_frame)
+        self._sm_locked_states = states
 
     # --- state and overlay ---------------------------------------------------------
 
@@ -338,7 +410,8 @@ class SurfaceMiningMixin:
             self._sm_spin()
         threading.Thread(target=control.run,
                          args=(self._surface_bodies_worker, reference, max_distance, self._sm_body_combo.selected(),
-                               bool(self._sm_volcanic_var.get()), control),
+                               bool(self._sm_volcanic_var.get()), control,
+                               bool(self._sm_favourites_only_var.get()), bool(self._sm_mined_only_var.get())),
                          daemon=True).start()
 
     @classmethod
@@ -404,18 +477,27 @@ class SurfaceMiningMixin:
         }
 
     def _surface_bodies_worker(self, reference: str, max_distance: float, body_type: str | list[str], volcanic_only: bool,
-                               control):
+                               control, favourites_only: bool = False, mined_only: bool = False):
         """Background worker: Spansh bodies are saved to the user database, then the table
         shows every saved body in range, so earlier finds and the player's own scans are
-        included and the search still works when Spansh doesn't answer."""
+        included and the search still works when Spansh doesn't answer. Favourites only and
+        Mined only list the player's own saved bodies at any distance, without Spansh."""
         is_cancelled = control.is_cancelled
+        only_saved = favourites_only or mined_only
         reference = self._resolve_spansh_system_name(reference, is_cancelled) or reference
-        rows, error = self._sm_fetch_spansh(reference, max_distance, body_type, volcanic_only, control)
+        if only_saved:
+            rows, error = [], ''
+        else:
+            rows, error = self._sm_fetch_spansh(reference, max_distance, body_type, volcanic_only, control)
         if rows:
             self.user_db.upsert_surface_bodies([self._sm_to_db(r) for r in rows])
         coords = None if is_cancelled() else self._lookup_system_coords(reference, is_cancelled=is_cancelled)
-        if coords:
-            saved = self.user_db.search_surface_bodies(coords, max_distance, body_type, volcanic_only)
+        mined = asteroid_log.surface_mined(self.user_db.db_path)
+        if (coords or only_saved) and not is_cancelled():
+            saved = self.user_db.search_surface_bodies(coords, None if only_saved else max_distance, body_type,
+                                                       volcanic_only, favourites_only=favourites_only)
+            if mined_only:
+                saved = [s for s in saved if (s['system_name'].lower(), s['body_name'].lower()) in mined]
             saved = saved[:self.SM_MAX_ROWS]
             spansh_by_key = {(r['system'].lower(), r['body'].lower()): r for r in rows}
             fresh_systems = {r['system'] for r in rows}
@@ -425,13 +507,14 @@ class SurfaceMiningMixin:
                 from system_finder_api import SystemFinderAPI
                 pp_by_system = SystemFinderAPI._batch_get_powerplay(missing) or {}
             rows = [self._sm_from_db(s, spansh_by_key, pp_by_system) for s in saved]
-        mined = asteroid_log.surface_mined(self.user_db.db_path) if rows else {}
         for r in rows:
             entry = mined.get((r['system'].lower(), (r['body'] or '').lower())) or {}
             r['mined'] = entry.get('minerals') or {}
             r['last_mined'] = entry.get('last_mined') or ''
         if error and rows:
             hint = t('ring_finder.surface_mining_saved_only')
+        elif only_saved:
+            hint = '' if rows else t('ring_finder.surface_mining_none_saved')
         else:
             hint = error or ('' if rows else t('ring_finder.surface_mining_none').format(
                 distance=int(max_distance), system=reference))
@@ -474,9 +557,10 @@ class SurfaceMiningMixin:
 
     @staticmethod
     def _sm_mined_text(minerals: dict) -> str:
-        """Tonnes refined in the Rhino on this body; the total leads so the column sorts by it."""
+        """Tonnes refined in the Rhino on this body; the total leads so the column sorts by it.
+        Empty when nothing was mined, like Last Mined in the Hotspots view."""
         if not minerals:
-            return '-'
+            return ''
         from localization import get_abbr
         parts = sorted(minerals.items(), key=lambda item: (-item[1], item[0]))
         if len(parts) == 1:
@@ -488,7 +572,7 @@ class SurfaceMiningMixin:
     def _sm_date_text(utc_text: str) -> str:
         """Local date and time; year first so the column sorts by date."""
         if not utc_text:
-            return '-'
+            return ''
         try:
             from datetime import datetime, timezone
             moment = datetime.strptime(utc_text, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
@@ -515,7 +599,8 @@ class SurfaceMiningMixin:
                 self._sm_label('surface_volcanism', r['volcanism']) if r['volcanism']
                 else t('ring_finder.surface_volcanism_unknown'), r['locations'],
                 self._sm_mined_text(r.get('mined')), self._sm_date_text(r.get('last_mined')),
-                f"{float(r['distance']):.1f}", f"{int(float(ls)):,}" if ls is not None else '-',
+                f"{float(r['distance']):.1f}" if r['distance'] is not None else '-',
+                f"{int(float(ls)):,}" if ls is not None else '-',
                 self._bp_pp_text({'controlling_power': r['power'], 'power_state': r['power_state']}),
                 self._format_data_age(r['updated']),
                 "⭐" if r.get('favourite') else "", "💬" if r.get('comment') else ""))

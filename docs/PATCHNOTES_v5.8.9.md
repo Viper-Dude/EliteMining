@@ -5,6 +5,7 @@
 
 - Select multiple options at once with scrollable checklists in Star Systems, Market, Hotspots, and Bookmarks.
 - Surface Mining now shows how much you have mined on each body with the Rhino and when, including earlier runs.
+- Surface Mining can list just your favourite or mined bodies, and the Hotspots filters it does not use are greyed out.
 
 
 ## Bug Fixes
@@ -16,7 +17,6 @@
 
 
 ### Voiceattack Profile - no  update (v5.8.0)
-
 
 
 [![Discord](https://img.shields.io/badge/Discord%20Community-Join%20Server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/5dsF3UshRR)

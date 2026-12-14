@@ -2963,16 +2963,23 @@ class UserDatabase:
         except Exception as e:
             log.error(f"Error updating surface body scan: {e}")
 
-    def search_surface_bodies(self, ref: Dict[str, float], max_distance: float, body_type: str | list[str] = '',
-                              volcanic_only: bool = False) -> List[Dict[str, Any]]:
-        """Saved surface bodies within max_distance Ly of ref ({'x','y','z'}), nearest first."""
+    def search_surface_bodies(self, ref: Optional[Dict[str, float]], max_distance: Optional[float],
+                              body_type: str | list[str] = '', volcanic_only: bool = False,
+                              favourites_only: bool = False) -> List[Dict[str, Any]]:
+        """Saved surface bodies within max_distance Ly of ref ({'x','y','z'}), nearest first.
+        max_distance None means any distance; without ref the distance is then None."""
         try:
-            rx, ry, rz = float(ref['x']), float(ref['y']), float(ref['z'])
-            d = float(max_distance)
-            sql = '''SELECT * FROM surface_bodies
-                     WHERE x_coord BETWEEN ? AND ? AND y_coord BETWEEN ? AND ? AND z_coord BETWEEN ? AND ?
-                       AND COALESCE(mining_locations, 0) > 0'''
-            params = [rx - d, rx + d, ry - d, ry + d, rz - d, rz + d]
+            rx = ry = rz = d = None
+            if ref:
+                rx, ry, rz = float(ref['x']), float(ref['y']), float(ref['z'])
+            sql = 'SELECT * FROM surface_bodies WHERE COALESCE(mining_locations, 0) > 0'
+            params = []
+            if max_distance is not None:
+                d = float(max_distance)
+                sql += ' AND x_coord BETWEEN ? AND ? AND y_coord BETWEEN ? AND ? AND z_coord BETWEEN ? AND ?'
+                params += [rx - d, rx + d, ry - d, ry + d, rz - d, rz + d]
+            if favourites_only:
+                sql += ' AND favourite = 1'
             if body_type:
                 types = [body_type] if isinstance(body_type, str) else body_type
                 sql += ' AND body_type IN (' + ','.join('?' for _ in types) + ')'
@@ -2987,11 +2994,14 @@ class UserDatabase:
             return []
         found = []
         for r in rows:
-            dist = ((r['x_coord'] - rx) ** 2 + (r['y_coord'] - ry) ** 2 + (r['z_coord'] - rz) ** 2) ** 0.5
-            if dist <= d:
-                r['distance'] = dist
-                found.append(r)
-        found.sort(key=lambda r: (r['distance'], r['system_name'], r['body_name']))
+            dist = None
+            if rx is not None and None not in (r['x_coord'], r['y_coord'], r['z_coord']):
+                dist = ((r['x_coord'] - rx) ** 2 + (r['y_coord'] - ry) ** 2 + (r['z_coord'] - rz) ** 2) ** 0.5
+            if d is not None and (dist is None or dist > d):
+                continue
+            r['distance'] = dist
+            found.append(r)
+        found.sort(key=lambda r: (r['distance'] is None, r['distance'] or 0.0, r['system_name'], r['body_name']))
         return found
 
     def set_surface_favourite(self, system_name: str, body_name: str, is_favourite: bool) -> bool:

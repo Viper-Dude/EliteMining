@@ -85,6 +85,8 @@ def make_view(reference='HIP 39418'):
     v._sm_distance_var = Var('30')
     v._sm_body_combo = Mock(selected=lambda: ['Rocky body', 'Icy body'])
     v._sm_volcanic_var = Var(True)
+    v._sm_favourites_only_var = Var(False)
+    v._sm_mined_only_var = Var(True)
     v._sm_control = Mock(running=False)
     v._sm_refresh_controls = Mock()
     v._sm_sorter = Mock()
@@ -349,7 +351,9 @@ class RunTests(unittest.TestCase):
         with patch('surface_mining_view.threading.Thread') as thread:
             v._sm_start()
         self.assertEqual(v._results_view_var.value, 'surface_mining')
-        self.assertEqual(thread.call_args.kwargs['args'][1:5], ('HIP 39418', 30.0, ['Rocky body', 'Icy body'], True))
+        args = thread.call_args.kwargs['args']
+        self.assertEqual(args[1:5], ('HIP 39418', 30.0, ['Rocky body', 'Icy body'], True))
+        self.assertEqual(args[6:], (False, True))
 
     def test_no_reference_gives_hint_and_no_worker(self):
         v = make_view(reference='')
