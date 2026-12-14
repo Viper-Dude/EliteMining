@@ -2292,7 +2292,7 @@
     "pp_select_pledge": "← Select your pledge above",
     "pp_tooltip_foryou": "Suggested action based on your pledged power:\nReinforce: your power's system\nUndermine: rival's system\nAcquire: Unoccupied or Expansion system",
     "pp_tooltip_merits": "Merit yield for mining here: +++ Contested, ++ Exploited / Fortified, + Stronghold, Unoccupied or Expansion. Boom adds one tier.\nMerits only count if you sell the mined goods in the right system. Acquire: sell in the Unoccupied target, mined within 20 ly (Fortified) or 30 ly (Stronghold).",
-    "pp_power_tooltip": "Filter by controlling power. Choose a specific power with State Fortified or Stronghold for full results. Otherwise only systems already seen are shown ('No data ↗': double-click to fetch). 'No Powerplay' = no controlling power.",
+    "pp_power_tooltip": "Filter by controlling power. 'No Powerplay' = no controlling power.",
     "pp_state_tooltip": "Matches any selected Powerplay state. Expansion and Contested are limited to nearby systems already known to the app.",
     "eddn_status_tooltip": "EDDN status — live data feed for PowerPlay and market data",
     "spansh_status_tooltip": "Spansh API status — checks connectivity to spansh.co.uk"

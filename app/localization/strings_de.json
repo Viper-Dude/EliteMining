@@ -2300,7 +2300,7 @@
     "pp_select_pledge": "← Wähle deine Macht oben",
     "pp_tooltip_foryou": "Empfohlene Aktion basierend auf deiner gepledgten Macht:\nVerstärken: System deiner Macht\nUntergraben: System einer feindlichen Macht\nErwerben: Unbesetztes oder Expansion-System",
     "pp_tooltip_merits": "Verdienst-Ertrag für Mining hier: +++ Umkämpft, ++ Ausgebeutet / Befestigt, + Hochburg, Unbesetzt oder Expansion. Boom fügt eine Stufe hinzu.\nVerdienste zählen nur, wenn du das abgebaute Material im richtigen System verkaufst. Erwerben: Verkauf im unbesetzten Zielsystem, Abbau innerhalb von 20 Ly (Befestigt) oder 30 Ly (Hochburg).",
-    "pp_power_tooltip": "Nach kontrollierender Macht filtern. Wähle eine bestimmte Macht mit Zustand Befestigt oder Hochburg für vollständige Ergebnisse. Sonst werden nur bereits gesehene Systeme angezeigt ('Keine Daten ↗': Doppelklick zum Abrufen). 'Kein Powerplay' = keine kontrollierende Macht.",
+    "pp_power_tooltip": "Nach kontrollierender Macht filtern. 'Kein Powerplay' = keine kontrollierende Macht.",
     "pp_state_tooltip": "Zeigt Systeme in einem der ausgewählten Powerplay-Zustände. Bei Expansion und Umkämpft sind die Ergebnisse auf bereits bekannte Systeme in der Nähe beschränkt.",
     "eddn_status_tooltip": "EDDN-Status — Live-Datenfeed für Powerplay und Marktdaten",
     "spansh_status_tooltip": "Spansh-API-Status — prüft die Verbindung zu spansh.co.uk"
