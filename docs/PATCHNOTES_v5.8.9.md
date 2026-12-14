@@ -12,6 +12,7 @@
 - The Cargo Monitor now keeps your ship's cargo correct while you drive the Rhino or SRV, including limpets moved to or dumped from it.
 - Added Pad column in Where to Mine search results tabel.
 - Logging in while driving the Rhino or SRV no longer makes Ship Presets treat it as your ship.
+- A long journal folder path no longer hides the import buttons in Settings or the Import Journal History prompt.
 
 
 ### Voiceattack Profile - no  update (v5.8.0)
