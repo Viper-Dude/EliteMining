@@ -531,16 +531,16 @@ class RingFinderUiMixin:
                       value="spansh", command=self._on_data_source_changed, **rb_style_spansh)
         self.data_source_spansh_rb.pack(side="left", padx=(0, 15))
         
+        self.data_source_both_rb = ThemedRadiobutton(source_frame, text=t('ring_finder.data_source_both'), variable=self.data_source_var,
+                      value="both", command=self._on_data_source_changed, **rb_style)
+        self.data_source_both_rb.pack(side="left", padx=(0, 15))
+
         self.auto_save_var = tk.BooleanVar(value=False)
         self.auto_save_cb = ThemedCheckbutton(source_frame, text=t('ring_finder.auto_save'), variable=self.auto_save_var,
                       command=self._save_filter_settings, **rb_style)
         self.auto_save_cb.pack(side="left", padx=(0, 15))
         self.auto_save_cb.configure(state="disabled")  # enabled by _on_data_source_changed for Spansh/Both
         ToolTip(self.auto_save_cb, t('ring_finder.auto_save_tooltip'))
-
-        self.data_source_both_rb = ThemedRadiobutton(source_frame, text=t('ring_finder.data_source_both'), variable=self.data_source_var,
-                      value="both", command=self._on_data_source_changed, **rb_style)
-        self.data_source_both_rb.pack(side="left", padx=(0, 15))
 
         
         # Tooltips for data sources
