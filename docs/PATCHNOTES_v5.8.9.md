@@ -6,6 +6,7 @@
 - Select multiple options at once with scrollable checklists in Star Systems, Market, Hotspots, and Bookmarks.
 - Surface Mining now shows how much you have mined on each body with the Rhino and when, including earlier runs.
 - Surface Mining can list just your favourite or mined bodies.
+- Surface Mining is still in beta, and your feedback on our Discord is much appreciated.
 - Where to Mine, Acquisition, Merit Miner and Surface Mining grey out the filters they do not use, and the top Search button now searches the view you are in.
 - All Hotspots views now have the same layout, with Columns beside the view buttons and the result line below the table.
 - Best Prices remembers prices for 10 minutes, so switching between This Ring and Whole System is instant.
