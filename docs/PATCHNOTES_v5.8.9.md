@@ -8,6 +8,7 @@
 - Surface Mining can list just your favourite or mined bodies.
 - Where to Mine, Acquisition, Merit Miner and Surface Mining grey out the filters they do not use, and the top Search button now searches the view you are in.
 - All Hotspots views now have the same layout, with Columns beside the view buttons and the result line below the table.
+- Best Prices remembers prices for 10 minutes, so switching between This Ring and Whole System is instant.
 
 
 ## Bug Fixes
@@ -16,6 +17,7 @@
 - Added Pad column in Where to Mine search results tabel.
 - Logging in while driving the Rhino or SRV no longer makes Ship Presets treat it as your ship.
 - A long journal folder path no longer hides the import buttons in Settings or the Import Journal History prompt.
+- You can switch Best Prices back to This Ring after running a new search.
 
 
 ### Voiceattack Profile - no  update (v5.8.0)

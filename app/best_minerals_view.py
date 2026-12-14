@@ -6,6 +6,7 @@ Mixed into RingFinder (ring_finder.py).
 """
 import logging
 import threading
+import time
 import tkinter as tk
 from tkinter import ttk
 from typing import Dict, List
@@ -15,7 +16,7 @@ from carrier_names import station_display_name
 from column_visibility_helper import displayed_column
 from ui.striped_treeview import StripedTreeview
 from ui.theme import modern_color
-from ui.themed_checkbox import ThemedCheckbutton
+from ui.themed_checkbox import ThemedCheckbutton, ThemedRadiobutton
 
 try:
     from localization import t
@@ -25,6 +26,14 @@ except Exception:
 
 # Same logger name as ring_finder.py so log lines keep their source
 log = logging.getLogger('ring_finder')
+
+PRICE_CACHE_SECS = 600
+
+
+def ToolTip(*args, **kwargs):
+    # RingFinder.__init__ swaps ring_finder.ToolTip for the app's tooltip class, so look it up per call.
+    import ring_finder
+    return ring_finder.ToolTip(*args, **kwargs)
 
 
 class BestMineralsMixin:
@@ -146,12 +155,51 @@ class BestMineralsMixin:
         preselected_extras = [mat for mat in extra_candidates if mat in always_check]
         return system_name, full_materials + preselected_extras, extra_candidates, mineral_ring_types
 
+    def _price_cache(self) -> dict:
+        """{(system, mineral): (time fetched, priced rows)}, in memory only"""
+        return self.__dict__.setdefault('_bp_price_cache', {})
+
+    def _cached_price_rows(self, system_name: str, mat: str):
+        entry = self._price_cache().get((system_name, mat))
+        if entry and time.monotonic() - entry[0] < PRICE_CACHE_SECS:
+            return entry[1]
+        return None
+
+    def _buyer_rows(self, system_name: str, mat: str, force: bool = False) -> list:
+        """Priced buyers for one mineral, searched again only when forced or older than
+        PRICE_CACHE_SECS. "No buyers" is kept too; a failed search raises and is not."""
+        rows = None if force else self._cached_price_rows(system_name, mat)
+        if rows is None:
+            from marketplace_api import MarketplaceAPI
+            # search_buyers (Ardent's /imports) - stations that buy this commodity FROM
+            # the player, i.e. where a miner can actually sell it. 7-day window instead of
+            # the 2-day default - Best Prices covers quieter systems than the Commodity
+            # Market tab, which keeps its own tighter filter.
+            rows = [r for r in MarketplaceAPI.search_buyers(mat, system_name, None, 7, False)
+                    if r.get('sellPrice', 0) > 0]
+            self._price_cache()[(system_name, mat)] = (time.monotonic(), rows)
+        return rows
+
+    @staticmethod
+    def _rank_results(rows_by_mineral: list) -> list:
+        """[(mineral, priced_rows)] -> [(mineral, best, priced_rows)] sorted by best price.
+        Every priced row is kept so the "in-system only" toggle can re-rank without a search."""
+        results = [(mat, max(rows, key=lambda r: r.get('sellPrice', 0)) if rows else None, rows)
+                   for mat, rows in rows_by_mineral]
+        results.sort(key=lambda r: r[1].get('sellPrice', 0) if r[1] else -1, reverse=True)
+        return results
+
     def _cached_rank_results(self, system_name: str, fetch_materials: List[str]):
-        """Prefetched prices (from the "prefetch on jump" toggle) if they already cover
+        """Recently searched prices if they cover every mineral, else the prefetched ones.
+
+        Prefetched prices (from the "prefetch on jump" toggle) if they already cover
         every mineral with an actual priced hit, else None. A prefetch miss (no price
         found, e.g. the jump fetch ran before Ardent/Spansh had indexed the station)
         doesn't count as covered - the caller should do a fresh live fetch instead of
         showing that stale empty result forever."""
+        recent = [(mat, self._cached_price_rows(system_name, mat)) for mat in fetch_materials]
+        if all(rows is not None for _, rows in recent):
+            return self._rank_results(recent)
         prefetched = getattr(self, '_prefetched_prices', {}).get(system_name)
         if prefetched is None:
             return None
@@ -162,37 +210,23 @@ class BestMineralsMixin:
         cached.sort(key=lambda r: r[1].get('sellPrice', 0) if r[1] else -1, reverse=True)
         return cached
 
-    def _fetch_mineral_prices(self, system_name: str, materials: List[str]):
-        """Fetch best sell price per mineral concurrently; returns [(mat, best, priced_rows)]
+    def _fetch_mineral_prices(self, system_name: str, materials: List[str], force: bool = False):
+        """Best sell price per mineral, searched concurrently; returns [(mat, best, priced_rows)]
         sorted by best price. Blocking - call from a worker thread."""
-        from marketplace_api import MarketplaceAPI
         from concurrent.futures import ThreadPoolExecutor
 
-        results = []
+        rows_by_mineral = []
         # All minerals at once, same as the Auto Prices prefetch - capping it made a
         # whole-system lookup run in several slow rounds
         with ThreadPoolExecutor(max_workers=max(len(materials), 1)) as pool:
-            # search_buyers (Ardent's /imports) - stations that buy this commodity FROM
-            # the player, i.e. where a miner can actually sell it. search_sellers is the
-            # opposite direction (stations selling TO players, for buying commodities).
-            # 7-day window instead of the 2-day default - Rank Minerals/Find Best Mining
-            # System cover quieter systems than the Commodity Market tab, which keeps its
-            # own tighter filter.
-            futures = {pool.submit(MarketplaceAPI.search_buyers, mat, system_name, None, 7, False): mat for mat in materials}
+            futures = {pool.submit(self._buyer_rows, system_name, mat, force): mat for mat in materials}
             for future in futures:
-                mat = futures[future]
                 try:
                     rows = future.result()
                 except Exception:
                     rows = []
-                priced_rows = [r for r in rows if r.get('sellPrice', 0) > 0]
-                best = max(priced_rows, key=lambda r: r.get('sellPrice', 0)) if priced_rows else None
-                # Keep every priced row too, so the "in-system only" toggle can re-rank
-                # against local-system stations without a second live fetch.
-                results.append((mat, best, priced_rows))
-
-        results.sort(key=lambda r: r[1].get('sellPrice', 0) if r[1] else -1, reverse=True)
-        return results
+                rows_by_mineral.append((futures[future], rows))
+        return self._rank_results(rows_by_mineral)
 
     # ---------------------------------------------------------------------------------
     # Best Prices view: second view of the Hotspots Finder results area
@@ -251,26 +285,24 @@ class BestMineralsMixin:
         # PowerPlay mode: restrict results to stations in the priced system itself - for
         # undermining/reinforcing, that system is the only place the player can actually
         # sell. Re-ranks the already-fetched priced_rows client-side, no extra live calls.
-        from config import load_pp_mode
+        from config import load_pp_mode, scaled_px
         self._bp_pp_mode_var = tk.BooleanVar(value=load_pp_mode())
         ThemedCheckbutton(top_row, text=t('ring_finder.pp_mode_checkbox'), variable=self._bp_pp_mode_var,
                           command=self._bp_on_pp_toggle, bg=bg, fg=fg, activebackground=bg,
                           activeforeground=fg, selectcolor=select_bg, font=scaled_font(9)).pack(side="right", padx=(0, 12))
 
         # This Ring | Whole System - only shown for prices that came from a ring row
-        from config import scaled_px
-        from ui.segmented_selector import SegmentedSelector, view_switch_style
         self._bp_scope_var = tk.StringVar(value='ring')
-        self._bp_scope_switch = SegmentedSelector(
-            top_row, [('ring', t('ring_finder.rank_scope_switch_to_ring')),
-                      ('system', t('ring_finder.rank_scope_switch_to_system'))],
-            self._bp_scope_var, bg=bg, **view_switch_style(current_theme, scaled_font, scaled_px),
-            scale=scaled_px(100) / 100, gap=scaled_px(4))
+        self._bp_scope_switch = tk.Frame(top_row, bg=bg)
+        self._bp_scope_buttons = []
+        for scope in ('ring', 'system'):
+            button = ThemedRadiobutton(self._bp_scope_switch, text=t(f'ring_finder.rank_scope_switch_to_{scope}'),
+                                       variable=self._bp_scope_var, value=scope, bg=bg, fg=fg, activebackground=bg,
+                                       activeforeground=fg, selectcolor=select_bg, font=scaled_font(9))
+            button.pack(side="left", padx=(0, 12))
+            ToolTip(button, t(f'ring_finder.rank_scope_{scope}_tooltip'))
+            self._bp_scope_buttons.append(button)
         self._bp_scope_var.trace_add('write', lambda *_: self._bp_on_scope_switch())
-        from ui.tooltip import add_segment_tooltips
-        add_segment_tooltips(self._bp_scope_switch, {
-            'ring': t('ring_finder.rank_scope_ring_tooltip'),
-            'system': t('ring_finder.rank_scope_system_tooltip')})
         # The result line sits under the table; packed first so a low window never clips it
         self._bp_scope_label = ttk.Label(frame, text="", font=scaled_font(9, "bold"))
         self._bp_scope_label.pack(side="bottom", anchor="w", padx=5, pady=(2, 0))
@@ -399,7 +431,8 @@ class BestMineralsMixin:
         self._bp_scope_label.config(text=self._bp_scope_text())
         state = "disabled" if busy or not bp['system'] else "normal"
         self._bp_refresh_btn.configure(state=state)
-        self._bp_scope_switch.configure(state=state)
+        for button in self._bp_scope_buttons:
+            button.configure(state=state)
         self._bp_extra_btn.configure(state="disabled" if state == "disabled" else "readonly")
         self._bp_update_overlay()
         if busy and not bp['spinning']:
@@ -706,12 +739,10 @@ class BestMineralsMixin:
             self._bp_populate()
 
     def _bp_fetch_extra_mineral(self, mat, system_name, req):
-        from marketplace_api import MarketplaceAPI
         try:
-            rows = MarketplaceAPI.search_buyers(mat, system_name, None, 7, False)
+            priced_rows = self._buyer_rows(system_name, mat)
         except Exception:
-            rows = []
-        priced_rows = [r for r in rows if r.get('sellPrice', 0) > 0]
+            priced_rows = []
         best = max(priced_rows, key=lambda r: r.get('sellPrice', 0)) if priced_rows else None
         self.parent.after(0, lambda: self._bp_add_extra_result(mat, best, priced_rows, req))
 
@@ -905,6 +936,8 @@ class BestMineralsMixin:
                 self._bp_clear(t('ring_finder.best_prices_no_hotspots').format(system=system_name))
             return
         ring_name = '' if system_name else self._selected_ring_name()
+        if ring_name:
+            self._bp['ring_inputs'] = (inputs, ring_name)
         system_name, fetch_materials, extra_candidates, mineral_ring_types = inputs
         req = self._bp_new_request()
 
@@ -928,7 +961,7 @@ class BestMineralsMixin:
         try:
             results = None if force else self._cached_rank_results(system_name, materials)
             if results is None:
-                results = self._fetch_mineral_prices(system_name, materials)
+                results = self._fetch_mineral_prices(system_name, materials, force)
             names = list({best.get('systemName', '') for _, best, _ in results if best and best.get('systemName')} | {system_name})
             pp_data = SystemFinderAPI._batch_get_powerplay(names) if names else {}
         except Exception:
@@ -952,8 +985,14 @@ class BestMineralsMixin:
         if bp['busy'] or not bp['system']:
             return
         if new_scope == 'ring':
-            inputs = self._rank_minerals_inputs('ring')
-            ring_name = self._selected_ring_name()
+            if self.results_tree.selection():
+                inputs = self._rank_minerals_inputs('ring')
+                ring_name = self._selected_ring_name()
+                if inputs:
+                    bp['ring_inputs'] = (inputs, ring_name)
+            else:
+                # A new search clears the table's selection; go back to the ring last shown
+                inputs, ring_name = bp.get('ring_inputs') or (None, '')
         else:
             inputs = self._rank_minerals_inputs('system', system_name=bp['system'])
             ring_name = bp['ring_name']
