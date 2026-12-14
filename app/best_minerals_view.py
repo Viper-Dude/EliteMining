@@ -168,16 +168,19 @@ class BestMineralsMixin:
     def _buyer_rows(self, system_name: str, mat: str, force: bool = False) -> list:
         """Priced buyers for one mineral, searched again only when forced or older than
         PRICE_CACHE_SECS. "No buyers" is kept too; a failed search raises and is not."""
-        rows = None if force else self._cached_price_rows(system_name, mat)
-        if rows is None:
-            from marketplace_api import MarketplaceAPI
-            # search_buyers (Ardent's /imports) - stations that buy this commodity FROM
-            # the player, i.e. where a miner can actually sell it. 7-day window instead of
-            # the 2-day default - Best Prices covers quieter systems than the Commodity
-            # Market tab, which keeps its own tighter filter.
-            rows = [r for r in MarketplaceAPI.search_buyers(mat, system_name, None, 7, False)
-                    if r.get('sellPrice', 0) > 0]
-            self._price_cache()[(system_name, mat)] = (time.monotonic(), rows)
+        # A second caller for the same mineral waits for the search already running
+        lock = self.__dict__.setdefault('_bp_price_locks', {}).setdefault((system_name, mat), threading.Lock())
+        with lock:
+            rows = None if force else self._cached_price_rows(system_name, mat)
+            if rows is None:
+                from marketplace_api import MarketplaceAPI
+                # search_buyers (Ardent's /imports) - stations that buy this commodity FROM
+                # the player, i.e. where a miner can actually sell it. 7-day window instead of
+                # the 2-day default - Best Prices covers quieter systems than the Commodity
+                # Market tab, which keeps its own tighter filter.
+                rows = [r for r in MarketplaceAPI.search_buyers(mat, system_name, None, 7, False)
+                        if r.get('sellPrice', 0) > 0]
+                self._price_cache()[(system_name, mat)] = (time.monotonic(), rows)
         return rows
 
     @staticmethod
@@ -945,6 +948,8 @@ class BestMineralsMixin:
         if cached_results is not None:
             self._show_best_prices(system_name, cached_results, extra_candidates, mineral_ring_types,
                                    scope=scope, ring_name=ring_name, req=req)
+            if scope == 'ring':
+                self._bp_warm_system(system_name)
             return
 
         self._show_results_view('best_prices')
@@ -972,11 +977,20 @@ class BestMineralsMixin:
         self.parent.after(0, lambda: self._finish_rank_request(system_name, results, extra_candidates, mineral_ring_types,
                                                                scope, ring_name, pp_data, req))
 
+    def _bp_warm_system(self, system_name: str):
+        """After a ring's prices are shown, look up the rest of the system in the
+        background so Whole System is ready when picked."""
+        inputs = self._rank_minerals_inputs('system', system_name=system_name)
+        if inputs:
+            threading.Thread(target=self._fetch_mineral_prices, args=(system_name, inputs[1]), daemon=True).start()
+
     def _finish_rank_request(self, system_name, results, extra_candidates, mineral_ring_types, scope, ring_name, pp_data, req):
         if req != self._bp_req:
             return
         self._show_best_prices(system_name, results, extra_candidates, mineral_ring_types, scope=scope,
                                ring_name=ring_name, pp_data=pp_data, req=req)
+        if scope == 'ring' and req == self._bp_req:
+            self._bp_warm_system(system_name)
 
     def _bp_reload(self, new_scope: str, force: bool):
         """Scope switch / Refresh: reload the view in place. Ring scope re-reads the
@@ -1001,6 +1015,11 @@ class BestMineralsMixin:
         system_name, fetch_materials, new_extras, new_ring_types = inputs
         self._bp_close_extra_picker()
         req = self._bp_new_request()
+        cached = None if force else self._cached_rank_results(system_name, fetch_materials)
+        if cached is not None:
+            self._show_best_prices(system_name, cached, new_extras, new_ring_types,
+                                   scope=new_scope, ring_name=ring_name, req=req)
+            return
         self._bp_set_busy(True, system_name)
         threading.Thread(target=self._rank_minerals_worker,
                          args=(system_name, fetch_materials, new_extras, new_ring_types, new_scope, ring_name, req, force),
