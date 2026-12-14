@@ -608,11 +608,8 @@ class RingFinderUiMixin:
         results_header = ttk.Frame(self.scrollable_frame)
         results_header.pack(fill="x", padx=(10, 15), pady=(10, 0))
         
-        ttk.Label(results_header, text=t('ring_finder.search_results'), font=scaled_font(9, "bold")).pack(side="left")
         results_info = ttk.Label(results_header, text="\u24d8", foreground=modern_color("#8A94A3"),
                                  cursor="hand2", font=scaled_font(10))
-        results_info.pack(side="left", padx=(6, 2))
-        ToolTip(results_info, t('ring_finder.right_click_help'))
         from ui.segmented_selector import SegmentedSelector, view_switch_style
         self._results_view_var = tk.StringVar(value='hotspots')
         results_view_switch = SegmentedSelector(
@@ -624,7 +621,9 @@ class RingFinderUiMixin:
              ('surface_mining', t('ring_finder.view_surface_mining'))],
             self._results_view_var, bg=_cb_bg, **view_switch_style(_cb_theme, scaled_font, scaled_px),
             scale=scaled_px(100) / 100, gap=scaled_px(4))
-        results_view_switch.pack(side="left", padx=(10, 0))
+        results_view_switch.pack(side="left")
+        results_info.pack(side="left", padx=(8, 0))
+        ToolTip(results_info, t('ring_finder.right_click_help'))
         from ui.tooltip import add_segment_tooltips
         add_segment_tooltips(results_view_switch, {
             'hotspots': t('ring_finder.view_hotspots_tooltip'),
@@ -635,24 +634,19 @@ class RingFinderUiMixin:
             'surface_mining': t('ring_finder.view_surface_mining_tooltip')})
         # Runs after the switch's own click handler has set the view
         results_view_switch.bind('<Button-1>', lambda e: self._on_results_view_click(), add='+')
-        # Modern: status text, More filters and Columns get their own row under the view switch
-        tools_row = results_header
         self._results_header = results_header
-        self._results_tools_row = None
-        if _modern_form:
-            tools_row = ttk.Frame(self.scrollable_frame)
-            tools_row.pack(fill="x", padx=(10, 15), pady=(6, 0))
-            self._results_tools_row = tools_row  # only shown with the Hotspots view
-        # The other views put their Columns button in their own control row
-        self._columns_btn = self._cv_add_columns_button(tools_row, 'ring_finder')
-        if _modern_form:
-            self._results_status_label = ttk.Label(tools_row, textvariable=self.status_var, font=scaled_font(9, "bold"),
-                                                   foreground=modern_color("#E6EAF0"))
-            self._results_status_label.pack(side="left")
+        # Each view's Columns button sits at the right end of the view switch row
+        self._columns_btn = self._cv_add_columns_button(results_header, 'ring_finder')
 
         results_frame = ttk.Frame(self.scrollable_frame)
         results_frame.pack(fill="both", expand=True, padx=10, pady=(2, 2))
         
+        # Modern shows the result line under the table; packed first so it is never clipped
+        if _modern_form:
+            self._results_status_label = ttk.Label(results_frame, textvariable=self.status_var,
+                                                   font=scaled_font(9, "bold"), foreground=modern_color("#E6EAF0"))
+            self._results_status_label.pack(side="bottom", anchor="w", padx=5, pady=(0, 2))
+
         # Create frame for treeview with scrollbars
         tree_frame = ttk.Frame(results_frame, relief="solid", borderwidth=1)
         tree_frame.pack(fill="both", expand=True, padx=5, pady=(5, 2))

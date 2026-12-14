@@ -179,7 +179,7 @@ class HotspotFilterLockChecks(unittest.TestCase):
     def test_lock_greys_filters_and_restores_each_state(self):
         import tkinter as tk
         from tkinter import ttk
-        from surface_mining_view import SurfaceMiningMixin
+        from best_minerals_view import BestMineralsMixin
         from ui.themed_checkbox import ThemedCheckbutton
         try:
             root = tk.Tk()
@@ -197,7 +197,7 @@ class HotspotFilterLockChecks(unittest.TestCase):
         more = tk.Frame(frame)
         reset = tk.Button(more, text='Reset')
         label = ttk.Label(frame, text='Mineral', foreground='#ff8c00')
-        lock = lambda on: SurfaceMiningMixin._sm_lock_hotspot_filters(view, on)
+        lock = lambda on: BestMineralsMixin._lock_hotspot_filters(view, on)
         lock(True)
         lock(True)
         self.assertEqual([str(w.cget('state')) for w in (combo, reset, grey_box, search, view.system_entry)],

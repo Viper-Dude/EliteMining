@@ -86,11 +86,13 @@ class AcquisitionMixin:
         frame = ttk.Frame(parent)
         self._acq_frame = frame
 
-        # One control row; right-hand controls are packed first so a narrow window clips
-        # the system name on the left, never the controls.
-        top_row = tk.Frame(frame, bg=bg)
-        top_row.pack(fill="x", padx=5, pady=(5, 4))
-        self._acq_columns_btn = self._cv_add_columns_button(top_row, 'acquisition_search')
+        self._acq_columns_btn = self._cv_add_columns_button(self._results_header, 'acquisition_search')
+        self._acq_columns_btn.pack_forget()  # shown with this view only
+        filter_row = tk.Frame(frame, bg=bg)
+        filter_row.pack(fill="x", padx=(0, 5), pady=(5, 4))
+        # Packed from the right inside a left-aligned group, so their order reads as written
+        top_row = tk.Frame(filter_row, bg=bg)
+        top_row.pack(side="left")
 
         btn_style = self._view_button_style()
         self._acq_refresh_btn = self._rf_button(top_row, text=t('ring_finder.rank_refresh'), **btn_style,
@@ -108,8 +110,9 @@ class AcquisitionMixin:
         )
         self._acq_mineral_combo.pack(side="right", padx=(0, 8))
 
-        self._acq_name_label = ttk.Label(top_row, text="", font=scaled_font(9, "bold"))
-        self._acq_name_label.pack(side="left")
+        # The result line sits under the table; packed first so a low window never clips it
+        self._acq_name_label = ttk.Label(frame, text="", font=scaled_font(9, "bold"))
+        self._acq_name_label.pack(side="bottom", anchor="w", padx=5, pady=(2, 0))
 
         tree_frame = ttk.Frame(frame, relief="solid", borderwidth=1)
         tree_frame.pack(fill="both", expand=True, padx=5, pady=(0, 2))
@@ -348,6 +351,16 @@ class AcquisitionMixin:
             system = self._saved_system_spelling(reference) if reference else ''
         if system and system.lower() != self._acq['system'].lower():
             self._acq_start(system)
+
+    def _acq_on_search(self):
+        """The top Search: the Reference System, keeping the chosen mineral when it is
+        the system already shown."""
+        reference = self.system_var.get().strip()
+        reference = self._saved_system_spelling(reference) if reference else ''
+        if self._acq_control.running or not reference or reference.lower() == self._acq['system'].lower():
+            self._acq_on_refresh()
+        else:
+            self._acq_start(reference)
 
     def _acq_on_refresh(self):
         if self._acq_control.running:

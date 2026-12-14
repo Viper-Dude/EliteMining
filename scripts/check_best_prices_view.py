@@ -166,6 +166,20 @@ class ViewSwitchTests(unittest.TestCase):
         finder._sm_on_search.assert_called_once()
         finder.search_hotspots.assert_not_called()
 
+    def test_search_runs_the_shown_view_search(self):
+        cls = load_methods('app/ring_finder.py', 'RingFinder', {'_search_active_view'})
+        for view, frame, search in (('best_mining', '_bm_frame', '_bm_on_search'),
+                                    ('acquisition', '_acq_frame', '_acq_on_search'),
+                                    ('merit_miner', '_mm_frame', '_mm_on_search')):
+            finder = cls()
+            finder._results_view_var = Var(view)
+            setattr(finder, frame, object())
+            setattr(finder, search, Mock())
+            finder.search_hotspots = Mock()
+            finder._search_active_view()
+            getattr(finder, search).assert_called_once()
+            finder.search_hotspots.assert_not_called()
+
     def test_stop_click_keeps_view(self):
         cls = load_methods('app/ring_finder.py', 'RingFinder', {'_on_search_btn_clicked'})
         finder = cls()

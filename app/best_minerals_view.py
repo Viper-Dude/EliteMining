@@ -226,11 +226,13 @@ class BestMineralsMixin:
         frame = ttk.Frame(parent)
         self._bp_frame = frame
 
-        # One control row. Right-hand controls are packed first so a narrow window
-        # clips the ring/system name on the left, never the buttons.
-        top_row = tk.Frame(frame, bg=bg)
-        top_row.pack(fill="x", padx=5, pady=(5, 4))
-        self._bp_columns_btn = self._cv_add_columns_button(top_row, 'rank_minerals')
+        self._bp_columns_btn = self._cv_add_columns_button(self._results_header, 'rank_minerals')
+        self._bp_columns_btn.pack_forget()  # shown with this view only
+        filter_row = tk.Frame(frame, bg=bg)
+        filter_row.pack(fill="x", padx=(0, 5), pady=(5, 4))
+        # Packed from the right inside a left-aligned group, so their order reads as written
+        top_row = tk.Frame(filter_row, bg=bg)
+        top_row.pack(side="left")
 
         btn_style = self._view_button_style()
         self._bp_refresh_btn = self._rf_button(top_row, text=t('ring_finder.rank_refresh'), **btn_style,
@@ -269,8 +271,9 @@ class BestMineralsMixin:
         add_segment_tooltips(self._bp_scope_switch, {
             'ring': t('ring_finder.rank_scope_ring_tooltip'),
             'system': t('ring_finder.rank_scope_system_tooltip')})
-        self._bp_scope_label = ttk.Label(top_row, text="", font=scaled_font(9, "bold"))
-        self._bp_scope_label.pack(side="left")
+        # The result line sits under the table; packed first so a low window never clips it
+        self._bp_scope_label = ttk.Label(frame, text="", font=scaled_font(9, "bold"))
+        self._bp_scope_label.pack(side="bottom", anchor="w", padx=5, pady=(2, 0))
 
         tree_frame = ttk.Frame(frame, relief="solid", borderwidth=1)
         tree_frame.pack(fill="both", expand=True, padx=5, pady=(0, 2))
@@ -435,7 +438,7 @@ class BestMineralsMixin:
             if self._bp_scope_var.get() != bp['scope']:
                 self._bp_scope_var.set(bp['scope'])  # bp['scope'] already matches, so no reload
             if not self._bp_scope_switch.winfo_manager():
-                self._bp_scope_switch.pack(side="left", padx=(0, 10), before=self._bp_scope_label)
+                self._bp_scope_switch.pack(side="left", padx=(0, 10))
         else:
             self._bp_scope_switch.pack_forget()
         self._bp_set_busy(bp['busy'])
@@ -1020,17 +1023,19 @@ class BestMineralsMixin:
         if ((view == 'acquisition' and acq_frame is None) or (view == 'merit_miner' and mm_frame is None)
                 or (view == 'best_mining' and bm_frame is None) or (view == 'surface_mining' and sm_frame is None)):
             view = 'hotspots'
+        # Only the shown view's Columns button and result line are packed
+        columns = {name: getattr(self, attr, None) for name, attr in (
+            ('hotspots', '_columns_btn'), ('best_prices', '_bp_columns_btn'),
+            ('best_mining', '_bm_columns_btn'), ('acquisition', '_acq_columns_btn'),
+            ('merit_miner', '_mm_columns_btn'), ('surface_mining', '_sm_columns_btn'))}
+        for button in columns.values():
+            if button is not None:
+                button.pack_forget()
+        if columns.get(view) is not None:
+            columns[view].pack(side="right", padx=(scaled_px(8), 0))
         status = getattr(self, '_results_status_label', None)
-        before = {'before': status} if status is not None and status.winfo_manager() else {}
-        self._columns_btn.pack_forget()
-        # Status and Columns belong to the hotspot table; the other views
-        # have their own label row
-        tools_row = getattr(self, '_results_tools_row', None)
-        if tools_row is not None:
-            if view != 'hotspots':
-                tools_row.pack_forget()
-            elif not tools_row.winfo_manager():
-                tools_row.pack(fill="x", padx=(10, 15), pady=(6, 0), after=self._results_header)
+        if status is not None:
+            status.pack_forget()
         if view != 'best_prices':
             self._bp_close_extra_picker()
         for frame in (self._hotspots_tree_frame, self._bp_frame, acq_frame, mm_frame, bm_frame, sm_frame):
@@ -1047,10 +1052,61 @@ class BestMineralsMixin:
         elif view == 'best_mining':
             bm_frame.pack(fill="both", expand=True)
         else:
+            if status is not None:
+                status.pack(side="bottom", anchor="w", padx=5, pady=(0, 2))
             self._hotspots_tree_frame.pack(fill="both", expand=True, padx=5, pady=(5, 2))
-            self._columns_btn.pack(side="right", padx=(scaled_px(8), 0), **before)
-        if sm_frame is not None:
-            self._sm_lock_hotspot_filters(view == 'surface_mining')
+        if getattr(self, '_rf_search_frame', None) is not None:
+            self._lock_hotspot_filters(view in ('best_mining', 'acquisition', 'merit_miner', 'surface_mining'))
+
+    def _lock_hotspot_filters(self, locked: bool):
+        """Where to Mine, Acquisition, Merit Miner and Surface Mining use only the Reference
+        System, so the other Hotspots filters are greyed out while one of them is shown.
+        Each gets back the exact state it had, because rules such as Mined Only or Ring
+        Search keep some of them greyed."""
+        saved = getattr(self, '_rf_locked_states', None)
+        if locked == (saved is not None):
+            return
+        if not locked:
+            self._rf_locked_states = None
+            for widget, option, value in saved:
+                try:
+                    if widget.winfo_exists():
+                        widget.configure(**{option: value})
+                except tk.TclError:
+                    pass
+            return
+        keep = {self.system_entry, self._ref_system_label, self._rf_search_buttons}
+        from config import load_theme
+        from ui.theme import get_theme_colors
+        muted = get_theme_colors(load_theme())['btn_fg_disabled']
+        states = []
+
+        def walk(parent):
+            for widget in parent.winfo_children():
+                if widget in keep or isinstance(widget, tk.Toplevel):
+                    continue
+                if isinstance(widget, ttk.Label):
+                    # A disabled ttk label gets a light background in these themes; grey its text instead
+                    try:
+                        states.append((widget, 'foreground', str(widget.cget('foreground'))))
+                        widget.configure(foreground=muted)
+                    except tk.TclError:
+                        pass
+                    continue
+                try:
+                    state = str(widget.cget('state')) or 'normal'
+                except (tk.TclError, ValueError):
+                    state = 'disabled'  # no state option (frames)
+                if state != 'disabled':
+                    try:
+                        widget.configure(state='disabled')
+                        states.append((widget, 'state', state))
+                    except tk.TclError:
+                        pass
+                walk(widget)
+
+        walk(self._rf_search_frame)
+        self._rf_locked_states = states
 
     # --- Auto Prices -----------------------------------------------------------------
 

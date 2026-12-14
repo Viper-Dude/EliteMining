@@ -5,7 +5,9 @@
 
 - Select multiple options at once with scrollable checklists in Star Systems, Market, Hotspots, and Bookmarks.
 - Surface Mining now shows how much you have mined on each body with the Rhino and when, including earlier runs.
-- Surface Mining can list just your favourite or mined bodies, and the Hotspots filters it does not use are greyed out.
+- Surface Mining can list just your favourite or mined bodies.
+- Where to Mine, Acquisition, Merit Miner and Surface Mining grey out the filters they do not use, and the top Search button now searches the view you are in.
+- All Hotspots views now have the same layout, with Columns beside the view buttons and the result line below the table.
 
 
 ## Bug Fixes

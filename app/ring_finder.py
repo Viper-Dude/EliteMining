@@ -1899,11 +1899,16 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
             self._search_active_view()
 
     def _search_active_view(self):
-        """Search and Enter in Reference System run the Surface Mining search while that
-        view is shown, otherwise the hotspot search."""
-        if self._results_view_var.get() == 'surface_mining' and getattr(self, '_sm_frame', None) is not None:
-            self._sm_on_search()
-            return
+        """Search and Enter in Reference System run the shown view's own search; from
+        Hotspots and Best Prices they run the hotspot search."""
+        view = self._results_view_var.get()
+        for name, frame, search in (('best_mining', '_bm_frame', '_bm_on_search'),
+                                    ('acquisition', '_acq_frame', '_acq_on_search'),
+                                    ('merit_miner', '_mm_frame', '_mm_on_search'),
+                                    ('surface_mining', '_sm_frame', '_sm_on_search')):
+            if view == name and getattr(self, frame, None) is not None:
+                getattr(self, search)()
+                return
         self._show_results_view('hotspots')
         self.search_hotspots()
 

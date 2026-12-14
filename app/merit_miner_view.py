@@ -64,10 +64,13 @@ class MeritMinerMixin:
         frame = ttk.Frame(parent)
         self._mm_frame = frame
 
-        # Right-hand controls are packed first so a narrow window clips the label, not them
-        top_row = tk.Frame(frame, bg=bg)
-        top_row.pack(fill="x", padx=5, pady=(5, 4))
-        self._mm_columns_btn = self._cv_add_columns_button(top_row, 'merit_miner')
+        self._mm_columns_btn = self._cv_add_columns_button(self._results_header, 'merit_miner')
+        self._mm_columns_btn.pack_forget()  # shown with this view only
+        filter_row = tk.Frame(frame, bg=bg)
+        filter_row.pack(fill="x", padx=(0, 5), pady=(5, 4))
+        # Packed from the right inside a left-aligned group, so their order reads as written
+        top_row = tk.Frame(filter_row, bg=bg)
+        top_row.pack(side="left")
 
         btn_style = self._view_button_style()
         self._mm_search_btn = self._rf_button(top_row, text=t('ring_finder.search'), **btn_style,
@@ -98,8 +101,9 @@ class MeritMinerMixin:
         self._mm_power_combo.bind('<<ComboboxSelected>>', self._mm_on_power_selected, add='+')
         ttk.Label(top_row, text=t('system_finder.pp_my_power') + ':').pack(side="right", padx=(0, 4))
 
-        self._mm_name_label = ttk.Label(top_row, text="", font=scaled_font(9, "bold"))
-        self._mm_name_label.pack(side="left")
+        # The result line sits under the table; packed first so a low window never clips it
+        self._mm_name_label = ttk.Label(frame, text="", font=scaled_font(9, "bold"))
+        self._mm_name_label.pack(side="bottom", anchor="w", padx=5, pady=(2, 0))
 
         tree_frame = ttk.Frame(frame, relief="solid", borderwidth=1)
         tree_frame.pack(fill="both", expand=True, padx=5, pady=(0, 2))

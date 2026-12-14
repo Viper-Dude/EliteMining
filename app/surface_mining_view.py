@@ -21,6 +21,7 @@ from ui.checkbox_dropdown import CheckboxDropdown
 from ui.search_control import SearchControl
 from ui.striped_treeview import StripedTreeview
 from ui.table_sort import TableSorter
+from ui.theme import modern_color
 from ui.themed_checkbox import ThemedCheckbutton
 
 try:
@@ -43,6 +44,12 @@ VOLCANIC_TYPES = (
     'Water Magma', 'Major Water Magma', 'Minor Water Magma',
     'Minor Ammonia Magma', 'Minor Methane Magma', 'Minor Nitrogen Magma',
 )
+
+
+def ToolTip(*args, **kwargs):
+    # RingFinder.__init__ swaps ring_finder.ToolTip for the app's tooltip class, so look it up per call.
+    import ring_finder
+    return ring_finder.ToolTip(*args, **kwargs)
 
 
 class _SMOverlayStatus(_OverlayStatus):
@@ -81,61 +88,57 @@ class SurfaceMiningMixin:
         frame = ttk.Frame(parent)
         self._sm_frame = frame
 
-        # Right-hand controls are packed first so a narrow window clips the label, not them
-        top_row = tk.Frame(frame, bg=bg)
-        top_row.pack(fill="x", padx=5, pady=(5, 4))
-        self._sm_columns_btn = self._cv_add_columns_button(top_row, 'surface_mining')
-
-        self._sm_search_btn = self._rf_button(top_row, text=t('ring_finder.search'), **self._view_button_style(),
-                                              command=self._sm_on_search)
-        self._sm_search_btn.pack(side="right")
-
         from ui.theme import get_theme_colors
-        self._sm_volcanic_var = tk.BooleanVar(value=bool(saved.get('volcanic_only', False)))
-        ThemedCheckbutton(top_row, text=t('ring_finder.surface_volcanic_only'), variable=self._sm_volcanic_var,
-                          command=self._sm_save_filters, bg=bg, fg=get_theme_colors(current_theme)['fg'],
-                          activebackground=bg, selectcolor=select_bg, relief="flat",
-                          font=scaled_font(9)).pack(side="right", padx=(0, 12))
-        self._sm_mined_only_var = tk.BooleanVar(value=bool(saved.get('mined_only', False)))
-        self._sm_favourites_only_var = tk.BooleanVar(value=bool(saved.get('favourites_only', False)))
-        for text_key, var in (('ring_finder.surface_mined_only', self._sm_mined_only_var),
-                              ('ring_finder.surface_favourites_only', self._sm_favourites_only_var)):
-            ThemedCheckbutton(top_row, text=t(text_key), variable=var, command=self._sm_on_only_changed,
-                              bg=bg, fg=get_theme_colors(current_theme)['fg'], activebackground=bg,
-                              selectcolor=select_bg, relief="flat",
-                              font=scaled_font(9)).pack(side="right", padx=(0, 12))
+        fg = get_theme_colors(current_theme)['fg']
 
+        self._sm_columns_btn = self._cv_add_columns_button(self._results_header, 'surface_mining')
+        self._sm_columns_btn.pack_forget()  # shown with this view only
+
+        top_row = tk.Frame(frame, bg=bg)
+        top_row.pack(fill="x", padx=(0, 5), pady=(5, 4))
+        self._cv_header_button(top_row, t('rhino_guide.button'), lambda: show_rhino_guide(frame))
+        map_info = ttk.Label(top_row, text="\u24d8", foreground=modern_color("#8A94A3"),
+                             cursor="hand2", font=scaled_font(10))
+        map_info.pack(side="right", padx=(6, 0))
+        ToolTip(map_info, t('rhino_guide.map_body'))
+        # The result line sits under the table; packed first so a low window never clips it
+        self._sm_name_label = ttk.Label(frame, text="", font=scaled_font(9, "bold"))
+        self._sm_name_label.pack(side="bottom", anchor="w", padx=5, pady=(2, 0))
+
+        ttk.Label(top_row, text=t('ring_finder.reverse_search_max_distance')).pack(side="left", padx=(0, 4))
+        saved_distance = str(saved.get('distance', '30'))
+        self._sm_distance_var = tk.StringVar(value=saved_distance if saved_distance in self.SM_DISTANCES else "30")
+        distance_combo = ttk.Combobox(top_row, textvariable=self._sm_distance_var, width=6, state="readonly",
+                                      values=self.SM_DISTANCES)
+        distance_combo.pack(side="left", padx=(0, 12))
+        self._sm_distance_combo = distance_combo
+        distance_combo.bind('<<ComboboxSelected>>',
+                            lambda e: (distance_combo.selection_clear(), self._sm_save_filters()), add='+')
+
+        ttk.Label(top_row, text=t('ring_finder.surface_body_type')).pack(side="left", padx=(0, 4))
         self._sm_body_combo = body_combo = CheckboxDropdown(
             top_row, {bt: self._sm_label('surface_body_types', bt) for bt in SURFACE_BODY_TYPES},
             t('ring_finder.all'), current_theme, load_ui_scale(), width=18, allow_clear=True,
             command=self._sm_save_filters,
         )
         body_combo.set_selected(saved.get('body_types', saved.get('body_type')))
-        body_combo.pack(side="right", padx=(0, 12))
-        ttk.Label(top_row, text=t('ring_finder.surface_body_type')).pack(side="right", padx=(0, 4))
+        body_combo.pack(side="left", padx=(0, 12))
 
-        saved_distance = str(saved.get('distance', '30'))
-        self._sm_distance_var = tk.StringVar(value=saved_distance if saved_distance in self.SM_DISTANCES else "30")
-        distance_combo = ttk.Combobox(top_row, textvariable=self._sm_distance_var, width=6, state="readonly",
-                                      values=self.SM_DISTANCES)
-        distance_combo.pack(side="right", padx=(0, 12))
-        self._sm_distance_combo = distance_combo
+        self._sm_favourites_only_var = tk.BooleanVar(value=bool(saved.get('favourites_only', False)))
+        self._sm_mined_only_var = tk.BooleanVar(value=bool(saved.get('mined_only', False)))
+        self._sm_volcanic_var = tk.BooleanVar(value=bool(saved.get('volcanic_only', False)))
+        for text_key, var, command in (
+                ('ring_finder.surface_favourites_only', self._sm_favourites_only_var, self._sm_on_only_changed),
+                ('ring_finder.surface_mined_only', self._sm_mined_only_var, self._sm_on_only_changed),
+                ('ring_finder.surface_volcanic_only', self._sm_volcanic_var, self._sm_save_filters)):
+            ThemedCheckbutton(top_row, text=t(text_key), variable=var, command=command, bg=bg, fg=fg,
+                              activebackground=bg, selectcolor=select_bg, relief="flat",
+                              font=scaled_font(9)).pack(side="left", padx=(0, 12))
         self._sm_update_distance_state()
-        distance_combo.bind('<<ComboboxSelected>>',
-                            lambda e: (distance_combo.selection_clear(), self._sm_save_filters()), add='+')
-        ttk.Label(top_row, text=t('ring_finder.reverse_search_max_distance')).pack(side="right", padx=(0, 4))
 
-        self._sm_name_label = ttk.Label(top_row, text="", font=scaled_font(9, "bold"))
-        self._sm_name_label.pack(side="left")
-
-        guide_row = tk.Frame(frame, bg=bg)
-        guide_row.pack(fill="x", padx=5, pady=(0, 4))
-        self._cv_header_button(guide_row, t('rhino_guide.button'), lambda: show_rhino_guide(frame))
-        location_hint = tk.Label(guide_row, text=t('rhino_guide.map_body'), bg=bg,
-                                 fg=get_theme_colors(current_theme)['fg'], font=scaled_font(9),
-                                 anchor="w", justify="left")
-        location_hint.pack(side="left", fill="x", expand=True)
-        location_hint.bind("<Configure>", lambda e: location_hint.configure(wraplength=max(1, e.width - 6)))
+        self._sm_search_btn = self._rf_button(top_row, text=t('ring_finder.search'), **self._view_button_style(),
+                                              command=self._sm_on_search)
+        self._sm_search_btn.pack(side="left")
 
         tree_frame = ttk.Frame(frame, relief="solid", borderwidth=1)
         tree_frame.pack(fill="both", expand=True, padx=5, pady=(0, 2))
@@ -182,17 +185,6 @@ class SurfaceMiningMixin:
         h_scrollbar.grid(row=1, column=0, sticky="ew")
         tree_frame.grid_columnconfigure(0, weight=1)
         tree_frame.grid_rowconfigure(0, weight=1)
-
-        def show_location_count(event):
-            row_id = self._sm_selected_row()
-            if not row_id:
-                location_hint.configure(text=t('rhino_guide.map_body'))
-                return
-            count = int(tree.set(row_id, "Locations"))
-            key = 'rhino_guide.one_location' if count == 1 else 'rhino_guide.locations'
-            location_hint.configure(text=t(key, count=count))
-
-        tree.bind("<<TreeviewSelect>>", show_location_count, add="+")
 
         self._sm_overlay = tk.Frame(tree_frame, bg=tree_bg)
         self._sm_overlay_label = tk.Label(self._sm_overlay, text="", bg=tree_bg, fg=tree_fg,
@@ -276,61 +268,16 @@ class SurfaceMiningMixin:
         self._sm_update_distance_state()
         self._sm_save_filters()
 
-    def _sm_lock_hotspot_filters(self, locked: bool):
-        """Surface Mining uses only the Reference System, so the other Hotspots filters are
-        greyed out while it is shown. Each gets back the exact state it had, because rules
-        such as Mined Only or Ring Search keep some of them greyed."""
-        saved = getattr(self, '_sm_locked_states', None)
-        if locked == (saved is not None):
-            return
-        if not locked:
-            self._sm_locked_states = None
-            for widget, option, value in saved:
-                try:
-                    if widget.winfo_exists():
-                        widget.configure(**{option: value})
-                except tk.TclError:
-                    pass
-            return
-        keep = {self.system_entry, self._ref_system_label, self._rf_search_buttons}
-        from config import load_theme
-        from ui.theme import get_theme_colors
-        muted = get_theme_colors(load_theme())['btn_fg_disabled']
-        states = []
-
-        def walk(parent):
-            for widget in parent.winfo_children():
-                if widget in keep or isinstance(widget, tk.Toplevel):
-                    continue
-                if isinstance(widget, ttk.Label):
-                    # A disabled ttk label gets a light background in these themes; grey its text instead
-                    try:
-                        states.append((widget, 'foreground', str(widget.cget('foreground'))))
-                        widget.configure(foreground=muted)
-                    except tk.TclError:
-                        pass
-                    continue
-                try:
-                    state = str(widget.cget('state')) or 'normal'
-                except (tk.TclError, ValueError):
-                    state = 'disabled'  # no state option (frames)
-                if state != 'disabled':
-                    try:
-                        widget.configure(state='disabled')
-                        states.append((widget, 'state', state))
-                    except tk.TclError:
-                        pass
-                walk(widget)
-
-        walk(self._rf_search_frame)
-        self._sm_locked_states = states
-
     # --- state and overlay ---------------------------------------------------------
 
     def _sm_refresh_controls(self):
         sm = self._sm
         if not sm['busy']:
-            text = t('ring_finder.surface_mining_found').format(count=sm['count']) if sm.get('count') else ''
+            text = ''
+            if sm.get('count'):
+                near = sm.get('near')
+                key = 'ring_finder.surface_mining_found' if near else 'ring_finder.surface_mining_found_saved'
+                text = t(key).format(count=sm['count'], system=near)
             if text and sm['hint']:
                 text += f"  ·  {sm['hint']}"
             self._sm_name_label.config(text=text)
@@ -397,7 +344,8 @@ class SurfaceMiningMixin:
             max_distance = float(self._sm_distance_var.get())
         except (TypeError, ValueError):
             max_distance = 30.0
-        sm.update(busy=True, ran=True, hint='', count=0,
+        # Favourites only and Mined only list bodies at any distance, so none is "near"
+        sm.update(busy=True, ran=True, hint='', count=0, near='' if self._sm_only_saved() else reference,
                   status=t('ring_finder.surface_mining_searching').format(system=reference))
         self._sm_fill([])
         self._show_results_view('surface_mining')
