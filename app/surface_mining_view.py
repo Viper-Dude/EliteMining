@@ -12,6 +12,7 @@ from tkinter import ttk
 
 import requests
 
+import asteroid_log
 from acquisition_view import _OverlayStatus
 from column_visibility_helper import displayed_column
 from core.constants import MENU_COLORS
@@ -50,10 +51,11 @@ class _SMOverlayStatus(_OverlayStatus):
 
 
 class SurfaceMiningMixin:
-    SM_COLUMNS = ("System", "Body", "BodyType", "Volcanism", "Locations", "Dist", "LS", "PowerPlay", "Updated",
-                  "Fav", "Comment")
+    SM_COLUMNS = ("System", "Body", "BodyType", "Volcanism", "Locations", "Mined", "LastMined", "Dist", "LS",
+                  "PowerPlay", "Updated", "Fav", "Comment")
     SM_DEFAULT_WIDTHS = {"System": 200, "Body": 90, "BodyType": 140, "Volcanism": 200, "Locations": 120,
-                         "Dist": 80, "LS": 80, "PowerPlay": 200, "Updated": 90, "Fav": 50, "Comment": 80}
+                         "Mined": 200, "LastMined": 130, "Dist": 80, "LS": 80, "PowerPlay": 200, "Updated": 90,
+                         "Fav": 50, "Comment": 80}
     SM_DISTANCES = ("10", "20", "30", "50", "100")
     SM_PAGE_SIZE = 500
     SM_MAX_PAGES = 2
@@ -139,6 +141,8 @@ class SurfaceMiningMixin:
             "BodyType": t('ring_finder.surface_col_body_type'),
             "Volcanism": t('ring_finder.surface_col_volcanism'),
             "Locations": t('ring_finder.surface_col_locations'),
+            "Mined": t('ring_finder.surface_col_mined'),
+            "LastMined": t('ring_finder.col_last_mined'),
             "Dist": t('ring_finder.col_dist'),
             "LS": t('ring_finder.col_ls'),
             "PowerPlay": t('ring_finder.col_powerplay'),
@@ -421,6 +425,11 @@ class SurfaceMiningMixin:
                 from system_finder_api import SystemFinderAPI
                 pp_by_system = SystemFinderAPI._batch_get_powerplay(missing) or {}
             rows = [self._sm_from_db(s, spansh_by_key, pp_by_system) for s in saved]
+        mined = asteroid_log.surface_mined(self.user_db.db_path) if rows else {}
+        for r in rows:
+            entry = mined.get((r['system'].lower(), (r['body'] or '').lower())) or {}
+            r['mined'] = entry.get('minerals') or {}
+            r['last_mined'] = entry.get('last_mined') or ''
         if error and rows:
             hint = t('ring_finder.surface_mining_saved_only')
         else:
@@ -463,6 +472,30 @@ class SurfaceMiningMixin:
         self.parent.after(0, lambda: self._update_spansh_status(status))
         return rows, error
 
+    @staticmethod
+    def _sm_mined_text(minerals: dict) -> str:
+        """Tonnes refined in the Rhino on this body; the total leads so the column sorts by it."""
+        if not minerals:
+            return '-'
+        from localization import get_abbr
+        parts = sorted(minerals.items(), key=lambda item: (-item[1], item[0]))
+        if len(parts) == 1:
+            return f"{parts[0][1]:,} t {get_abbr(parts[0][0])}"
+        total = sum(minerals.values())
+        return f"{total:,} t: " + ", ".join(f"{get_abbr(name)} {tonnes:,}" for name, tonnes in parts)
+
+    @staticmethod
+    def _sm_date_text(utc_text: str) -> str:
+        """Local date and time; year first so the column sorts by date."""
+        if not utc_text:
+            return '-'
+        try:
+            from datetime import datetime, timezone
+            moment = datetime.strptime(utc_text, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
+            return moment.astimezone().strftime('%Y-%m-%d %H:%M')
+        except (ValueError, OSError):
+            return utc_text
+
     def _sm_show_results(self, rows: list, hint: str = ''):
         sm = self._sm
         sm['hint'] = hint
@@ -481,6 +514,7 @@ class SurfaceMiningMixin:
                 r['system'], r['body'] or '-', self._sm_label('surface_body_types', r['body_type']),
                 self._sm_label('surface_volcanism', r['volcanism']) if r['volcanism']
                 else t('ring_finder.surface_volcanism_unknown'), r['locations'],
+                self._sm_mined_text(r.get('mined')), self._sm_date_text(r.get('last_mined')),
                 f"{float(r['distance']):.1f}", f"{int(float(ls)):,}" if ls is not None else '-',
                 self._bp_pp_text({'controlling_power': r['power'], 'power_state': r['power_state']}),
                 self._format_data_age(r['updated']),

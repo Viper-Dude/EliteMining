@@ -23,7 +23,8 @@ CARGO = next(n for n in CARGO_TREE.body if isinstance(n, ast.ClassDef) and n.nam
 PREFS = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == 'PreferencesMixin')
 HELPERS = [n for n in CARGO_TREE.body
            if (isinstance(n, ast.FunctionDef) and n.name == '_is_limpet_type')
-           or (isinstance(n, ast.Assign) and any(getattr(t, 'id', None) == 'LIMPET_KEY' for t in n.targets))]
+           or (isinstance(n, ast.Assign)
+               and any(getattr(t, 'id', None) in ('LIMPET_KEY', 'SRV_TYPES') for t in n.targets))]
 NAMES = {
     'read_cargo_json', '_finish_read_cargo_json', '_process_journal_event_impl',
     '_check_status_for_ship_changes', '_update_limpet_count_in_cargo_json',

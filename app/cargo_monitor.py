@@ -26,6 +26,8 @@ log = logging.getLogger("EliteMining")
 # The game's translated limpet name (e.g. "Drohne" in German) matches none of the
 # "limpet"/"drone" text checks, so limpets always get this key, found via the internal name.
 LIMPET_KEY = "Limpet"
+# LoadGame names the SRV, not the ship, when the game is loaded inside one
+SRV_TYPES = frozenset({"mev_rhino", "testbuggy", "combat_multicrew_srv_01"})
 
 
 def _is_limpet_type(internal_name: str) -> bool:
@@ -940,8 +942,7 @@ class CargoMonitor:
                     self.commander_id = event["FID"]
                     commander_found = True
                 if not ship_found and event_type in ("LoadGame", "Loadout"):
-                    self._update_ship_info(event)
-                    ship_found = True
+                    ship_found = self._update_ship_info(event)
                 if not loadout_found and event_type == "Loadout":
                     self.latest_loadout = event
                     loadout_found = True
@@ -953,6 +954,8 @@ class CargoMonitor:
 
             if startup and not loadout_found:
                 self.latest_loadout = self._find_previous_loadout(journal_file)
+            if startup and not ship_found and self.latest_loadout:
+                self._update_ship_info(self.latest_loadout)
 
             # Detect game language from Fileheader (first few lines)
             for line in lines[:10]:
@@ -1303,9 +1306,13 @@ class CargoMonitor:
         self._process_journal_event_impl(line)
 
     def _update_ship_info(self, event):
-        self.ship_id = event.get("ShipID")
+        """Returns False for a LoadGame inside an SRV, whose ShipID is the SRV's own; the
+        ship is named by the Loadout written when the SRV docks."""
         if event.get("event") == "LoadGame":
             self.commander_id = event.get("FID")
+            if str(event.get("Ship", "")).lower() in SRV_TYPES:
+                return False
+        self.ship_id = event.get("ShipID")
         self.ship_name = event.get("ShipName", "")
         self.ship_ident = event.get("ShipIdent", "")
         # Prefer Ship_Localised, use mapping for Ship field if needed
@@ -1314,6 +1321,7 @@ class CargoMonitor:
         elif "Ship" in event:
             ship_id = event["Ship"].lower()
             self.ship_type = self.ship_type_map.get(ship_id, event["Ship"].replace("_", " ").title())
+        return True
 
     def _process_scan_event(self, event):
         self.journal_parser.process_scan(event, fetch_reserves=False)
@@ -1338,8 +1346,10 @@ class CargoMonitor:
 
             if event_type == "LaunchSRV" and event.get("PlayerControlled", True):
                 self.in_srv = True
-            elif event_type in ("DockSRV", "SRVDestroyed", "LoadGame"):
+            elif event_type in ("DockSRV", "SRVDestroyed"):
                 self.in_srv = False
+            elif event_type == "LoadGame":
+                self.in_srv = str(event.get("Ship", "")).lower() in SRV_TYPES
 
             if event_type == "Loadout":
                 self.latest_loadout = event

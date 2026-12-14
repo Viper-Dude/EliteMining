@@ -4,12 +4,14 @@
 ## New Features & Improvements
 
 - Select multiple options at once with scrollable checklists in Star Systems, Market, Hotspots, and Bookmarks.
+- Surface Mining now shows how much you have mined on each body with the Rhino and when, including earlier runs.
 
 
 ## Bug Fixes
 
 - The Cargo Monitor now keeps your ship's cargo correct while you drive the Rhino or SRV, including limpets moved to or dumped from it.
 - Added Pad column in Where to Mine search results tabel.
+- Logging in while driving the Rhino or SRV no longer makes Ship Presets treat it as your ship.
 
 
 ### Voiceattack Profile - no  update (v5.8.0)

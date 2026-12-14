@@ -8,6 +8,9 @@ All writes run on this module's own worker thread, so there is only ever one wri
 Tons are approximate: MiningRefined is credited to the most recently prospected rock,
 so fragments still being collected from one rock after the next is prospected land
 on the newer rock.
+
+The same pass records the tonnes refined in the Rhino per planet and mineral
+(surface_mined), with its own offsets so it backfills every journal once.
 """
 import csv
 import json
@@ -32,6 +35,11 @@ EVENTS = frozenset({
     'ProspectedAsteroid', 'MiningRefined', 'AsteroidCracked', 'Location', 'SupercruiseExit',
     'SupercruiseEntry', 'FSDJump', 'CarrierJump', 'Docked'})
 _LEAVE_RING = ('SupercruiseEntry', 'FSDJump', 'CarrierJump', 'Docked')
+SURFACE_EVENTS = frozenset({
+    'LoadGame', 'Location', 'LaunchSRV', 'DockSRV', 'SRVDestroyed', 'Shutdown', 'SupercruiseExit',
+    'ApproachBody', 'LeaveBody', 'Disembark', 'Embark', 'FSDJump', 'CarrierJump', 'MiningRefined'})
+# Ordinary SRVs cannot refine; only the Rhino's MiningRefined counts as surface mining
+RHINO = 'mev_rhino'
 _CONTENT = re.compile(r'(High|Medium|Low)', re.IGNORECASE)
 _NEW_NAME = re.compile(r'Journal\.(\d{4}-\d{2}-\d{2}T\d{6})\.(\d+)\.log$', re.IGNORECASE)
 _OLD_NAME = re.compile(r'Journal\.(\d{12})\.(\d+)\.log$', re.IGNORECASE)
@@ -58,6 +66,14 @@ def ensure_tables(conn):
         id INTEGER PRIMARY KEY CHECK(id = 1), state TEXT NOT NULL)''')
     conn.execute('''CREATE INDEX IF NOT EXISTS idx_prospected_session
         ON prospected_asteroids(session_key)''')
+    conn.execute('''CREATE TABLE IF NOT EXISTS surface_mined (
+        system_name TEXT NOT NULL, body_name TEXT NOT NULL, mineral TEXT NOT NULL,
+        tonnes INTEGER NOT NULL DEFAULT 0, last_mined TEXT NOT NULL,
+        PRIMARY KEY(system_name, body_name, mineral)) WITHOUT ROWID''')
+    conn.execute('''CREATE TABLE IF NOT EXISTS surface_mined_offsets (
+        path TEXT PRIMARY KEY, offset INTEGER NOT NULL)''')
+    conn.execute('''CREATE TABLE IF NOT EXISTS surface_mined_state (
+        id INTEGER PRIMARY KEY CHECK(id = 1), state TEXT NOT NULL)''')
 
 
 def _connect(db_path):
@@ -135,6 +151,83 @@ class AsteroidRecorder:
         self.state['current'] = asteroid_id
 
 
+def short_body(body, system):
+    """Body name without its system prefix, as surface_bodies stores it."""
+    body, system = (body or '').strip(), (system or '').strip()
+    if system and len(body) > len(system) and body.lower().startswith(system.lower()):
+        return body[len(system):].strip()
+    return body
+
+
+def refined_mineral(internal):
+    """'$lowtemperaturediamond_name;' -> 'Low Temperature Diamonds'."""
+    key = (internal or '').strip().lstrip('$')
+    if key.lower().endswith('_name;'):
+        key = key[:-6]
+    return mineral_name(key)
+
+
+class SurfaceMinedRecorder:
+    """Applies journal events in order: each MiningRefined made in the Rhino adds one
+    tonne to the planet the player is on. State is a JSON-safe dict carried between runs."""
+
+    def __init__(self, state=None):
+        self.state = dict(state or {})
+        self.inserted = 0
+
+    def feed(self, conn, event):
+        name = event.get('event')
+        state = self.state
+        if name == 'LoadGame':
+            state['rhino'] = str(event.get('Ship') or '').lower() == RHINO
+        elif name == 'LaunchSRV':
+            state['rhino'] = (str(event.get('SRVType') or '').lower() == RHINO
+                              and bool(event.get('PlayerControlled', True)))
+        elif name in ('DockSRV', 'SRVDestroyed', 'Shutdown'):
+            state['rhino'] = False
+        elif name in ('FSDJump', 'CarrierJump'):
+            state['system'] = event.get('StarSystem') or state.get('system')
+            state['body'] = None
+        elif name == 'LeaveBody':
+            state['body'] = None
+        elif name in ('Location', 'SupercruiseExit', 'ApproachBody', 'Disembark', 'Embark'):
+            system = event.get('StarSystem') or state.get('system')
+            if name in ('Location', 'SupercruiseExit'):
+                on_planet = event.get('BodyType') == 'Planet'
+            elif name in ('Disembark', 'Embark'):
+                on_planet = bool(event.get('OnPlanet'))
+            else:
+                on_planet = True
+            state['system'] = system
+            state['body'] = short_body(event.get('Body'), system) if on_planet and event.get('Body') else None
+        elif name == 'MiningRefined' and state.get('rhino') and state.get('system') and state.get('body'):
+            mineral = refined_mineral(event.get('Type'))
+            when = event.get('timestamp') or ''
+            if mineral:
+                conn.execute('''INSERT INTO surface_mined (system_name, body_name, mineral, tonnes, last_mined)
+                    VALUES (?, ?, ?, 1, ?)
+                    ON CONFLICT(system_name, body_name, mineral) DO UPDATE SET tonnes = tonnes + 1,
+                        last_mined = MAX(last_mined, excluded.last_mined)''',
+                             (state['system'], state['body'], mineral, when))
+                self.inserted += 1
+
+
+def surface_mined(db_path):
+    """{(system lower, body lower): {'minerals': {mineral: tonnes}, 'last_mined': UTC text}}."""
+    found = {}
+    try:
+        with _connect(db_path) as conn:
+            rows = conn.execute('SELECT system_name, body_name, mineral, tonnes, last_mined FROM surface_mined')
+            for system, body, mineral, tonnes, last in rows:
+                entry = found.setdefault((system.lower(), body.lower()), {'minerals': {}, 'last_mined': ''})
+                entry['minerals'][mineral] = tonnes
+                entry['last_mined'] = max(entry['last_mined'], last or '')
+    except sqlite3.Error:
+        # The table appears with the first journal catch-up
+        return {}
+    return found
+
+
 def _event_name(line):
     key = line.find('"event"')
     if key < 0:
@@ -162,58 +255,70 @@ def journal_files(folder):
     return sorted(Path(folder).glob('Journal.*.log'), key=sort_key)
 
 
-def load_state(conn):
-    row = conn.execute('SELECT state FROM asteroid_log_state WHERE id = 1').fetchone()
+def load_state(conn, table='asteroid_log_state'):
+    row = conn.execute(f'SELECT state FROM {table} WHERE id = 1').fetchone()
     try:
         return json.loads(row[0]) if row else {}
     except ValueError:
         return {}
 
 
-def _save_state(conn, state):
-    conn.execute('INSERT OR REPLACE INTO asteroid_log_state VALUES (1, ?)', (json.dumps(state),))
+def _save_state(conn, state, table='asteroid_log_state'):
+    conn.execute(f'INSERT OR REPLACE INTO {table} VALUES (1, ?)', (json.dumps(state),))
+
+
+def _feed_new_lines(conn, files, recorder, events, offsets_table, state_table):
+    """Feed one recorder every line of files past its own offsets; returns files read."""
+    offsets = dict(conn.execute(f'SELECT path, offset FROM {offsets_table}'))
+    read = 0
+    for path in files:
+        key = str(path.resolve())
+        offset = offsets.get(key, 0)
+        try:
+            lines, end = read_complete_journal_lines(path, offset)
+        except OSError:
+            log.exception('Could not read %s', path.name)
+            continue
+        if end == offset and not lines:
+            continue
+        before = dict(recorder.state)
+        try:
+            with conn:
+                for line in lines:
+                    if _event_name(line) in events:
+                        try:
+                            event = json.loads(line)
+                        except ValueError:
+                            continue
+                        recorder.feed(conn, event)
+                conn.execute(f'INSERT OR REPLACE INTO {offsets_table} VALUES (?, ?)', (key, end))
+                _save_state(conn, recorder.state, state_table)
+        except sqlite3.Error:
+            recorder.state = before
+            getattr(recorder, '_ring_ids', {}).clear()
+            log.exception('Could not store mining from %s', path.name)
+            continue
+        read += 1
+    return read
 
 
 def catch_up(db_path, folder):
     """Read every journal line not seen before; returns counts for the log."""
     started = time.perf_counter()
-    stats = {'files': 0, 'asteroids': 0, 'seconds': 0.0}
+    stats = {'files': 0, 'asteroids': 0, 'surface_tonnes': 0, 'seconds': 0.0}
     with _connect(db_path) as conn:
         with conn:
             ensure_tables(conn)
         if not folder or not os.path.isdir(folder):
             return stats
-        offsets = dict(conn.execute('SELECT path, offset FROM asteroid_log_offsets'))
+        files = journal_files(folder)
         recorder = AsteroidRecorder(load_state(conn))
-        for path in journal_files(folder):
-            key = str(path.resolve())
-            offset = offsets.get(key, 0)
-            try:
-                lines, end = read_complete_journal_lines(path, offset)
-            except OSError:
-                log.exception('Could not read %s', path.name)
-                continue
-            if end == offset and not lines:
-                continue
-            before = dict(recorder.state)
-            try:
-                with conn:
-                    for line in lines:
-                        if _event_name(line) in EVENTS:
-                            try:
-                                event = json.loads(line)
-                            except ValueError:
-                                continue
-                            recorder.feed(conn, event)
-                    conn.execute('INSERT OR REPLACE INTO asteroid_log_offsets VALUES (?, ?)', (key, end))
-                    _save_state(conn, recorder.state)
-            except sqlite3.Error:
-                recorder.state = before
-                recorder._ring_ids.clear()
-                log.exception('Could not store asteroids from %s', path.name)
-                continue
-            stats['files'] += 1
+        stats['files'] = _feed_new_lines(conn, files, recorder, EVENTS,
+                                         'asteroid_log_offsets', 'asteroid_log_state')
+        surface = SurfaceMinedRecorder(load_state(conn, 'surface_mined_state'))
+        _feed_new_lines(conn, files, surface, SURFACE_EVENTS, 'surface_mined_offsets', 'surface_mined_state')
     stats['asteroids'] = recorder.inserted
+    stats['surface_tonnes'] = surface.inserted
     stats['seconds'] = time.perf_counter() - started
     return stats
 
@@ -340,8 +445,8 @@ def link_past_sessions(db_path, csv_path):
 
 def _startup(db_path, folder, csv_path):
     stats = catch_up(db_path, folder)
-    log.info('[ASTEROIDS] Journal catch-up: %d files, %d new asteroids in %.1f s',
-             stats['files'], stats['asteroids'], stats['seconds'])
+    log.info('[ASTEROIDS] Journal catch-up: %d files, %d new asteroids, %d Rhino tonnes in %.1f s',
+             stats['files'], stats['asteroids'], stats['surface_tonnes'], stats['seconds'])
     # Wait until some journals have been read, so a wrong folder doesn't use up the one-time link.
     with _connect(db_path) as conn:
         if (not csv_path or load_state(conn).get('past_sessions_linked')
@@ -415,7 +520,7 @@ def queue_catch_up():
 
 
 def on_journal_events(events):
-    if any(event.get('event') in EVENTS for event in events):
+    if any(event.get('event') in EVENTS or event.get('event') in SURFACE_EVENTS for event in events):
         queue_catch_up()
 
 

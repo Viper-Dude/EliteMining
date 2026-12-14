@@ -416,6 +416,7 @@
     "surface_col_volcanism": "Vulkanismus",
     "surface_volcanism_unknown": "Unbekannt",
     "surface_col_locations": "Abbauorte",
+    "surface_col_mined": "Abgebaut",
     "surface_body_types": {
       "Rocky body": "Felsig",
       "High metal content world": "Hoher Metallgehalt",

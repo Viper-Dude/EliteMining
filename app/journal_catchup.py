@@ -105,29 +105,11 @@ class JournalCatchupMixin:
         dialog.withdraw()  # Hide initially to prevent blinking on wrong monitor
         dialog.title(t('dialogs.import_journal_question'))
         dialog.configure(bg="#2c3e50")
-        dialog.geometry("550x350")  # Increased size to accommodate long paths
         dialog.resizable(False, False)
         # dialog.transient(self)  # Disabled - causes focus issues
         
         # Set app icon (consistent across app)
         set_window_icon(dialog)
-        
-        # CENTER ON PARENT (SAME MONITOR!)
-        dialog.update_idletasks()
-        x = self.winfo_x() + (self.winfo_width() // 2) - (dialog.winfo_width() // 2)
-        y = self.winfo_y() + (self.winfo_height() // 2) - (dialog.winfo_height() // 2)
-        dialog.geometry(f"+{x}+{y}")
-        dialog.deiconify()  # Show dialog after centering
-        
-        # Force dialog to stay on top and have focus
-        dialog.attributes('-topmost', True)
-        dialog.lift()
-        dialog.focus_force()
-        
-        try:
-            dialog.grab_set()  # Grab focus after showing
-        except:
-            pass
         
         # Title label
         title_label = tk.Label(
@@ -221,6 +203,17 @@ class JournalCatchupMixin:
         
         # Bind Escape key to skip
         dialog.bind('<Escape>', lambda e: on_skip())
+        
+        # Sized to its content: a long folder path wraps onto more lines and must not push the buttons off
+        center_window(dialog, self)
+        dialog.deiconify()
+        dialog.attributes('-topmost', True)
+        dialog.lift()
+        dialog.focus_force()
+        try:
+            dialog.grab_set()
+        except tk.TclError:
+            pass
         
         # Keep dialog on top while open
         def keep_on_top():

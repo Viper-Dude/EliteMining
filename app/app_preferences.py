@@ -463,12 +463,25 @@ class PreferencesMixin:
             
             # Update the UI label
             if hasattr(self, 'journal_lbl'):
-                self.journal_lbl.config(text=sel)
+                self.journal_lbl.config(text=self._short_journal_path(sel))
             
             self._set_status("Journal folder updated and saved.")
             
             # Show import prompt (if not disabled)
             self._show_journal_import_prompt(sel)
+
+    @staticmethod
+    def _short_journal_path(path: str, limit: int = 70) -> str:
+        """Drive and last folders of a long path, so the Change and Import buttons stay in view."""
+        if len(path) <= limit:
+            return path
+        parts = path.replace('\\', '/').split('/')
+        head, tail = parts[0], parts[-1]
+        for part in reversed(parts[1:-1]):
+            if len(f"{head}/…/{part}/{tail}") > limit:
+                break
+            tail = f"{part}/{tail}"
+        return f"{head}/…/{tail}"
 
     def _update_journal_label(self) -> None:
         """Update the journal folder label in Interface Options"""
@@ -477,7 +490,7 @@ class PreferencesMixin:
             
             if journal_dir and os.path.exists(journal_dir):
                 # Show the full path
-                self.journal_lbl.config(text=journal_dir, fg="#ffffff")
+                self.journal_lbl.config(text=self._short_journal_path(journal_dir), fg="#ffffff")
             else:
                 self.journal_lbl.config(text="(not set)", fg="gray")
                 

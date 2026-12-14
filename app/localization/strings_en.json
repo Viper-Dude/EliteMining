@@ -416,6 +416,7 @@
     "surface_col_volcanism": "Volcanism",
     "surface_volcanism_unknown": "Unknown",
     "surface_col_locations": "Mining Locations",
+    "surface_col_mined": "Mined",
     "surface_body_types": {
       "Rocky body": "Rocky",
       "High metal content world": "High Metal Content",
