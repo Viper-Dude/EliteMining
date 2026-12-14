@@ -9,6 +9,8 @@
 - Search runs the selected Hotspots view, and filters that do not apply are greyed out.
 - Every Hotspots view puts Columns beside the view buttons and results information below the table.
 - Switch instantly between This Ring and Whole System in Best Prices using prices from the last 10 minutes.
+- The system coordinates file, `galaxy_systems.db` in your `app\data` folder, is updated to the latest version and is larger than before.
+- PowerPlay information is automatically filled in for more systems from EDSM nightly dumps.
 
 ## Bug Fixes
 
@@ -17,6 +19,12 @@
 - Ship Presets keeps your ship selected when you log in while driving the Rhino or SRV.
 - Import buttons stay visible when the journal folder path is long.
 - Switch back to This Ring after running a new Best Prices search.
+- Market finds distances from any system you have visited.
+- Hotspots no longer gives searched or saved systems the wrong position.
+- Older online results no longer replace newer PowerPlay information.
+- Market finds most distances without an online lookup.
+- Star Systems no longer shows a different power from the one you filtered on.
+- Star Systems replaces outdated PowerPlay information with newer online results.
 
 ### Voiceattack Profile - no  update (v5.8.0)
 

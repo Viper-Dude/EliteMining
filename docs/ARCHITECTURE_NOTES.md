@@ -49,3 +49,7 @@ def _worker(self, arg):
 SQLite database at `SystemFinderAPI.EDDN_CACHE_PATH` (set from `main.py` after the EDDN listener starts). Key tables: `commodity_prices_data`, `system_powerplay` `(system_name PK, controlling_power, power_state, powers, updated_at)`, `station_metadata`, `system_coords`.
 
 PP2.0 fields from `FSDJump`/`Location` journal events: `ControllingPower`, `PowerplayState`, `Powers`.
+
+## edsm_powerplay.db
+
+EDSM's daily PowerPlay file (`app/edsm_powerplay.py`), checked hourly on a daemon thread and replaced only when EDSM's copy changes. `SystemFinderAPI._batch_get_powerplay` merges it with `system_powerplay` (newest wins, only entries since the Thursday 07:00 UTC update). It is read only and never written into `system_powerplay`; code that writes PowerPlay data must compare against the stored row, not the merged result.

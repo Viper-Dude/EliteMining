@@ -7,14 +7,17 @@ record with the newer updatedAt timestamp so the freshest price always wins.
 import logging
 import requests
 from service_status import tracked_request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import List, Dict, Optional
 
-_system_coords_cache: Dict[str, object] = {}  # module-level coord cache
+_system_coords_cache: Dict[str, object] = {}  # module-level coord cache, keyed by casefolded name
 _source_column_ready: set = set()  # cache paths already checked for the source column
 
 import threading as _threading
 import time as _time_mod
+
+_coords_pending: Dict[str, Future] = {}  # lookups in progress, shared by concurrent searches
+_coords_guard = _threading.Lock()
 
 _SHORT_CACHE_TTL = 300  # seconds
 _short_cache: Dict[tuple, tuple] = {}  # key -> (timestamp, value)
@@ -52,6 +55,7 @@ class MarketplaceAPI:
 
     # Set by main.py on boot when EDDN listener is started
     EDDN_CACHE_PATH = None
+    USER_DB_PATH = None
 
     # Spansh circuit breaker - after this many consecutive failures, skip Spansh
     # entirely for the cooldown instead of paying its 15s timeout on every mineral.
@@ -702,9 +706,48 @@ class MarketplaceAPI:
 
     @staticmethod
     def _get_system_coords_cached(system_name: str):  # type: ignore[override]
-        """Cached implementation — avoid repeated DB opens for the same system."""
-        if system_name in _system_coords_cache:
-            return _system_coords_cache[system_name]
+        """Cached lookup; searches running at the same time share one attempt."""
+        key = system_name.casefold()
+        with _coords_guard:
+            if key in _system_coords_cache:
+                return _system_coords_cache[key]
+            pending = _coords_pending.get(key)
+            owner = pending is None
+            if owner:
+                pending = _coords_pending[key] = Future()
+        if not owner:
+            return pending.result()
+        result = None
+        try:
+            result = MarketplaceAPI._find_system_coords(system_name)
+        finally:
+            with _coords_guard:
+                if result is not None:
+                    _system_coords_cache[key] = result
+                del _coords_pending[key]
+            pending.set_result(result)
+        return result
+
+    @staticmethod
+    def _visited_system_coords(system_name: str):
+        if not MarketplaceAPI.USER_DB_PATH:
+            return None
+        try:
+            import sqlite3
+            from contextlib import closing
+            with closing(sqlite3.connect(MarketplaceAPI.USER_DB_PATH)) as conn:
+                row = conn.execute(
+                    'SELECT x_coord, y_coord, z_coord FROM visited_systems '
+                    'WHERE system_name = ? COLLATE NOCASE AND x_coord IS NOT NULL '
+                    'AND y_coord IS NOT NULL AND z_coord IS NOT NULL LIMIT 1', (system_name,)).fetchone()
+            return tuple(row) if row else None
+        except Exception as e:
+            logging.warning("[DISTANCE CALC] Visited system lookup failed: %s", e)
+            return None
+
+    @staticmethod
+    def _find_system_coords(system_name: str):
+        """Galaxy database, visited systems, stored market coordinates, then EDSM."""
         result = None
         try:
             from local_database import LocalSystemsDatabase
@@ -715,6 +758,10 @@ class MarketplaceAPI:
                     result = c['x'], c['y'], c['z']
         except Exception:
             pass
+        if result is None:
+            result = MarketplaceAPI._visited_system_coords(system_name)
+        if result is None:
+            result = MarketplaceAPI._cached_system_coords([system_name]).get(system_name)
         if result is None:
             try:
                 import urllib.parse
@@ -727,8 +774,6 @@ class MarketplaceAPI:
                     result = coords['x'], coords['y'], coords['z']
             except Exception:
                 pass
-        if result is not None:
-            _system_coords_cache[system_name] = result
         return result
 
     @staticmethod
@@ -1197,7 +1242,7 @@ class MarketplaceAPI:
             # Scoped to reference_system by the URL; stamp its name and position so callers that
             # match by system name or measure from another system can use these rows. Cache only:
             # the Spansh call above already looked the coordinates up.
-            ref_coords = _system_coords_cache.get(reference_system)
+            ref_coords = _system_coords_cache.get((reference_system or '').casefold())
             for r in local_rows:
                 r["distance"] = 0
                 if not r.get("systemName"):
@@ -1539,8 +1584,8 @@ class MarketplaceAPI:
 
             missing_names = list({r['systemName'] for r in missing_coord_results
                                   if any(r.get(axis) is None for axis in ('systemX', 'systemY', 'systemZ'))})
-            coord_lookup = {name.casefold(): _system_coords_cache[name] for name in missing_names
-                            if _system_coords_cache.get(name) is not None}
+            coord_lookup = {name.casefold(): _system_coords_cache[name.casefold()] for name in missing_names
+                            if _system_coords_cache.get(name.casefold()) is not None}
             missing_names = [name for name in missing_names if name.casefold() not in coord_lookup]
 
             def wait_for_edsm(seconds):
@@ -1597,10 +1642,6 @@ class MarketplaceAPI:
                         name = system['name'].casefold()
                         coord_lookup[name] = coords['x'], coords['y'], coords['z']
                         _system_coords_cache[name] = coord_lookup[name]
-            for name in missing_names:
-                coords = coord_lookup.get(name.casefold())
-                if coords:
-                    _system_coords_cache[name] = coords
             for result in missing_coord_results:
                 coords = coord_lookup.get(result['systemName'].casefold())
                 if coords:

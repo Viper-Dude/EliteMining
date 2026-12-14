@@ -614,8 +614,9 @@ class RingFinderSearchMixin:
             pp_cache = SystemFinderAPI._batch_get_powerplay(found)
             updates = {name: spansh_pp[name] for name in found
                        if SystemFinderAPI._spansh_pp_should_replace_cache(spansh_pp[name], pp_cache.get(name))}
+            # All of them: pp_cache also holds EDSM's data, the writer compares with what is stored
+            SystemFinderAPI._store_powerplay_batch({name: spansh_pp[name] for name in found})
             if updates:
-                SystemFinderAPI._store_powerplay_batch(updates)
                 self.parent.after(0, self._apply_pp_backfill, generation, updates)
         except Exception as e:
             log.error(f"[POWERPLAY] Spansh backfill failed (non-critical): {e}")
@@ -988,7 +989,8 @@ class RingFinderSearchMixin:
             sys_x = body.get('system_x')
             sys_y = body.get('system_y')
             sys_z = body.get('system_z')
-            body_coords = {'x': sys_x, 'y': sys_y, 'z': sys_z} if sys_x is not None else reference_coords
+            # Never substitute the reference position: saving the row would store it as this system's.
+            body_coords = {'x': sys_x, 'y': sys_y, 'z': sys_z} if sys_x is not None else None
 
             rings = body.get('rings', [])
             for ring in rings:
@@ -1147,11 +1149,10 @@ class RingFinderSearchMixin:
                     reference_system, max_distance, pp_power, group[0] if len(group) == 1 else group,
                     is_cancelled=is_cancelled, all_pages=all_pages)
                 for sys_name, entry in spansh_pp.items():
-                    cached = pp_cache.get(sys_name)
-                    if SystemFinderAPI._spansh_pp_should_replace_cache(entry, cached):
+                    to_persist[sys_name] = entry
+                    if SystemFinderAPI._spansh_pp_should_replace_cache(entry, pp_cache.get(sys_name)):
                         pp_cache[sys_name] = entry
                         enrichment[sys_name] = entry
-                        to_persist[sys_name] = entry
             if to_persist:
                 SystemFinderAPI._store_powerplay_batch(to_persist)
 
@@ -2016,9 +2017,10 @@ class RingFinderSearchMixin:
             
             if response.status_code == 200:
                 data = response.json()
-                # EDSM returns a list, take the first match
-                if data and len(data) > 0:
-                    sys_info = data[0]
+                # EDSM returns a list that can hold other systems, so require the same name
+                wanted = system_name.strip().casefold()
+                sys_info = next((s for s in data or [] if str(s.get('name', '')).casefold() == wanted), None)
+                if sys_info:
                     if 'coords' in sys_info:
                         coords = {
                             'name': sys_info.get('name', system_name),

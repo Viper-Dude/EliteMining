@@ -465,7 +465,8 @@ class NewerStateTests(unittest.TestCase):
                 patch.object(SystemFinderAPI, '_store_powerplay_batch') as store:
             kept = AcquisitionMixin._acq_drop_no_longer_unoccupied(nearby)
         self.assertEqual(list(kept), ['Still'])
-        self.assertEqual(list(store.call_args.args[0]), ['Still'])  # only Spansh's newer entries saved
+        # all go to the writer, which skips what is older than the stored row
+        self.assertEqual(list(store.call_args.args[0]), ['Changed', 'Still'])
 
     def test_older_saved_state_loses_to_spansh(self):
         nearby = {'Sys': {'controlling_power': '', 'power_state': 'Unoccupied',

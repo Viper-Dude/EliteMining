@@ -1051,8 +1051,8 @@ class UserDatabase:
                 galaxy_systems = set()
                 try:
                     from pathlib import Path
-                    script_dir = Path(__file__).parent
-                    galaxy_db_path = script_dir / "data" / "galaxy_systems.db"
+                    from app_utils import get_app_data_dir
+                    galaxy_db_path = Path(get_app_data_dir()) / "data" / "galaxy_systems.db"
                     if galaxy_db_path.exists():
                         with sqlite3.connect(str(galaxy_db_path)) as galaxy_conn:
                             galaxy_cursor = galaxy_conn.cursor()

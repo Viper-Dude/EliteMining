@@ -17,6 +17,8 @@ from datetime import datetime, timedelta
 import threading
 import time
 
+from app_utils import get_app_data_dir
+
 class LocalSystemsDatabase:
     """Manages local systems database for spatial searches"""
     
@@ -27,8 +29,8 @@ class LocalSystemsDatabase:
             cache_dir: Directory to store database files. If None, uses app data directory.
         """
         # Try to find bundled database first (installed with app)
-        script_dir = Path(__file__).parent
-        bundled_db_path = script_dir / "data" / "galaxy_systems.db"
+        # Not Path(__file__): in the packaged app that is a temporary extraction folder
+        bundled_db_path = Path(get_app_data_dir()) / "data" / "galaxy_systems.db"
         
         if bundled_db_path.exists():
             # Use bundled database (no cache dir needed)
@@ -362,7 +364,7 @@ class LocalSystemsDatabase:
         try:
             conn = sqlite3.connect(str(self.db_path))
             cursor = conn.cursor()
-            cursor.execute("SELECT x, y, z FROM systems WHERE name = ?", (system_name,))
+            cursor.execute("SELECT x, y, z FROM systems WHERE name = ? COLLATE NOCASE", (system_name,))
             row = cursor.fetchone()
             conn.close()
             if row:

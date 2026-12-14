@@ -41,6 +41,9 @@ Type: files; Name: "{app}\Doc\EliteMining VoiceAttack Commands v5.7.5.pdf"
 ; Test presets shipped by mistake in v5.8.3
 Type: files; Name: "{app}\app\Ship Presets\Copperhead TEst.json"
 Type: files; Name: "{app}\app\Ship Presets\Copperhead Test build.json"
+; Side files of an older galaxy database must not be applied to the replacement
+Type: files; Name: "{app}\app\data\galaxy_systems.db-wal"
+Type: files; Name: "{app}\app\data\galaxy_systems.db-shm"
 ; NOTE: Never delete profile files - user's choice what to keep
 ; The app handles profile version detection and keybind preservation
 ; v4.7.6+: Clean EliteAPI folder completely to ensure fresh install of all files (only if user confirmed)

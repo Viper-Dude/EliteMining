@@ -87,7 +87,7 @@ class CacheIndexChecks(unittest.TestCase):
         cases = [
             ('app/marketplace_api.py', 'LOWER(c.commodity_name)',
              ('platinum', 'Platinum', self.old), self.indexes[0]),
-            ('app/system_finder_api.py', ' WHERE system_name = ? COLLATE NOCASE',
+            ('app/system_finder_api.py', ' WHERE system_name COLLATE NOCASE IN',
              ('sOl',), self.indexes[1]),
         ]
         with closing(sqlite3.connect(self.path)) as conn:
@@ -96,7 +96,7 @@ class CacheIndexChecks(unittest.TestCase):
                 query = next(n.value for n in ast.walk(tree)
                              if isinstance(n, ast.Constant) and isinstance(n.value, str)
                              and n.value.lstrip().startswith('SELECT') and marker in n.value)
-                plan = conn.execute('EXPLAIN QUERY PLAN ' + query, args).fetchall()
+                plan = conn.execute('EXPLAIN QUERY PLAN ' + query.replace('{}', '?'), args).fetchall()
                 self.assertTrue(any(index in row[-1] for row in plan), plan)
 
     def test_fresh_cache_uses_indexes_for_actual_queries(self):

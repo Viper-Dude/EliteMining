@@ -814,7 +814,7 @@ class PowerPlayAfterDisplayTests(unittest.TestCase):
         self.api._fetch_spansh_powerplay_backfill.assert_called_once()
         self.assertEqual(self.api._fetch_spansh_powerplay_backfill.call_args[0], ('Sol', 50))
         stored, = self.api._store_powerplay_batch.call_args[0]
-        self.assertEqual(set(stored), {'Newer'})
+        self.assertEqual(set(stored), {'Newer', 'Older'})  # the writer skips what is older
 
     def test_no_request_or_no_rows_starts_no_lookup(self):
         self.run_backfill()

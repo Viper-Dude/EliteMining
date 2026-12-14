@@ -14,6 +14,14 @@ python app/create_release.py
 - Output ZIP in `Output/` directory
 - `app/create_release.py` builds the VoiceAttack binding reader (`dotnet build tools/va_profile_reader -c Release`, needs the .NET SDK) and aborts if that fails. The installer and ZIP ship its output, without the `.pdb`, to `Configurator\va_profile_reader\`.
 
+## Galaxy Database Refresh
+
+Before a release, when new colonies matter (each refresh grows the repository by the size of the file):
+
+1. Run `app\.venv\Scripts\python.exe scripts\build_galaxy_db.py`. It downloads about 550 MB from EDSM and builds in a temp folder.
+2. Check that the last line says `READY` and the counts look sensible.
+3. Close the app and copy the built `galaxy_systems.db` over `app\data\galaxy_systems.db`.
+
 ## Splash Version Labels
 
 - Set `NEW_VERSION` in `scripts/update_version.py` and run that script before `app/create_release.py`.

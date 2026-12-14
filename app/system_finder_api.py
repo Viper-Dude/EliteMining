@@ -13,6 +13,7 @@ import datetime
 from typing import List, Dict, Optional, Tuple
 
 from localization import t
+import edsm_powerplay
 import system_info_cache
 
 log = logging.getLogger(__name__)
@@ -37,6 +38,11 @@ class SystemFinderAPI:
 
     # Set from main.py after EDDN listener starts — enables local powerplay cache lookups
     EDDN_CACHE_PATH = None
+    # EDSM's daily PowerPlay data, set from main.py. Only read: it fills gaps and refreshes stale entries.
+    EDSM_PP_PATH = None
+
+    _PP_LOOKUP_SQL = ('SELECT system_name, controlling_power, power_state, updated_at FROM system_powerplay'
+                      ' WHERE system_name COLLATE NOCASE IN ({})')
 
     # Frontier's own journal/EDDN ControllingPower field abbreviates this one Power's name
     # (unlike every other Power, which is written out in full) — and Spansh's own dataset
@@ -84,7 +90,8 @@ class SystemFinderAPI:
           sentinel) despite a known power_state - EDDN's own PowerplayState events often omit
           ControllingPower for Unoccupied systems, since Frontier doesn't always attach a
           contesting-power hint. That's not "stale", it's incomplete, and Spansh may know the
-          power name EDDN never provided - so patch it in regardless of which updated_at wins.
+          power name EDDN never provided - so patch it in regardless of which updated_at wins,
+          unless Spansh reports a different state, which would undo the newer one.
         """
         if not cached_entry:
             return True
@@ -92,35 +99,68 @@ class SystemFinderAPI:
             return True
         cached_power = cached_entry.get('controlling_power')
         spansh_power = spansh_entry.get('controlling_power')
-        if not cached_power and cached_power != '~none~' and spansh_power:
-            return True
+        if not cached_power and spansh_power:
+            cached_state = cached_entry.get('power_state')
+            return not cached_state or cached_state == spansh_entry.get('power_state')
         return False
 
     @classmethod
     def _batch_get_powerplay(cls, system_names: List[str]) -> Dict[str, Dict]:
         """
-        Query local EDDN powerplay cache for a list of systems in one SQL call.
-        Returns {system_name: {controlling_power, power_state}} for hits only.
+        Query local EDDN powerplay cache for a list of systems in one SQL call,
+        merged with EDSM's daily data (newest wins).
+        Returns {system_name: {controlling_power, power_state}} for hits only, keyed
+        as the caller spelled each name.
         Falls back to empty dict if cache unavailable.
         """
         if not cls.EDDN_CACHE_PATH or not system_names:
             return {}
         try:
-            placeholders = ','.join('?' * len(system_names))
             with sqlite3.connect(cls.EDDN_CACHE_PATH) as conn:
-                rows = conn.execute(
-                    f'SELECT system_name, controlling_power, power_state, updated_at FROM system_powerplay'
-                    f' WHERE system_name IN ({placeholders}) COLLATE NOCASE',
-                    system_names
-                ).fetchall()
-            return {
-                row[0]: {'controlling_power': cls._normalize_power_name(row[1]), 'power_state': row[2], 'updated_at': row[3]}
-                for row in rows if row[1] or row[2]  # keep rows with a known power OR state -
-                # a blank controlling_power is expected/correct for Unoccupied, not "no data"
-            }
+                rows = conn.execute(cls._PP_LOOKUP_SQL.format(','.join('?' * len(system_names))),
+                                    system_names).fetchall()
         except Exception as e:
             log.debug(f"[SYSTEM_FINDER] EDDN powerplay batch lookup error: {e}")
             return {}
+        own = {}
+        for name, power, state, updated_at in rows:
+            # A blank controlling_power is expected/correct for Unoccupied, not "no data"
+            if not (power or state):
+                continue
+            key = name.casefold()
+            if key not in own or cls._is_newer(updated_at, own[key]['updated_at']):
+                own[key] = {'controlling_power': cls._normalize_power_name(power), 'power_state': state,
+                            'updated_at': updated_at}
+        from_file = edsm_powerplay.read(cls.EDSM_PP_PATH, system_names)
+        result = {}
+        for name in system_names:
+            if not name:
+                continue
+            key = name.casefold()
+            entry = cls._merge_file_powerplay(own.get(key), from_file.get(key))
+            if entry:
+                result[name] = dict(entry)
+        return result
+
+    @classmethod
+    def _merge_file_powerplay(cls, own: Optional[Dict], from_file: Optional[Dict]) -> Optional[Dict]:
+        """The app's own entry and EDSM's, newest first. EDSM names no power for a system
+        with several powers, so a known name survives only while that power is still listed."""
+        if not from_file:
+            return own
+        file_entry = {key: from_file[key] for key in ('controlling_power', 'power_state', 'updated_at')}
+        if not own:
+            return file_entry
+        own_power = own['controlling_power']
+        same_state = own['power_state'] == file_entry['power_state']
+        if cls._is_newer(file_entry['updated_at'], own['updated_at']):
+            if (not file_entry['controlling_power'] and same_state and own_power
+                    and (own_power == '~none~' or own_power in from_file['powers'])):
+                return {**file_entry, 'controlling_power': own_power}
+            return file_entry
+        if not own_power and file_entry['controlling_power'] and same_state:
+            return {**own, 'controlling_power': file_entry['controlling_power']}
+        return own
 
     # Timeout for best-effort enrichment calls that the user can interrupt via Stop —
     # kept short so a slow Spansh response doesn't hold up the UI past what Stop implies.
@@ -269,14 +309,15 @@ class SystemFinderAPI:
         if not spansh_pp:
             return spansh_pp
         cache = cls._batch_get_powerplay(list(spansh_pp))
-        merged, to_persist = {}, {}
+        merged = {}
         for name, entry in spansh_pp.items():
             cached = cache.get(name)
             if cls._spansh_pp_should_replace_cache(entry, cached):
-                merged[name] = to_persist[name] = entry
+                merged[name] = entry
             else:
                 merged[name] = {**entry, **cached}
-        cls._store_powerplay_batch(to_persist)
+        # All of them: cached also holds EDSM's data, the writer compares with what is stored
+        cls._store_powerplay_batch(spansh_pp)
         return merged
 
     @classmethod
@@ -291,19 +332,32 @@ class SystemFinderAPI:
             return
         try:
             with sqlite3.connect(cls.EDDN_CACHE_PATH) as conn:
+                # Hold the write lock so the freshness check can't go stale before the write
+                conn.execute('BEGIN IMMEDIATE')
                 for system_name, entry in pp_systems.items():
                     # Preserve any 'powers' list already captured from EDDN — Spansh's
                     # systems-search doesn't return the contesting powers list.
                     existing = conn.execute(
-                        'SELECT powers FROM system_powerplay WHERE system_name = ?', (system_name,)
+                        'SELECT powers, controlling_power, power_state, updated_at FROM system_powerplay '
+                        'WHERE system_name = ?', (system_name,)
                     ).fetchone()
+                    power = entry.get('controlling_power', '')
+                    state = entry.get('power_state', '')
+                    if existing:
+                        stored = system_info_cache.normalize_timestamp(existing[3])
+                        incoming = system_info_cache.normalize_timestamp(entry.get('updated_at'))
+                        if stored and (not incoming or stored > incoming):
+                            # Newer data stays; an older entry may only supply a missing power name
+                            if power and not existing[1] and state == existing[2]:
+                                conn.execute('UPDATE system_powerplay SET controlling_power = ? '
+                                             'WHERE system_name = ?', (power, system_name))
+                            continue
                     powers_json = existing[0] if existing else None
                     conn.execute(
                         'INSERT OR REPLACE INTO system_powerplay '
                         '(system_name, controlling_power, power_state, powers, updated_at) '
                         'VALUES (?, ?, ?, ?, ?)',
-                        (system_name, entry.get('controlling_power', ''), entry.get('power_state', ''),
-                         powers_json, entry.get('updated_at', ''))
+                        (system_name, power, state, powers_json, entry.get('updated_at', ''))
                     )
                 conn.commit()
         except Exception as e:
@@ -405,21 +459,10 @@ class SystemFinderAPI:
 
     @classmethod
     def _get_powerplay_from_cache(cls, system_name: str) -> Optional[Dict]:
-        """Single-system EDDN powerplay cache lookup. Returns None if not cached."""
-        if not cls.EDDN_CACHE_PATH:
+        """Single-system powerplay lookup. Returns None if unknown."""
+        if not system_name:
             return None
-        try:
-            with sqlite3.connect(cls.EDDN_CACHE_PATH) as conn:
-                row = conn.execute(
-                    'SELECT controlling_power, power_state, updated_at FROM system_powerplay'
-                    ' WHERE system_name = ? COLLATE NOCASE',
-                    (system_name,)
-                ).fetchone()
-            if row and (row[0] or row[1]):
-                return {'controlling_power': cls._normalize_power_name(row[0]), 'power_state': row[1], 'updated_at': row[2]}
-        except Exception as e:
-            log.debug(f"[SYSTEM_FINDER] EDDN powerplay lookup error: {e}")
-        return None
+        return cls._batch_get_powerplay([system_name]).get(system_name)
 
     # Actual Inara HTML: <span class="bigger"><span class="positive">Stronghold</span></span>
     # The nested span inside "bigger" requires (?:<[^>]+>)? to skip the inner tag.
@@ -586,8 +629,9 @@ class SystemFinderAPI:
                 ).fetchone()
                 if existing and info_ts and not cls._is_newer(info_ts, existing[3]):
                     # A newer report (EDDN or the player's own jump) is already stored
-                    return {'controlling_power': cls._normalize_power_name(existing[1]),
-                            'power_state': existing[2], 'updated_at': existing[3], 'system_info': stored_info}
+                    own = {'controlling_power': cls._normalize_power_name(existing[1]),
+                           'power_state': existing[2], 'updated_at': existing[3]}
+                    return {**(cls._get_powerplay_from_cache(system_name) or own), 'system_info': stored_info}
                 powers_json = existing[0] if existing else None
                 conn.execute(
                     'INSERT OR REPLACE INTO system_powerplay '
@@ -596,8 +640,8 @@ class SystemFinderAPI:
                     (system_name, controlling_power, power_state, powers_json, timestamp)
                 )
                 conn.commit()
-            return {'controlling_power': controlling_power, 'power_state': power_state, 'updated_at': timestamp,
-                    'system_info': stored_info}
+            own = {'controlling_power': controlling_power, 'power_state': power_state, 'updated_at': timestamp}
+            return {**(cls._get_powerplay_from_cache(system_name) or own), 'system_info': stored_info}
         except Exception as e:
             log.debug(f"[POWERPLAY] Inara fetch error for {system_name!r}: {e}")
             return None
@@ -683,11 +727,13 @@ class SystemFinderAPI:
             system_names = [s.get('name', '') for s in results if s.get('name')]
             pp_cache = cls._batch_get_powerplay(system_names)
 
-            # The indexed search already returned Powerplay data for these nearby systems.
-            if indexed_states:
+            # The search already returned Spansh's Powerplay data for these systems. Local-only
+            # states are matched against the saved data alone.
+            if indexed_states or not pp_states:
+                wanted_states = indexed_states or cls.SPANSH_BACKED_PP_STATES
                 to_persist = {}
                 for system in results:
-                    if system.get('power_state') not in indexed_states or not system.get('name'):
+                    if system.get('power_state') not in wanted_states or not system.get('name'):
                         continue
                     sys_name = system['name']
                     entry = {
@@ -696,26 +742,9 @@ class SystemFinderAPI:
                         'power_state': system['power_state'],
                         'updated_at': system.get('updated_at', ''),
                     }
-                    cached = pp_cache.get(sys_name)
-                    if cls._spansh_pp_should_replace_cache(entry, cached):
+                    to_persist[sys_name] = entry
+                    if cls._spansh_pp_should_replace_cache(entry, pp_cache.get(sys_name)):
                         pp_cache[sys_name] = entry
-                        to_persist[sys_name] = entry
-                if to_persist:
-                    cls._store_powerplay_batch(to_persist)
-            elif not pp_states:
-                # No PP State filter active — still backfill Spansh's own Exploited/Fortified/
-                # Stronghold/Unoccupied data (the 4 states Spansh reliably indexes) for rows
-                # where the EDDN cache has nothing newer, mirroring Ring Finder's behavior.
-                spansh_pp = cls._fetch_spansh_powerplay_backfill(
-                    reference_system, float('inf'), is_cancelled=is_cancelled)
-                to_persist = {}
-                for sys_name, entry in spansh_pp.items():
-                    if sys_name not in system_names:
-                        continue
-                    cached = pp_cache.get(sys_name)
-                    if cls._spansh_pp_should_replace_cache(entry, cached):
-                        pp_cache[sys_name] = entry
-                        to_persist[sys_name] = entry
                 if to_persist:
                     cls._store_powerplay_batch(to_persist)
 
@@ -728,6 +757,10 @@ class SystemFinderAPI:
 
             if pp_states:
                 converted = [c for c in converted if c.get('power_state') in pp_states]
+            power = filters.get('power', 'Any')
+            if power and power != 'Any':
+                # Newer data can name a different controller from the one Spansh matched
+                converted = [c for c in converted if c.get('power') in (power, None, '', '~none~')]
             if bgs_states:
                 converted = [c for c in converted
                              if c.get('active_states') is None or bgs_states.intersection(c['active_states'])]
@@ -1083,6 +1116,15 @@ class SystemFinderAPI:
                 return None
             
             cached_pp = cls._get_powerplay_from_cache(system_name)
+            spansh_entry = {
+                'controlling_power': cls._normalize_power_name(
+                    system.get('controlling_power') or (system.get('power') or [None])[0]),
+                'power_state': system.get('power_state'),
+                'updated_at': system.get('updated_at', ''),
+            }
+            if (cached_pp and spansh_entry['power_state']
+                    and cls._spansh_pp_should_replace_cache(spansh_entry, cached_pp)):
+                cached_pp = spansh_entry
             pp_cache = {system['name']: cached_pp} if cached_pp else {}
             info_cache = system_info_cache.batch_get(cls.EDDN_CACHE_PATH, [system['name']])
             return cls._convert_spansh_system(system, pp_cache, info_cache)

@@ -2056,8 +2056,8 @@ class CommodityMarketTabMixin:
             cached = cached_pp_data.get(sys_name)
             if SystemFinderAPI._spansh_pp_should_replace_cache(entry, cached):
                 newer_pp[sys_name] = entry
-        if newer_pp:
-            SystemFinderAPI._store_powerplay_batch(newer_pp)
+        # All of them: the cached data also holds EDSM's, the writer compares with what is stored
+        SystemFinderAPI._store_powerplay_batch(spansh_pp)
         if is_cancelled():
             log.info("[POWERPLAY] Commodity Market Powerplay fill-in stopped: a newer search started")
             return

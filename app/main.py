@@ -794,10 +794,14 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         # Make the EDDN cache path available to MarketplaceAPI and SystemFinderAPI
         from marketplace_api import MarketplaceAPI
         MarketplaceAPI.EDDN_CACHE_PATH = eddn_cache_path
+        MarketplaceAPI.USER_DB_PATH = self.cargo_monitor.user_db.db_path
         from system_finder_api import SystemFinderAPI
         SystemFinderAPI.EDDN_CACHE_PATH = eddn_cache_path
         import service_status
         service_status.status_callback = self._queue_search_service_status
+        import edsm_powerplay
+        SystemFinderAPI.EDSM_PP_PATH = os.path.join(get_app_data_dir(), "data", "edsm_powerplay.db")
+        edsm_powerplay.start(SystemFinderAPI.EDSM_PP_PATH, SystemFinderAPI._normalize_power_name)
 
         # Wire the EDDN cache path into the live journal parser so every FSDJump the player
         # makes is also written directly to system_powerplay (no EDDN round-trip needed).

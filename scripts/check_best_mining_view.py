@@ -322,7 +322,7 @@ class BuyerSearchTests(unittest.TestCase):
             if path.endswith('/commodities/imports'):
                 return [{'commodityName': 'platinum', 'marketId': 7, 'stationName': 'Dock', 'sellPrice': 300}]
             return []
-        with patch.dict(marketplace_api._system_coords_cache, {'Ref Sys': (1.0, 2.0, 3.0)}), \
+        with patch.dict(marketplace_api._system_coords_cache, {'ref sys': (1.0, 2.0, 3.0)}), \
                 patch.dict(marketplace_api._short_cache, clear=True), \
                 patch.object(MarketplaceAPI, '_fetch_ardent', side_effect=ardent), \
                 patch.object(MarketplaceAPI, '_fetch_spansh_nearby', return_value=[]), \
