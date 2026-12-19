@@ -87,6 +87,7 @@ def make_view(reference='HIP 39418'):
     v._sm_volcanic_var = Var(True)
     v._sm_favourites_only_var = Var(False)
     v._sm_mined_only_var = Var(True)
+    v._sm_acquisition_var = Var(False)
     v._sm_control = Mock(running=False)
     v._sm_refresh_controls = Mock()
     v._sm_sorter = Mock()
@@ -138,6 +139,16 @@ class PayloadTests(unittest.TestCase):
         self.assertNotIn('No volcanism', f['volcanism_type']['value'])
         self.assertEqual(len(f['volcanism_type']['value']), 21)
         self.assertEqual(len(set(VOLCANIC_TYPES)), 21)
+
+    def test_power_filter_uses_spansh_spelling_and_both_states(self):
+        f = SurfaceMiningMixin._sm_payload('Sol', 30, '', False, 0, 'Arissa Lavigny-Duval')['filters']
+        self.assertEqual(f['system_controlling_power'], {'value': ['A. Lavigny-Duval']})
+        self.assertEqual(f['system_power_state'], {'value': ['Fortified', 'Stronghold']})
+        f = SurfaceMiningMixin._sm_payload('Sol', 30, '', False, 0, 'Nakato Kaine')['filters']
+        self.assertEqual(f['system_controlling_power'], {'value': ['Nakato Kaine']})
+        plain = SurfaceMiningMixin._sm_payload('Sol', 30, '', False, 0)['filters']
+        self.assertNotIn('system_controlling_power', plain)
+        self.assertNotIn('system_power_state', plain)
 
 
 class RowTests(unittest.TestCase):
@@ -344,6 +355,133 @@ class JournalTests(unittest.TestCase):
             self.assertIn(value, set(VOLCANIC_TYPES) | {'No volcanism'})
 
 
+class AcquisitionFilterTests(unittest.TestCase):
+    POWER = 'Nakato Kaine'
+
+    def mine(self, name, distance, system, state='Fortified', power=POWER):
+        return body(name, distance, system=system, system_controlling_power=power, system_power_state=state)
+
+    def run_worker(self, v, responses, cached=None, power=POWER):
+        control = Mock()
+        control.is_cancelled.return_value = False
+        with patch.object(surface_mining_view, 'tracked_request', side_effect=responses), \
+                patch.object(surface_mining_view.time, 'sleep'), \
+                patch('system_finder_api.SystemFinderAPI._batch_get_powerplay', return_value=cached or {}):
+            v._surface_bodies_worker('HIP 39418', 30.0, '', False, control, acquisition_power=power)
+        rows, callback = control.complete.call_args.args
+        v._sm_fill = Mock()
+        callback(rows)
+        return rows
+
+    def test_range_depends_on_state_and_power_spelling(self):
+        ok = SurfaceMiningMixin._sm_in_acquisition_range
+        self.assertTrue(ok(self.POWER, 'Fortified', 20.0, self.POWER))
+        self.assertFalse(ok(self.POWER, 'Fortified', 20.1, self.POWER))
+        self.assertTrue(ok(self.POWER, 'Stronghold', 30.0, self.POWER))
+        self.assertFalse(ok(self.POWER, 'Stronghold', 30.1, self.POWER))
+        self.assertFalse(ok(self.POWER, 'Exploited', 5.0, self.POWER))
+        self.assertFalse(ok(self.POWER, 'Fortified', None, self.POWER))
+        self.assertFalse(ok('Zemina Torval', 'Fortified', 5.0, self.POWER))
+        self.assertTrue(ok('A. Lavigny-Duval', 'Fortified', 10.0, 'Arissa Lavigny-Duval'))
+
+    def test_fortified_beyond_20_ly_is_dropped_and_stronghold_kept(self):
+        v = make_view()
+        rows = self.run_worker(v, [response([self.mine('A 1', 15.0, 'A'), self.mine('B 1', 25.0, 'B'),
+                                             self.mine('C 1', 28.0, 'C', state='Stronghold')])])
+        self.assertEqual([r['system'] for r in rows], ['A', 'C'])
+        self.assertEqual(v._sm['hint'], '')
+
+    def test_saved_body_in_a_system_spansh_did_not_confirm_is_left_out(self):
+        v = make_view()
+        v.user_db.upsert_surface_bodies([saved_body('Old Sys', '2 a', 5.0)])
+        rows = self.run_worker(v, [response([self.mine('A 1', 15.0, 'A')])],
+                               cached={'Old Sys': {'controlling_power': self.POWER, 'power_state': 'Fortified'}})
+        self.assertEqual([r['system'] for r in rows], ['A'])
+
+    def test_row_cap_applies_after_the_filter(self):
+        v = make_view()
+        v.user_db.upsert_surface_bodies([saved_body('Old Sys', '2 a', 5.0)])
+        with patch.object(SurfaceMiningMixin, 'SM_MAX_ROWS', 1):
+            rows = self.run_worker(v, [response([self.mine('A 1', 15.0, 'A')])])
+        self.assertEqual([r['system'] for r in rows], ['A'])
+
+    def test_empty_answer_gives_acquisition_hint(self):
+        v = make_view()
+        rows = self.run_worker(v, [response([])])
+        self.assertEqual(rows, [])
+        self.assertIn(self.POWER, v._sm['hint'])
+        self.assertIn('HIP 39418', v._sm['hint'])
+
+    def test_spansh_down_falls_back_to_the_saved_powerplay_state(self):
+        v = make_view()
+        v.user_db.upsert_surface_bodies([saved_body('Near', '1 a', 15.0), saved_body('Far', '1 a', 25.0),
+                                         saved_body('Other', '1 a', 5.0)])
+        cached = {'Near': {'controlling_power': self.POWER, 'power_state': 'Fortified'},
+                  'Far': {'controlling_power': self.POWER, 'power_state': 'Fortified'},
+                  'Other': {'controlling_power': 'Zemina Torval', 'power_state': 'Fortified'}}
+        rows = self.run_worker(v, [requests.exceptions.ConnectionError('down')], cached=cached)
+        self.assertEqual([r['system'] for r in rows], ['Near'])
+        self.assertIn('Spansh', v._sm['hint'])
+
+    def test_later_page_failure_keeps_rows_and_says_incomplete(self):
+        v = make_view()
+        with patch.object(SurfaceMiningMixin, 'SM_PAGE_SIZE', 2):
+            rows = self.run_worker(v, [response([self.mine('A 1', 1.0, 'A'), self.mine('B 1', 2.0, 'B')]),
+                                       requests.exceptions.ConnectionError('down')])
+        self.assertEqual([r['system'] for r in rows], ['A', 'B'])
+        self.assertIn('incomplete', v._sm['hint'])
+
+    def test_start_without_a_power_gives_hint_and_no_worker(self):
+        v = make_view()
+        v._sm_acquisition_var.set(True)
+        with patch('config.load_player_power', return_value='Select your pledge...'), \
+                patch('surface_mining_view.threading.Thread') as thread:
+            v._sm_start()
+        thread.assert_not_called()
+        self.assertTrue(v._sm['hint'])
+
+    def test_start_uses_the_acquisition_range_not_max_distance(self):
+        v = make_view()
+        v._sm_spin = Mock()
+        v._sm_acquisition_var.set(True)
+        v._sm_mined_only_var.set(False)
+        v._sm_distance_var.set('10')
+        with patch('config.load_player_power', return_value=self.POWER), \
+                patch('surface_mining_view.threading.Thread') as thread:
+            v._sm_start()
+        args = thread.call_args.kwargs['args']
+        self.assertEqual(args[2], 30.0)
+        self.assertEqual(args[-1], self.POWER)
+
+    def test_acquisition_and_saved_only_boxes_exclude_each_other(self):
+        v = make_view()
+        v._sm_distance_combo = Mock()
+        v._sm_favourites_only_var.set(True)
+        v._sm_mined_only_var.set(True)
+        v._sm_acquisition_var.set(True)
+        with patch('config.save_surface_mining_filters'):
+            v._sm_on_acquisition_changed()
+            self.assertEqual((v._sm_favourites_only_var.get(), v._sm_mined_only_var.get()), (False, False))
+            v._sm_distance_combo.configure.assert_called_with(state='disabled')
+            v._sm_favourites_only_var.set(True)
+            v._sm_mined_only_var.set(True)
+            v._sm_on_only_changed()
+            self.assertFalse(v._sm_acquisition_var.get())
+            v._sm_favourites_only_var.set(False)
+            v._sm_on_only_changed()
+            self.assertTrue(v._sm_mined_only_var.get())
+            self.assertFalse(v._sm_acquisition_var.get())
+
+    def test_row_menu_entry_starts_acquisition_for_the_row_system(self):
+        v = make_view()
+        v._acq_start = Mock()
+        v._sm_show_acquisition('Col 285 Sector WA-D c13-12')
+        v._acq_start.assert_called_once_with('Col 285 Sector WA-D c13-12')
+        v._acq_start.reset_mock()
+        v._sm_show_acquisition('')
+        v._acq_start.assert_not_called()
+
+
 class RunTests(unittest.TestCase):
     def test_start_runs_worker_with_inputs(self):
         v = make_view()
@@ -353,7 +491,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual(v._results_view_var.value, 'surface_mining')
         args = thread.call_args.kwargs['args']
         self.assertEqual(args[1:5], ('HIP 39418', 30.0, ['Rocky body', 'Icy body'], True))
-        self.assertEqual(args[6:], (False, True))
+        self.assertEqual(args[6:], (False, True, ''))
 
     def test_no_reference_gives_hint_and_no_worker(self):
         v = make_view(reference='')

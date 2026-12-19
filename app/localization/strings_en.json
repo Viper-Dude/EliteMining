@@ -417,6 +417,10 @@
     "surface_col_mined": "Mined",
     "surface_favourites_only": "Favourites only",
     "surface_mined_only": "Mined only",
+    "surface_acquisition_only": "My power's acquisition systems",
+    "surface_mining_pick_power": "Pick your power first: set My Power in Star Systems or Merit Miner.",
+    "surface_mining_incomplete": "Spansh stopped answering, so this list may be incomplete.",
+    "surface_mining_none_acquisition": "No surface mining bodies found in {power} Fortified systems within 20 Ly or Stronghold systems within 30 Ly of {system}.",
     "surface_mining_none_saved": "None of your favourite or mined bodies match these filters.",
     "surface_body_types": {
       "Rocky body": "Rocky",

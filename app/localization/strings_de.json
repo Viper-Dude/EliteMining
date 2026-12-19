@@ -417,6 +417,10 @@
     "surface_col_mined": "Abgebaut",
     "surface_favourites_only": "Nur Favoriten",
     "surface_mined_only": "Nur abgebaut",
+    "surface_acquisition_only": "Übernahme-Systeme meiner Macht",
+    "surface_mining_pick_power": "Wählen Sie zuerst Ihre Macht: Meine Macht in Sternensysteme oder Verdienst-Mining.",
+    "surface_mining_incomplete": "Spansh hat nicht mehr geantwortet, daher ist die Liste möglicherweise unvollständig.",
+    "surface_mining_none_acquisition": "Keine Körper mit Abbauorten in befestigten Systemen von {power} innerhalb von 20 Ly oder Hochburg-Systemen innerhalb von 30 Ly um {system} gefunden.",
     "surface_mining_none_saved": "Keiner Ihrer favorisierten oder abgebauten Körper passt zu diesen Filtern.",
     "surface_body_types": {
       "Rocky body": "Felsig",

@@ -233,6 +233,21 @@ class PowerAndMenuTests(unittest.TestCase):
         self.assertNotIn("self._ctx_idx['acquisition'], state=", src)
 
 
+class SurfaceMineralPickerTests(unittest.TestCase):
+    def test_picker_offers_every_surface_mineral_and_each_maps_back(self):
+        from core.constants import SURFACE_COMMODITIES
+        source = (ROOT / 'app' / 'acquisition_view.py').read_text(encoding='utf-8')
+        self.assertIn('{self._format_material_for_display(m) for m in SURFACE_COMMODITIES}', source)
+        for lang in ('en', 'de'):
+            data = json.loads((ROOT / 'app' / 'localization' / f'materials_{lang}.json').read_text(encoding='utf-8'))
+            names, to_english = data['names'], data['to_english']
+            for mineral in SURFACE_COMMODITIES:
+                shown = names.get(mineral, mineral)
+                self.assertEqual(to_english.get(shown, shown), mineral, (lang, mineral))
+        self.assertIn('Diamond', SURFACE_COMMODITIES)
+        self.assertNotIn('Low Temperature Diamonds', SURFACE_COMMODITIES)
+
+
 class ViewClickTests(unittest.TestCase):
     def make(self, shown='', selected=None, reference=''):
         v = make_view(shown)

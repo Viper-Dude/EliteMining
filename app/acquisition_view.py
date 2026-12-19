@@ -9,7 +9,7 @@ from tkinter import ttk
 
 from carrier_names import station_display_name
 from column_visibility_helper import displayed_column
-from core.constants import MENU_COLORS
+from core.constants import MENU_COLORS, SURFACE_COMMODITIES
 from ui.checkbox_dropdown import CheckboxDropdown
 from ui.search_control import SearchControl
 from ui.striped_treeview import StripedTreeview
@@ -104,6 +104,7 @@ class AcquisitionMixin:
         available = self._get_available_materials()
         extra = {self._format_material_for_display(m)
                  for ring, mins in self.NON_HOTSPOT_RING_MINERALS.items() if ring != 'Icy' for m in mins}
+        extra |= {self._format_material_for_display(m) for m in SURFACE_COMMODITIES}
         self._acq_mineral_combo = CheckboxDropdown(
             top_row, {label: label for label in sorted(set(available[1:]) | extra)},
             self._acq_all_label, current_theme, load_ui_scale(), width=20, allow_clear=True,

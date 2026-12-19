@@ -13,7 +13,7 @@ from tkinter import ttk
 import requests
 
 import asteroid_log
-from acquisition_view import _OverlayStatus
+from acquisition_view import AcquisitionMixin, _OverlayStatus
 from column_visibility_helper import displayed_column
 from core.constants import MENU_COLORS
 from service_status import tracked_request
@@ -123,10 +123,14 @@ class SurfaceMiningMixin:
         self._sm_favourites_only_var = tk.BooleanVar(value=bool(saved.get('favourites_only', False)))
         self._sm_mined_only_var = tk.BooleanVar(value=bool(saved.get('mined_only', False)))
         self._sm_volcanic_var = tk.BooleanVar(value=bool(saved.get('volcanic_only', False)))
+        # Acquisition range needs the distance from the Reference System, which the saved-only boxes ignore
+        self._sm_acquisition_var = tk.BooleanVar(value=bool(saved.get('acquisition_only', False))
+                                                 and not self._sm_only_saved())
         for text_key, var, command in (
                 ('ring_finder.surface_favourites_only', self._sm_favourites_only_var, self._sm_on_only_changed),
                 ('ring_finder.surface_mined_only', self._sm_mined_only_var, self._sm_on_only_changed),
-                ('ring_finder.surface_volcanic_only', self._sm_volcanic_var, self._sm_save_filters)):
+                ('ring_finder.surface_volcanic_only', self._sm_volcanic_var, self._sm_save_filters),
+                ('ring_finder.surface_acquisition_only', self._sm_acquisition_var, self._sm_on_acquisition_changed)):
             ThemedCheckbutton(top_row, text=t(text_key), variable=var, command=command, bg=bg, fg=fg,
                               activebackground=bg, selectcolor=select_bg, relief="flat",
                               font=scaled_font(9)).pack(side="left", padx=(0, 12))
@@ -211,6 +215,8 @@ class SurfaceMiningMixin:
                                       command=lambda: self._sm_copy(selected_system()))
         self._sm_row_menu.add_command(label=t('context_menu.set_as_reference'),
                                       command=lambda: self._sm_set_reference(selected_system()))
+        self._sm_row_menu.add_command(label=t('context_menu.find_acquisition_targets'),
+                                      command=lambda: self._sm_show_acquisition(selected_system()))
         self._sm_row_menu.add_separator()
         open_menu = tk.Menu(self._sm_row_menu, tearoff=0, font=scaled_font(9), **menu_colors)
         open_menu.add_command(label=t('tabs.system_finder'),
@@ -255,16 +261,28 @@ class SurfaceMiningMixin:
                                      'body_types': self._sm_body_combo.selected(),
                                      'volcanic_only': bool(self._sm_volcanic_var.get()),
                                      'favourites_only': bool(self._sm_favourites_only_var.get()),
-                                     'mined_only': bool(self._sm_mined_only_var.get())})
+                                     'mined_only': bool(self._sm_mined_only_var.get()),
+                                     'acquisition_only': bool(self._sm_acquisition_var.get())})
 
     def _sm_only_saved(self) -> bool:
         return bool(self._sm_favourites_only_var.get() or self._sm_mined_only_var.get())
 
     def _sm_update_distance_state(self):
-        """Favourites only and Mined only show every matching body, so Max Distance is ignored."""
-        self._sm_distance_combo.configure(state="disabled" if self._sm_only_saved() else "readonly")
+        """Favourites only and Mined only show every matching body, and the acquisition filter
+        uses its own 20/30 Ly ranges, so Max Distance is ignored."""
+        ignored = self._sm_only_saved() or self._sm_acquisition_var.get()
+        self._sm_distance_combo.configure(state="disabled" if ignored else "readonly")
 
     def _sm_on_only_changed(self):
+        if self._sm_only_saved():
+            self._sm_acquisition_var.set(False)
+        self._sm_update_distance_state()
+        self._sm_save_filters()
+
+    def _sm_on_acquisition_changed(self):
+        if self._sm_acquisition_var.get():
+            self._sm_favourites_only_var.set(False)
+            self._sm_mined_only_var.set(False)
         self._sm_update_distance_state()
         self._sm_save_filters()
 
@@ -344,6 +362,16 @@ class SurfaceMiningMixin:
             max_distance = float(self._sm_distance_var.get())
         except (TypeError, ValueError):
             max_distance = 30.0
+        acquisition_power = ''
+        if self._sm_acquisition_var.get():
+            from config import load_player_power
+            from system_finder_api import ELITE_POWERS
+            acquisition_power = load_player_power()
+            if acquisition_power not in ELITE_POWERS[1:]:
+                sm.update(hint=t('ring_finder.surface_mining_pick_power'), count=0)
+                self._sm_fill([])
+                return
+            max_distance = max(AcquisitionMixin.ACQUISITION_RADIUS_BY_STATE.values())
         # Favourites only and Mined only list bodies at any distance, so none is "near"
         sm.update(busy=True, ran=True, hint='', count=0, near='' if self._sm_only_saved() else reference,
                   status=t('ring_finder.surface_mining_searching').format(system=reference))
@@ -359,12 +387,13 @@ class SurfaceMiningMixin:
         threading.Thread(target=control.run,
                          args=(self._surface_bodies_worker, reference, max_distance, self._sm_body_combo.selected(),
                                bool(self._sm_volcanic_var.get()), control,
-                               bool(self._sm_favourites_only_var.get()), bool(self._sm_mined_only_var.get())),
+                               bool(self._sm_favourites_only_var.get()), bool(self._sm_mined_only_var.get()),
+                               acquisition_power),
                          daemon=True).start()
 
     @classmethod
     def _sm_payload(cls, reference: str, max_distance: float, body_type: str | list[str], volcanic_only: bool,
-                    page: int) -> dict:
+                    page: int, power: str = '') -> dict:
         filters = {
             'distance': {'min': 0.0, 'max': float(max_distance)},
             'is_landable': {'value': True},
@@ -374,6 +403,12 @@ class SurfaceMiningMixin:
             filters['subtype'] = {'value': [body_type] if isinstance(body_type, str) else body_type}
         if volcanic_only:
             filters['volcanism_type'] = {'value': list(VOLCANIC_TYPES)}
+        if power:
+            from system_finder_api import SystemFinderAPI
+            # Spansh spells one Power differently from our list; the full name matches nothing
+            filters['system_controlling_power'] = {
+                'value': [SystemFinderAPI._POWER_NAME_ALIASES_REVERSE.get(power, power)]}
+            filters['system_power_state'] = {'value': list(AcquisitionMixin.ACQUISITION_RADIUS_BY_STATE)}
         return {'reference_system': reference, 'filters': filters,
                 'sort': [{'distance': {'direction': 'asc'}}], 'size': cls.SM_PAGE_SIZE, 'page': page}
 
@@ -425,20 +460,29 @@ class SurfaceMiningMixin:
         }
 
     def _surface_bodies_worker(self, reference: str, max_distance: float, body_type: str | list[str], volcanic_only: bool,
-                               control, favourites_only: bool = False, mined_only: bool = False):
+                               control, favourites_only: bool = False, mined_only: bool = False,
+                               acquisition_power: str = ''):
         """Background worker: Spansh bodies are saved to the user database, then the table
         shows every saved body in range, so earlier finds and the player's own scans are
         included and the search still works when Spansh doesn't answer. Favourites only and
-        Mined only list the player's own saved bodies at any distance, without Spansh."""
+        Mined only list the player's own saved bodies at any distance, without Spansh.
+        acquisition_power: only that Power's Fortified/Stronghold systems within 20/30 Ly;
+        Spansh's answer decides which systems qualify, and the saved PowerPlay state only
+        when Spansh gave nothing."""
         is_cancelled = control.is_cancelled
         only_saved = favourites_only or mined_only
         reference = self._resolve_spansh_system_name(reference, is_cancelled) or reference
         if only_saved:
             rows, error = [], ''
         else:
-            rows, error = self._sm_fetch_spansh(reference, max_distance, body_type, volcanic_only, control)
+            rows, error = self._sm_fetch_spansh(reference, max_distance, body_type, volcanic_only, control,
+                                                acquisition_power)
         if rows:
             self.user_db.upsert_surface_bodies([self._sm_to_db(r) for r in rows])
+        spansh_rows = rows
+        if acquisition_power:
+            rows = [r for r in rows
+                    if self._sm_in_acquisition_range(r['power'], r['power_state'], r['distance'], acquisition_power)]
         coords = None if is_cancelled() else self._lookup_system_coords(reference, is_cancelled=is_cancelled)
         mined = asteroid_log.surface_mined(self.user_db.db_path)
         if (coords or only_saved) and not is_cancelled():
@@ -446,30 +490,51 @@ class SurfaceMiningMixin:
                                                        volcanic_only, favourites_only=favourites_only)
             if mined_only:
                 saved = [s for s in saved if (s['system_name'].lower(), s['body_name'].lower()) in mined]
-            saved = saved[:self.SM_MAX_ROWS]
             spansh_by_key = {(r['system'].lower(), r['body'].lower()): r for r in rows}
             fresh_systems = {r['system'] for r in rows}
+            if acquisition_power and (spansh_rows or not error):
+                saved = [s for s in saved if s['system_name'] in fresh_systems]
             missing = sorted({s['system_name'] for s in saved} - fresh_systems)
             pp_by_system = {}
             if missing:
                 from system_finder_api import SystemFinderAPI
                 pp_by_system = SystemFinderAPI._batch_get_powerplay(missing) or {}
+            if acquisition_power:
+                saved = [s for s in saved if s['system_name'] in fresh_systems or self._sm_in_acquisition_range(
+                    (pp_by_system.get(s['system_name']) or {}).get('controlling_power', ''),
+                    (pp_by_system.get(s['system_name']) or {}).get('power_state', ''),
+                    s['distance'], acquisition_power)]
+            saved = saved[:self.SM_MAX_ROWS]
             rows = [self._sm_from_db(s, spansh_by_key, pp_by_system) for s in saved]
         for r in rows:
             entry = mined.get((r['system'].lower(), (r['body'] or '').lower())) or {}
             r['mined'] = entry.get('minerals') or {}
             r['last_mined'] = entry.get('last_mined') or ''
-        if error and rows:
+        if acquisition_power and error and spansh_rows:
+            hint = t('ring_finder.surface_mining_incomplete')
+        elif error and rows:
             hint = t('ring_finder.surface_mining_saved_only')
         elif only_saved:
             hint = '' if rows else t('ring_finder.surface_mining_none_saved')
+        elif acquisition_power:
+            hint = error or ('' if rows else t('ring_finder.surface_mining_none_acquisition').format(
+                power=acquisition_power, system=reference))
         else:
             hint = error or ('' if rows else t('ring_finder.surface_mining_none').format(
                 distance=int(max_distance), system=reference))
         control.complete(rows, lambda found: self._sm_show_results(found, hint))
 
+    @staticmethod
+    def _sm_in_acquisition_range(power: str, state: str, distance, my_power: str) -> bool:
+        """True for a system of my_power that is Fortified within 20 Ly or Stronghold within 30 Ly."""
+        from system_finder_api import SystemFinderAPI
+        radius = AcquisitionMixin.ACQUISITION_RADIUS_BY_STATE.get(state)
+        normalize = SystemFinderAPI._normalize_power_name
+        return bool(radius and distance is not None and distance <= radius
+                    and normalize(power) == normalize(my_power))
+
     def _sm_fetch_spansh(self, reference: str, max_distance: float, body_type: str | list[str], volcanic_only: bool,
-                         control):
+                         control, power: str = ''):
         """Page the Spansh body search, nearest first, until Max Distance: (rows, error text).
         Rows already fetched are kept if a later page fails."""
         is_cancelled = control.is_cancelled
@@ -485,7 +550,7 @@ class SurfaceMiningMixin:
             try:
                 response = tracked_request('spansh', requests.post, SPANSH_BODIES_URL,
                                            json=self._sm_payload(reference, max_distance, body_type,
-                                                                 volcanic_only, page),
+                                                                 volcanic_only, page, power),
                                            timeout=30)
                 response.raise_for_status()
                 results = response.json().get('results') or []
@@ -594,6 +659,11 @@ class SurfaceMiningMixin:
             self.parent.clipboard_clear()
             self.parent.clipboard_append(system)
             self.parent.update_idletasks()
+
+    def _sm_show_acquisition(self, system: str):
+        """Show the Acquisition view for the row's system, whatever its saved PowerPlay state."""
+        if system:
+            self._acq_start(system)
 
     def _sm_set_reference(self, system: str):
         """Make the row's system the Reference System and search again around it."""
