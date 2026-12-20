@@ -3,5 +3,3 @@
 New Features & Improvements
 - Surface Mining rows have a right-click Show Acquisition Systems, and the Acquisition mineral list now includes the surface minerals.
 - Surface Mining has a new "My power's acquisition systems" tick box that shows only your power's Fortified systems within 20 Ly and Strongholds within 30 Ly.
-
-Bug Fixes

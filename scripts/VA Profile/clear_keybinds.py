@@ -196,8 +196,13 @@ def main():
     # Standard path for VoiceAttack profile
     project_root = Path(__file__).parent.parent.parent
     standard_profile_dir = project_root / "Voiceattack Profile"
-    profile_version = VA_PROFILE_VERSION or NEW_VERSION
-    
+    profile_version = VA_PROFILE_VERSION
+    if not profile_version:
+        # No profile update this release: use the version of the .vap that is actually shipped
+        vap_files = list(standard_profile_dir.glob("EliteMining v*-Profile.vap"))
+        m = re.search(r'EliteMining v([\d.]+)-Profile\.vap', vap_files[0].name) if len(vap_files) == 1 else None
+        profile_version = m.group(1) if m else NEW_VERSION
+
     # Check if arguments provided
     if len(sys.argv) >= 2:
         input_profile = sys.argv[1]
