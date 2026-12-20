@@ -126,20 +126,24 @@ class SurfaceMiningMixin:
         # Acquisition range needs the distance from the Reference System, which the saved-only boxes ignore
         self._sm_acquisition_var = tk.BooleanVar(value=bool(saved.get('acquisition_only', False))
                                                  and not self._sm_only_saved())
-        for text_key, var, command in (
-                ('ring_finder.surface_favourites_only', self._sm_favourites_only_var, self._sm_on_only_changed),
-                ('ring_finder.surface_mined_only', self._sm_mined_only_var, self._sm_on_only_changed),
-                ('ring_finder.surface_volcanic_only', self._sm_volcanic_var, self._sm_save_filters),
-                ('ring_finder.surface_acquisition_only', self._sm_acquisition_var, self._sm_on_acquisition_changed)):
-            ThemedCheckbutton(top_row, text=t(text_key), variable=var, command=command, bg=bg, fg=fg,
+        # Second row: all filters plus the long acquisition label no longer fit one row beside Mining Guide
+        second_row = tk.Frame(frame, bg=bg)
+        second_row.pack(fill="x", padx=(0, 5), pady=(0, 4))
+        for row, text_key, var, command in (
+                (top_row, 'ring_finder.surface_favourites_only', self._sm_favourites_only_var, self._sm_on_only_changed),
+                (top_row, 'ring_finder.surface_mined_only', self._sm_mined_only_var, self._sm_on_only_changed),
+                (top_row, 'ring_finder.surface_volcanic_only', self._sm_volcanic_var, self._sm_save_filters),
+                (second_row, 'ring_finder.surface_acquisition_only', self._sm_acquisition_var,
+                 self._sm_on_acquisition_changed)):
+            ThemedCheckbutton(row, text=t(text_key), variable=var, command=command, bg=bg, fg=fg,
                               activebackground=bg, selectcolor=select_bg, relief="flat",
                               font=scaled_font(9)).pack(side="left", padx=(0, 12))
         self._sm_update_distance_state()
 
-        self._sm_search_btn = self._rf_button(top_row, text=t('ring_finder.search'), **self._view_button_style(),
+        self._sm_search_btn = self._rf_button(second_row, text=t('ring_finder.search'), **self._view_button_style(),
                                               command=self._sm_on_search)
         self._sm_search_btn.pack(side="left")
-        map_info = ttk.Label(top_row, text="\u24d8", foreground=modern_color("#8A94A3"),
+        map_info = ttk.Label(second_row, text="\u24d8", foreground=modern_color("#8A94A3"),
                              cursor="hand2", font=scaled_font(10))
         map_info.pack(side="left", padx=(8, 0))
         ToolTip(map_info, t('rhino_guide.map_body'))

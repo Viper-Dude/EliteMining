@@ -1,27 +1,7 @@
-﻿What's new in EliteMining v5.8.9
+﻿What's new in EliteMining v5.9.0
 
 New Features & Improvements
-- Select multiple filter options in Star Systems, Market, Hotspots and Bookmarks.
-- Surface Mining shows how much you mined with the Rhino on each body and when, including past runs.
-- In Surface Mining, show only favourite bodies or only bodies you have mined.
-- Search runs the selected Hotspots view, and filters that do not apply are greyed out.
-- Every Hotspots view puts Columns beside the view buttons and results information below the table.
-- Switch instantly between This Ring and Whole System in Best Prices using prices from the last 10 minutes.
-- The system coordinates file, `galaxy_systems.db` in your `app\data` folder, is updated to the latest version and is larger than before.
-- PowerPlay information is automatically filled in for more systems from EDSM nightly dumps.
+- Surface Mining rows have a right-click Show Acquisition Systems, and the Acquisition mineral list now includes the surface minerals.
+- Surface Mining has a new "My power's acquisition systems" tick box that shows only your power's Fortified systems within 20 Ly and Strongholds within 30 Ly.
 
 Bug Fixes
-- Cargo Monitor shows the correct ship cargo while you drive the Rhino or SRV, even when you transfer or dump limpets.
-- Where to Mine shows the landing pad size at each selling station.
-- Ship Presets keeps your ship selected when you log in while driving the Rhino or SRV.
-- Import buttons stay visible when the journal folder path is long.
-- Switch back to This Ring after running a new Best Prices search.
-- Market finds distances from any system you have visited.
-- Hotspots no longer gives searched or saved systems the wrong position.
-- Older online results no longer replace newer PowerPlay information.
-- Market finds most distances without an online lookup.
-- Star Systems no longer shows a different power from the one you filtered on.
-- Star Systems replaces outdated PowerPlay information with newer online results.
-
-Important Notes
-- Surface Mining is still in beta. Share feedback on Discord.
