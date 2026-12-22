@@ -626,5 +626,6 @@ class ThemeLanguageMixin:
             env=restart_env
         )
 
+        self._start_exit_watchdog()
         self.destroy()
         sys.exit(0)

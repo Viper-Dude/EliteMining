@@ -24,6 +24,7 @@ from ui.segmented_selector import SegmentedSelector
 import os
 import sys
 import logging
+import faulthandler
 
 # Set DPI awareness BEFORE importing tkinter to prevent scaling issues
 # Use System DPI awareness (1) for better compatibility with saved geometry
@@ -115,10 +116,11 @@ from overlays import (
 
 
 APP_TITLE = "EliteMining"
-APP_VERSION = "v5.9.0"
+APP_VERSION = "v5.9.1"
 PRESET_INDENT = "   "  # spaces used to indent preset names
 
 LOG_FILE = os.path.join(os.path.expanduser("~"), "EliteMining.log")
+EXIT_TIMEOUT_SECS = 5
 
 if not log_file:
     _handler = SafeRotatingFileHandler(LOG_FILE, maxBytes=512*1024, backupCount=3, encoding="utf-8")
@@ -1883,6 +1885,19 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
     def _update_market_api_status(self, status: str):
         self._update_footer_indicator('market', status)
 
+    def _start_exit_watchdog(self) -> None:
+        """Force the process to end if shutdown hangs, logging what every thread was doing.
+
+        A hung process keeps the single-instance mutex and blocks the next start. faulthandler
+        runs its timer in C, so it still fires if Python itself is deadlocked.
+        """
+        try:
+            # Own handle: logging closes its file during shutdown, before the timer may fire
+            self._exit_watchdog_file = open(log_file or LOG_FILE, "a", encoding="utf-8")
+            faulthandler.dump_traceback_later(EXIT_TIMEOUT_SECS, exit=True, file=self._exit_watchdog_file)
+        except Exception:
+            log.exception("Could not start the exit watchdog")
+
     def _on_close(self) -> None:
         # Check if mining session is active
         if hasattr(self, 'prospector_panel') and self.prospector_panel.session_active:
@@ -1971,6 +1986,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         except Exception:
             pass
 
+        self._start_exit_watchdog()
         self.destroy()
 
     def _get_app_icon_path(self) -> Optional[str]:
