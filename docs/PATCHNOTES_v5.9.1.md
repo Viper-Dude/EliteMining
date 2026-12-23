@@ -1,11 +1,9 @@
 # <img src="https://github.com/Viper-Dude/EliteMining/blob/main/app/Images/logo_multi.ico" width="32" height="32"> EliteMining
-**Release Date:** 2026-December-22
+**Release Date:** 2026-December-23
 
 ## New Features & Improvements
 
-- The new Commander tab shows your ranks, reputation and lifetime figures, with the changes since your previous login.
-- The Commander tab shows your balance with your Fleet Carrier's money added.
-- Commander > Records lists your best mining sessions and opens their reports.
+- The new Commander tab shows your ranks, reputation, balance, lifetime figures and best mining sessions.
 - The Ship Presets right-click menu shows "Move to" your ship only when the preset can be moved there.
 
 ## Bug Fixes
