@@ -1094,6 +1094,12 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         self._build_bookmarks_tab(bookmarks_tab)
         self.notebook.add(bookmarks_tab, text=t('tabs.bookmarks'))
         
+        # Commander tab - career figures and personal records
+        from commander_tab import CommanderTab
+        self.commander_tab = CommanderTab(self.notebook, self)
+        self.notebook.add(self.commander_tab, text=t('tabs.commander'))
+        self.cargo_monitor.add_journal_listener(self.commander_tab.on_journal_events)
+
         # Auto-populate marketplace system after UI is built
         self.after(3000, self._populate_marketplace_system)
 
@@ -1113,6 +1119,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
             'distance_calculator': distance_tab,
             'voiceattack': voiceattack_tab,
             'bookmarks': bookmarks_tab,
+            'commander': self.commander_tab,
             'settings': settings_tab,
         }
 

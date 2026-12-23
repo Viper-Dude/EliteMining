@@ -114,7 +114,7 @@ def csv_row(stamp=STAMP, body='A Ring', breakdown='Platinum: 110.0t (30.0%)'):
                 overall_tph='110', asteroids_prospected='20', materials_tracked='2', hit_rate_percent='50',
                 avg_quality_percent='Pt: 30.0%', total_average_yield='28', best_material='Platinum',
                 materials_breakdown=breakdown, material_tph_breakdown='Platinum: 110.0',
-                prospectors_used='20', engineering_materials='Iron:45', comment='Old comment')
+                prospectors_used='20', engineering_materials='Iron:45', comment='Old comment', commander='')
 
 
 def write_csv(folder, rows):

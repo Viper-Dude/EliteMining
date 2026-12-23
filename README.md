@@ -42,6 +42,7 @@
 - [Distance Calculator](#distance-calculator)
 - [Fleet Carrier](#fleet-carrier)
   - [Carrier Commodities](#carrier-commodities)
+- [Commander](#commander)
 - [Backup & Restore](#backup--restore)
 - [Getting Started](#getting-started)
 - [Mining Session](#mining-session)
@@ -584,6 +585,22 @@ Open **Fleet Carrier → Commodities** to see what your carrier is selling and w
 
 <img src="Screenshot/fleet_carrier_commodity.png" alt="Fleet Carrier Commodities page showing carrier market stock and value, and cargo delivered to the carrier" width="900"><br>
 *Fleet Carrier Commodities page with market stock, total value and delivered cargo.*
+
+[Back to Top](#top)
+
+---
+
+## Commander
+
+See your commander's career and your best mining sessions in one place — filled in automatically from your Elite Dangerous journal files and saved mining reports.
+
+### Key Features
+- **Career** – Ranks, navy ranks and reputation, plus lifetime figures for mining, trading, exploration, combat, ships, time played and Fleet Carrier
+- **Changes since your previous login** – Shown in green next to the lifetime figures
+- **Records** – Most tonnes mined, fastest mining, highest estimated value, most tonnes per asteroid, longest session and most cores cracked, each with **Open report**
+
+<img src="Screenshot/commander_tab.png" alt="Commander tab showing ranks, reputation and lifetime career figures" width="900"><br>
+*Commander → Career with ranks, reputation and lifetime figures.*
 
 [Back to Top](#top)
 

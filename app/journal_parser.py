@@ -264,6 +264,7 @@ class JournalParser:
             'space_free': None,
             'balance': None,
             'reserve_balance': None,
+            'balance_updated_at': None,
             'available_balance': None,
             'reserve_percent': None,
             'tax_rearm': None,
@@ -684,6 +685,8 @@ class JournalParser:
                 cd['space_free']  = space.get('FreeSpace',     cd['space_free'])
 
             self._update_carrier_finance(event.get('Finance', {}))
+            if 'CarrierBalance' in event.get('Finance', {}):
+                cd['balance_updated_at'] = event.get('timestamp')
 
             crew = event.get('Crew', [])
             if crew:
@@ -887,6 +890,8 @@ class JournalParser:
             cd = self.carrier_data
             cd['carrier_id']        = event.get('CarrierID', cd['carrier_id'])
             self._update_carrier_finance(event)
+            if 'CarrierBalance' in event:
+                cd['balance_updated_at'] = event.get('timestamp')
             cd['last_updated'] = event.get('timestamp')
             log.debug(f"[FC] CarrierFinance: balance={cd['balance']}")
             self._notify_carrier_updated()
@@ -970,6 +975,7 @@ class JournalParser:
             carrier_bal = event.get('CarrierBalance')
             if carrier_bal is not None:
                 cd['balance'] = carrier_bal
+                cd['balance_updated_at'] = event.get('timestamp')
             cd['last_updated'] = event.get('timestamp')
             log.debug(f"[FC] CarrierBankTransfer: balance={cd['balance']}")
             self._notify_carrier_updated()

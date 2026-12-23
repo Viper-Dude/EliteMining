@@ -140,6 +140,7 @@ class CargoMonitor:
         self.latest_loadout = None
         self.ship_id = None
         self.commander_id = None
+        self.commander_name = None
         self.ship_name = ""  # User-defined ship name (e.g., "Jewel of Parhoon")
         self.ship_ident = ""  # User-defined ship ID (e.g., "HR-17F")
         self.ship_type = ""  # Ship type (e.g., "Type_9_Heavy", "Python")
@@ -940,6 +941,7 @@ class CargoMonitor:
                 event_type = event.get("event", "")
                 if not commander_found and event_type in ("Commander", "LoadGame") and event.get("FID"):
                     self.commander_id = event["FID"]
+                    self.commander_name = event.get("Name") or event.get("Commander")
                     commander_found = True
                 if not ship_found and event_type in ("LoadGame", "Loadout"):
                     ship_found = self._update_ship_info(event)
@@ -1310,6 +1312,7 @@ class CargoMonitor:
         ship is named by the Loadout written when the SRV docks."""
         if event.get("event") == "LoadGame":
             self.commander_id = event.get("FID")
+            self.commander_name = event.get("Commander")
             if str(event.get("Ship", "")).lower() in SRV_TYPES:
                 return False
         self.ship_id = event.get("ShipID")

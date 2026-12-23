@@ -2780,6 +2780,9 @@ class ReportsTabMixin:
                         if material_lines:
                             engineering_materials_str = ",".join([f"{mat}:{qty}" for mat, qty in material_lines])
 
+                    commander_match = re.search(r'^Commander: (.+)$', content.split('\n===', 1)[0], re.MULTILINE)
+                    commander = commander_match.group(1).strip() if commander_match else ''
+
                     # Get preserved data for this timestamp (prioritize CSV data for analysis fields)
                     existing_data = existing_analysis_data.get(timestamp_local, {})
 
@@ -2816,7 +2819,8 @@ class ReportsTabMixin:
                         'material_tph_breakdown': existing_data.get('material_tph_breakdown', '') or material_tph_breakdown,  # Add TPH data
                         'prospectors_used': existing_data.get('prospectors_used', '') or prospectors_used,
                         'engineering_materials': engineering_materials_str,  # Add engineering materials
-                        'comment': session_comment  # Extract comment from text file content
+                        'comment': session_comment,  # Extract comment from text file content
+                        'commander': existing_data.get('commander') or commander
                     })
 
                 except Exception as e:

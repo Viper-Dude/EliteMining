@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app'))
-from session_statistics_panel import (SessionStatisticsPanel, material_names, prepare_sessions,
+from session_statistics_panel import (SessionStatisticsPanel, material_names, prepare_sessions, record_session,
                                       select_sessions, location_summary, recent_progress)
 from mining_statistics import parse_mineral_performance
 
@@ -141,6 +141,13 @@ Gold:
         self.assertEqual(ranked[0]['avg'], 5050)
         self.assertEqual(ranked[0]['count'], 2)
         self.assertAlmostEqual(ranked[0]['hours'], 1.01)
+
+    def test_record_needs_a_full_length_session(self):
+        rows = [dict(elapsed=elapsed, _tph=tph) for elapsed, tph in
+                (('00:00:03', 12000), ('00:09:59', 2000), ('00:10:00', 1600), ('01:00:00', 300))]
+        self.assertEqual(record_session(rows)['_tph'], 1600)
+        self.assertIsNone(record_session(rows[:2]))
+        self.assertIsNone(record_session([]))
 
     def test_recent_has_twenty_distinct_locations_not_twenty_sessions(self):
         rows = sessions()

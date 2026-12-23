@@ -17,6 +17,15 @@ Detailed behavior rules for specific features. Read the matching section before 
 
 - Report file names saved before 17 November 2026 can contain the wrong body (the System/Body field at stop time instead of the mined ring), and `graph_mappings.json` lacks entries for many older sessions. Find a session's graphs or cards by timestamp and system, or by the body in the report header or `sessions_index.csv`, not by the report file name.
 
+## Commander
+
+- `app/commander_data.py` holds the logic, `app/commander_tab.py` the UI. Career figures are read from the journals each time; nothing is stored.
+- "Previous login" is the first login of an earlier game start at least `MIN_PLAYED_SECONDS` of play time back, because returning to the main menu also logs a login.
+- `sessions_index.csv` has a `commander` column: the FID, or the name when the index was rebuilt from the report's `Commander:` line. An empty value means local mining history, shown for every commander.
+- "With carrier" adds the saved carrier balance only when its ID appears in this commander's newest login (`CarrierLocation`, `CarrierStats`), because the carrier data isn't stored per commander.
+- Cores cracked are the `AsteroidCracked` journal lines within the session, or the asteroid log's linked rocks when that is higher (deleted journals, pauses). A report's "Core Asteroids Found" counts prospected cores, cracked or not.
+- German rank names follow `docs/elite_dangerous_german_ranks.md`; Mercenary and Exobiologist aren't in it and are unconfirmed.
+
 ## Commodity Market
 
 - Local coordinate databases are a shortcut to save API calls; missing coordinates must fall back to APIs. For large result sets, batch requests and reuse coordinates per system rather than requesting each row separately. Match returned system names case-insensitively.

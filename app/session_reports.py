@@ -283,6 +283,9 @@ class SessionReportsMixin:
             ring_type = self.main_app.cargo_monitor.user_db.get_ring_type(sysname, body)
             if ring_type:
                 parts.append(f"Ring Type: {ring_type}")
+            commander = getattr(self.main_app.cargo_monitor, 'commander_name', None)
+            if commander:
+                parts.append(f"Commander: {commander}")
         
         # Add refined materials section
         if lines:
@@ -636,7 +639,9 @@ class SessionReportsMixin:
                 'material_tph_breakdown': material_tph_breakdown,  # Add per-material TPH
                 'prospectors_used': prospectors_used,
                 'engineering_materials': engineering_materials_str,  # Add engineering materials
-                'comment': comment
+                'comment': comment,
+                'commander': getattr(getattr(getattr(self, 'main_app', None), 'cargo_monitor', None),
+                                     'commander_id', None) or ''
             }
             
             sessions = read_csv_rows(csv_path)[1] if os.path.exists(csv_path) else []
@@ -934,6 +939,9 @@ class SessionReportsMixin:
     def _refresh_session_statistics(self):
         if hasattr(self, 'session_statistics_panel'):
             self.session_statistics_panel.reload()
+        commander_tab = getattr(getattr(self, 'main_app', None), 'commander_tab', None)
+        if commander_tab is not None:
+            commander_tab.records_changed()
 
     def _add_screenshots_to_report_internal(self, parent, report_id):
         """Pick screenshots, copy them next to the reports and link them to report_id; True if any were added."""

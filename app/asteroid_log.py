@@ -382,19 +382,24 @@ def session_asteroids(key, db_path=None):
     return list(rocks.values())
 
 
-def cracked_session_keys(db_path=None):
-    """Keys of saved sessions that have at least one cracked rock; empty when unreadable."""
+def session_cracked_counts(db_path=None):
+    """{session key: cracked rocks} for saved sessions with at least one; empty when unreadable."""
     db_path = db_path or _config['db_path']
     if not db_path or not os.path.exists(db_path):
-        return set()
+        return {}
     try:
         with _connect(db_path) as conn:
-            return {row[0] for row in conn.execute(
-                'SELECT DISTINCT session_key FROM prospected_asteroids '
-                'WHERE cracked = 1 AND session_key IS NOT NULL')}
+            return dict(conn.execute(
+                'SELECT session_key, COUNT(*) FROM prospected_asteroids '
+                'WHERE cracked = 1 AND session_key IS NOT NULL GROUP BY session_key'))
     except sqlite3.Error:
         log.exception('Could not read the cracked sessions')
-        return set()
+        return {}
+
+
+def cracked_session_keys(db_path=None):
+    """Keys of saved sessions that have at least one cracked rock; empty when unreadable."""
+    return set(session_cracked_counts(db_path))
 
 
 def local_time(utc_text):

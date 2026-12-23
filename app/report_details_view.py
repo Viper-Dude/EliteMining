@@ -42,7 +42,7 @@ log = logging.getLogger("prospector_panel")
 CSV_FIELDS = ['timestamp_utc', 'system', 'body', 'elapsed', 'total_tons', 'overall_tph',
               'asteroids_prospected', 'materials_tracked', 'hit_rate_percent', 'avg_quality_percent',
               'total_average_yield', 'best_material', 'materials_breakdown', 'material_tph_breakdown',
-              'prospectors_used', 'engineering_materials', 'comment']
+              'prospectors_used', 'engineering_materials', 'comment', 'commander']
 BACKUP_DIR = "Original Reports"
 NUMBER_KEYS = ('minerals', 'duration')
 _PAIR_RE = re.compile(r'([^:;,]+?):\s*([\d.]+)\s*t(?:\s*\(([\d.]+)%\))?')
@@ -212,7 +212,7 @@ def apply_report_corrections(content, changes, minerals, seconds, edited_stamp):
             parts[3] = re.sub(r'Total \d+(?:\.\d+)?t', f"Total {fmt_tons(total)}t", parts[3], count=1)
         lines[0] = '—'.join(parts)
     meta_end = 1
-    while meta_end < len(lines) and lines[meta_end].startswith(('Ship:', 'Ring Type:', 'Edited:')):
+    while meta_end < len(lines) and lines[meta_end].startswith(('Ship:', 'Ring Type:', 'Commander:', 'Edited:')):
         meta_end += 1
     meta = lines[1:meta_end]
     if 'ship' in changes:

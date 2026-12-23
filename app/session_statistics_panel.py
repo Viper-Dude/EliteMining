@@ -19,6 +19,7 @@ from config import _load_cfg, update_config_value, scaled_font, scaled_px
 from core.constants import get_menu_colors
 from localization import t, get_material
 from mining_statistics import session_date
+from report_analysis import MIN_RANK_SECONDS, duration_seconds
 from ui.tooltip import ToolTip, add_header_tooltips
 
 
@@ -65,6 +66,12 @@ def select_sessions(rows, ship='', mineral='', days=0, now=None):
     return [row for row in rows if (not ship or row['_ship'] == ship)
             and (not mineral or mineral in row['_materials'])
             and (not cutoff or row['_stamp'] and row['_stamp'] >= cutoff)]
+
+
+def record_session(rows):
+    """Best T/hr among full-length sessions, as in Commander > Records; None without one."""
+    return max((row for row in rows if duration_seconds(row.get('elapsed')) >= MIN_RANK_SECONDS),
+               key=lambda row: row['_tph'], default=None)
 
 
 def location_summary(rows, mineral=''):
@@ -639,11 +646,14 @@ class SessionStatisticsPanel(ColumnVisibilityMixin):
                            ('total_asteroids', stats.get('total_asteroids', 0)),
                            ('avg_hit_rate', f"{sum(row['_hit'] for row in rows) / len(rows) if rows else 0:.1f}%")]:
             lines.append(label(key, value))
-        lines.extend(['', t('statistics_expanded.records'), '', t('statistics_expanded.record_help'), ''])
+        minutes = MIN_RANK_SECONDS // 60
+        record_help = t('statistics_expanded.record_help', minutes=minutes)
+        lines.extend(['', t('statistics_expanded.records'), '', record_help, ''])
+        record = record_session(rows)
         if rows:
-            record = max(rows, key=lambda row: row['_tph'])
-            lines += [t('statistics_expanded.record').format(tph=record['_tph'], system=record.get('system', ''),
-                      body=record.get('body', ''), duration=record.get('elapsed', ''), date=self._date(record)),
+            lines += [t('statistics_expanded.no_record', minutes=minutes) if record is None else
+                      t('statistics_expanded.record').format(tph=record['_tph'], system=record.get('system', ''),
+                          body=record.get('body', ''), duration=record.get('elapsed', ''), date=self._date(record)),
                       label('most_mined_ton_session', f"{max(row['_tons'] for row in rows):,.1f} t"),
                       label('most_mined_system', stats.get('most_mined_system', '—')),
                       label('most_mined_minerals', get_material(stats.get('most_collected_material', '')))]
@@ -678,10 +688,11 @@ class SessionStatisticsPanel(ColumnVisibilityMixin):
             position = self.overview.search(heading, '1.0', stopindex='end', exact=True)
             if position:
                 self.overview.tag_add('heading', position, f'{position}+{len(heading)}c')
-        self._tag_note(self.overview, t('statistics_expanded.record_help'))
-        if rows:
+        self._tag_note(self.overview, record_help)
+        if record:
             self._link_location('location_record', f"{record.get('system', '')} | {record.get('body', '')}",
                                 record.get('system', ''))
+        if rows:
             system = stats.get('most_mined_system', '')
             prefix = t('statistics.most_mined_system') + ' '
             self._link_location('location_most', prefix + system, system, len(prefix))
