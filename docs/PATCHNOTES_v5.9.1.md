@@ -8,6 +8,7 @@
 ## Bug Fixes
 
 - EliteMining no longer stays running in the background after you close it.
+- Mining Missions shows the correct To Mine total when you have several missions or have already delivered some cargo.
 
 
 ### Voiceattack Profile

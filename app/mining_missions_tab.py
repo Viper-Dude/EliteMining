@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 
 from config import scaled_font
 from app_utils import bind_mousewheel_recursive
+from mining_missions import share_cargo
 
 log = logging.getLogger("EliteMining.MissionsTab")
 
@@ -245,27 +246,14 @@ class MiningMissionsTab(tk.Frame):
             return
         
         total_missions = len(missions)
-        total_to_mine = 0
+        total_to_mine = sum(left - held for held, left in share_cargo(missions, cargo_items).values())
         total_to_deliver = 0
         total_rewards = 0
         
         for mission in missions:
-            commodity = mission.get('commodity', '')
             count = mission.get('count', 0)
             delivered = mission.get('delivered', 0)
             reward = mission.get('reward', 0)
-            
-            # Calculate cargo in hold for this commodity
-            cargo_in_hold = 0
-            commodity_lower = commodity.lower()
-            for cargo_name, qty in cargo_items.items():
-                if commodity_lower in cargo_name.lower() or cargo_name.lower() in commodity_lower:
-                    cargo_in_hold = qty
-                    break
-            
-            # To mine = what we still need to collect (count - cargo in hold), minimum 0
-            still_need = max(0, count - cargo_in_hold)
-            total_to_mine += still_need
             
             # To deliver = total required - already delivered
             total_to_deliver += max(0, count - delivered)
@@ -304,14 +292,16 @@ class MiningMissionsTab(tk.Frame):
         self.scrollable_frame.columnconfigure(1, weight=1, uniform="cards")
         
         # Create mission cards in 2-column layout
+        shares = share_cargo(missions, cargo_items)
         for i, mission in enumerate(missions):
             row = i // 2  # 0, 0, 1, 1, 2, 2, ...
             col = i % 2   # 0, 1, 0, 1, 0, 1, ...
-            self._create_mission_card(mission, cargo_items, i, row, col)
+            self._create_mission_card(mission, shares[mission.get('mission_id')], i, row, col)
         bind_mousewheel_recursive(self.scrollable_frame, self._on_mousewheel)
     
     def _update_mission_values(self, missions: list, cargo_items: Dict[str, int]):
         """Update existing mission cards in-place without rebuilding"""
+        shares = share_cargo(missions, cargo_items)
         for mission in missions:
             mission_id = mission.get('mission_id')
             if mission_id not in self._mission_cards:
@@ -323,22 +313,16 @@ class MiningMissionsTab(tk.Frame):
             delivered = mission.get('delivered', 0)
             wing = mission.get('wing', False)
             
-            # Calculate actual cargo for this commodity
-            actual_cargo = 0
-            commodity_lower = commodity.lower()
-            for cargo_name, qty in cargo_items.items():
-                if commodity_lower in cargo_name.lower() or cargo_name.lower() in commodity_lower:
-                    actual_cargo = qty
-                    break
+            actual_cargo, left = shares[mission_id]
             
             # Calculate progress
-            progress_pct = (actual_cargo / count * 100) if count > 0 else 0
+            progress_pct = (actual_cargo / left * 100) if left > 0 else 100
             delivered_pct = (delivered / count * 100) if count > 0 else 0
-            is_complete = actual_cargo >= count
+            is_complete = actual_cargo >= left
             
             # Update commodity label - show "in cargo" to clarify
             wing_icon = "👥 " if wing else ""
-            commodity_text = f"{wing_icon}{commodity}: {actual_cargo}/{count}t (in cargo)"
+            commodity_text = f"{wing_icon}{commodity}: {actual_cargo}/{left}t (in cargo)"
             if is_complete:
                 commodity_text += " ✓"
             
@@ -412,7 +396,7 @@ class MiningMissionsTab(tk.Frame):
                 cargo[name] = qty if isinstance(qty, int) else 0
         return cargo
     
-    def _create_mission_card(self, mission: dict, cargo_items: Dict[str, int], index: int, row: int = 0, col: int = 0):
+    def _create_mission_card(self, mission: dict, share: tuple, index: int, row: int = 0, col: int = 0):
         """Create a compact card for a single mission"""
         try:
             from localization import t
@@ -432,13 +416,7 @@ class MiningMissionsTab(tk.Frame):
         destination_station = mission.get('destination_station', '')
         destination_system = mission.get('destination_system', '')
         
-        # Calculate actual cargo for this commodity
-        actual_cargo = 0
-        commodity_lower = commodity.lower()
-        for cargo_name, qty in cargo_items.items():
-            if commodity_lower in cargo_name.lower() or cargo_name.lower() in commodity_lower:
-                actual_cargo = qty
-                break
+        actual_cargo, left = share
         
         # Card frame with border
         card = tk.Frame(
@@ -459,12 +437,12 @@ class MiningMissionsTab(tk.Frame):
         
         # Wing indicator + commodity name (smaller font)
         wing_icon = "👥 " if wing else ""
-        progress_pct = (actual_cargo / count * 100) if count > 0 else 0
+        progress_pct = (actual_cargo / left * 100) if left > 0 else 100
         delivered_pct = (delivered / count * 100) if count > 0 else 0
-        is_complete = actual_cargo >= count
+        is_complete = actual_cargo >= left
         
         # Commodity + progress on same line - show "in cargo" to clarify
-        commodity_text = f"{wing_icon}{commodity}: {actual_cargo}/{count}t (in cargo)"
+        commodity_text = f"{wing_icon}{commodity}: {actual_cargo}/{left}t (in cargo)"
         if is_complete:
             commodity_text += " ✓"
         

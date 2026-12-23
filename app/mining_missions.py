@@ -16,6 +16,24 @@ log = logging.getLogger("EliteMining.MiningMissions")
 MISSIONS_AVAILABLE = True
 
 
+def share_cargo(missions: List[Dict], cargo_items: Dict[str, int]) -> Dict[Any, tuple]:
+    """Return {mission_id: (tonnes in hold, tonnes left to deliver)}.
+
+    Each tonne in the hold counts for one mission only, soonest deadline first.
+    """
+    hold = dict(cargo_items)
+    shares = {}
+    for mission in sorted(missions, key=lambda m: m.get('expiry') or '9999'):
+        left = max(0, mission.get('count', 0) - mission.get('delivered', 0))
+        commodity = mission.get('commodity', '').lower()
+        name = next((n for n in hold if commodity in n.lower() or n.lower() in commodity), None)
+        share = min(left, hold[name]) if name else 0
+        if name:
+            hold[name] -= share
+        shares[mission.get('mission_id')] = (share, left)
+    return shares
+
+
 class MiningMissionTracker:
     """Tracks active mining missions from journal events"""
     
