@@ -11,16 +11,11 @@
 ## Bug Fixes
 
 - The best session in Mining > Statistics no longer counts sessions shorter than 10 minutes.
-- EliteMining no longer stays running in the background after you close it.
+- Fixed an issue where EliteMining could sometimes keep running in the background after you closed it.
 - Mining Missions shows the correct To Mine total when you have several missions or have already delivered some cargo.
 
 
-### Voiceattack Profile
+### VoiceAttack Profile - no update (v5.8.0)
 
-
-
-### Important Notes 
-
-- Remember to always check all your key and joystick bindings after every profile update.
 
 [![Discord](https://img.shields.io/badge/Discord%20Community-Join%20Server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/5dsF3UshRR)

@@ -15,6 +15,7 @@ from fleet_carrier_tracker import get_fleet_carrier_tracker
 from localization import t
 from mining_statistics import session_date
 from report_details_view import read_csv_rows
+from ui.help_link import create_help_link
 from ui.theme import get_theme_colors
 from ui.tooltip import ToolTip
 
@@ -168,6 +169,8 @@ class CommanderTab(tk.Frame):
         self._total.grid(row=3, column=2, sticky='w', padx=scaled_px(12), pady=(0, scaled_px(6)))
         self._total.grid_remove()
         self._total_tip = ToolTip(self._total, '')
+        self._help = create_help_link(header, 'commander', t('common.help_tooltip'), ToolTip, bg=self.panel)
+        self._help.grid(row=1, column=4, sticky='ne', padx=(0, scaled_px(8)), pady=(scaled_px(6), 0))
 
         notebook = ttk.Notebook(self)
         notebook.pack(fill='both', expand=True)
@@ -180,7 +183,7 @@ class CommanderTab(tk.Frame):
 
     def _fit_header(self, event=None):
         """The name sits beside the details, or above them when they don't fit in one row."""
-        details = 0
+        details = self._help.winfo_reqwidth() + scaled_px(8)
         for key, pair in self._header.items():
             labels = pair + (self._total,) if key == 'balance' and self._total.winfo_manager() else pair
             details += max(label.winfo_reqwidth() for label in labels) + scaled_px(24)
@@ -189,7 +192,7 @@ class CommanderTab(tk.Frame):
             self.name_label.grid(row=1, column=0, rowspan=3, columnspan=1, sticky='w',
                                  padx=scaled_px(12), pady=scaled_px(4))
         else:
-            self.name_label.grid(row=0, column=0, rowspan=1, columnspan=4, sticky='w',
+            self.name_label.grid(row=0, column=0, rowspan=1, columnspan=5, sticky='w',
                                  padx=scaled_px(12), pady=(scaled_px(4), 0))
 
     def _scroll_page(self, notebook, title):
