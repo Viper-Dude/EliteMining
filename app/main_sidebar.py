@@ -347,11 +347,10 @@ class MainSidebarMixin:
             label=t('context_menu.auto_load_ship_preset'),
             variable=self._ship_auto_load_var,
             command=self._toggle_ship_preset_auto_load)
-        self._preset_menu.add_command(label=t('context_menu.move_preset_to_ship_id'),
-                                      command=self._move_preset_to_current_ship)
-        self._preset_move_ship_index = self._preset_menu.index('end')
+        # "Move to <ship>" is inserted above this entry only while it can be used
+        self._preset_move_ship_shown = False
         self._preset_menu.add_command(label="", command=self._move_preset_to_ship_type)
-        self._preset_move_type_index = self._preset_menu.index('end')
+        self._preset_move_index = self._preset_menu.index('end')
         self._preset_menu.add_separator()
         self._add_ship_build_cascade(self._preset_menu, menu_colors)
         self._preset_menu.add_separator()

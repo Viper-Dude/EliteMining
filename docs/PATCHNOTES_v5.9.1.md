@@ -3,7 +3,7 @@
 
 ## New Features & Improvements
 
-
+- The Ship Presets right-click menu shows "Move to" your ship only when the preset can be moved there.
 
 ## Bug Fixes
 

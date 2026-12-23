@@ -947,10 +947,11 @@ class ShipPresetsMixin:
         submenu.add_command(label=t('context_menu.open_in_coriolis'),
                             command=lambda: self._open_ship_build_in('coriolis'))
         submenu.add_command(label=t('context_menu.copy_ship_build'), command=self._copy_ship_build)
-        parent_menu.add_cascade(label=t('context_menu.current_ship_build') + "  ▸", menu=submenu)
+        label = t('context_menu.current_ship_build') + "  ▸"
+        parent_menu.add_cascade(label=label, menu=submenu)
         if not hasattr(self, '_ship_build_cascades'):
             self._ship_build_cascades = []
-        self._ship_build_cascades.append((parent_menu, parent_menu.index('end')))
+        self._ship_build_cascades.append((parent_menu, label))
 
     def _current_loadout(self):
         monitor = getattr(self, 'cargo_monitor', None)
@@ -958,8 +959,9 @@ class ShipPresetsMixin:
 
     def _update_ship_build_cascades(self) -> None:
         state = "normal" if self._current_loadout() else "disabled"
-        for menu, index in getattr(self, '_ship_build_cascades', []):
-            menu.entryconfig(index, state=state)
+        for menu, label in getattr(self, '_ship_build_cascades', []):
+            # Looked up by label: the optional "Move to <ship>" entry shifts positions
+            menu.entryconfig(label, state=state)
 
     def _open_ship_build_in(self, planner: str) -> None:
         loadout = self._current_loadout()
@@ -1013,11 +1015,15 @@ class ShipPresetsMixin:
                 current = self._current_ship_key()
                 can_move = bool(current and current != assigned
                                 and self._current_ship_preset_key() == ship_type.casefold())
-                move_label = (t('context_menu.move_preset_to_ship').format(ship=self._current_ship_label())
-                              if can_move else t('context_menu.move_preset_to_ship_id'))
-                self._preset_menu.entryconfig(self._preset_move_ship_index, label=move_label,
-                                              state="normal" if can_move else "disabled")
-                self._preset_menu.entryconfig(self._preset_move_type_index,
+                if self._preset_move_ship_shown:
+                    self._preset_menu.delete(self._preset_move_index)
+                if can_move:
+                    self._preset_menu.insert_command(
+                        self._preset_move_index,
+                        label=t('context_menu.move_preset_to_ship').format(ship=self._current_ship_label()),
+                        command=self._move_preset_to_current_ship)
+                self._preset_move_ship_shown = can_move
+                self._preset_menu.entryconfig(self._preset_move_index + int(can_move),
                                               label=t('context_menu.move_preset_to_all').format(ship_type=ship_type),
                                               state="normal" if assigned else "disabled")
             self._preset_menu.tk_popup(event.x_root, event.y_root)

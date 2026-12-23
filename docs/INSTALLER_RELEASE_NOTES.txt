@@ -3,3 +3,4 @@
 New Features & Improvements
 
 Bug Fixes
+- EliteMining no longer stays running in the background after you close it.
