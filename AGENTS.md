@@ -26,7 +26,7 @@
 
 ## Editing
 
-- `app/main.py` (~22k lines) and `app/ring_finder.py` (~12k lines) are too large to read whole: search by name and read ranges.
+- Large modules such as `app/main.py` and `app/ring_finder.py` are too large to read whole: search by name and read ranges.
 - Most `app/` files and the `.vap` profiles are CRLF; a few (e.g. `announcer.py`) are LF. For multi-line patch scripts: write the script outside the repo, normalize to `\n`, assert one match each, restore CRLF, then `py_compile`.
 
 ## Code Conventions
@@ -78,6 +78,7 @@
 
 - Read [docs/FEATURE_RULES.md](docs/FEATURE_RULES.md) before changing Mining Sessions, Reports, Statistics graphs or Commodity Market searches.
 - Read [docs/UI_RULES.md](docs/UI_RULES.md) before creating or changing a dialog, popup, themed widget, overlay window or table.
+- Keep [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) in sync: when a change adds, removes or moves a module, or alters startup, threading, data storage, an external service, the VoiceAttack file exchange or the build, update the affected section and its verified revision in the same task. Skip it for small fixes and UI tweaks.
 - Read [docs/ARCHITECTURE_NOTES.md](docs/ARCHITECTURE_NOTES.md) before changing data fetching, background workers, powerplay lookups or marketplace_cache.db.
 - Read [docs/VOICEATTACK_RULES.md](docs/VOICEATTACK_RULES.md) before changing VoiceAttack variables, Voice Feedback sounds or the shipped profile.
 - Read [docs/VOICEATTACK_UPDATE_HANDOFF.md](docs/VOICEATTACK_UPDATE_HANDOFF.md) before changing the VoiceAttack profile update flow.
