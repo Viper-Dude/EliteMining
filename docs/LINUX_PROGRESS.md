@@ -4,6 +4,8 @@ Approved 28 December 2026. Background: [LINUX_FEASIBILITY.md](LINUX_FEASIBILITY.
 
 **Next: task 10, once the first tester feedback is in.**
 
+No testers were found (28 December 2026). The beta goes out as an extra file on the v5.9.2 Windows release: merge `main` first, the user builds, and the release description says it is experimental. Tasks 10 and 11 wait for feedback from someone who downloads it.
+
 ## Rules
 
 - Linux is released as an experimental beta. Real Linux users give the feedback; do not solve speculative compatibility problems.
