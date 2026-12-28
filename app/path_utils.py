@@ -19,6 +19,7 @@ import glob
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -132,6 +133,15 @@ def get_app_data_dir():
     else:
         # Development version - use actual app directory
         return os.path.dirname(os.path.abspath(__file__))
+
+def seed_user_database(data_dir):
+    """Give a first start the bundled hotspot database; an update never replaces the player's own."""
+    target = os.path.join(data_dir, "user_data.db")
+    source = os.path.join(data_dir, "UserDb for install", "user_data.db")
+    if os.path.exists(target) or not os.path.exists(source):
+        return
+    shutil.copyfile(source, target + ".part")
+    os.replace(target + ".part", target)
 
 def get_ship_presets_dir():
     """

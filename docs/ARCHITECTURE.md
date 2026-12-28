@@ -1,6 +1,6 @@
 # EliteMining — Architecture
 
-How the application is built today, taken from the source code. Verified against revision `c1f1c41` (v5.9.1).
+How the application is built today, taken from the source code. Verified against revision `c1f1c41` (v5.9.1); Linux build, fonts and update check added on `linux-beta` after `9e4585f`.
 
 This file covers structure and data flow. Rules live in [AGENTS.md](../AGENTS.md), PowerPlay lookup details in [ARCHITECTURE_NOTES.md](ARCHITECTURE_NOTES.md), VoiceAttack rules in [VOICEATTACK_RULES.md](VOICEATTACK_RULES.md) and the release workflow in [BUILD_RELEASE.md](BUILD_RELEASE.md).
 
@@ -142,7 +142,7 @@ Development data lives in `app/`. Installed data lives in the `app` folder under
 | Ardent | Market data | |
 | EDSM | Coordinates, ring details, daily PowerPlay file | |
 | Inara | PowerPlay and system info | HTML page, limited batches |
-| GitHub | Update check at startup | Opens the browser; the app does not download or run installers |
+| GitHub | Update check at startup | Opens the browser; the app does not download or run installers. Linux looks for the newest release, pre-releases included, that holds a Linux archive |
 | Discord webhook | Sharing a mining card | Only when the player clicks Share |
 
 - **Market searches** query Ardent, Spansh and the local EDDN cache in parallel, keep the newest price per station, and save results back to the cache. If one source fails, the others are still used.
@@ -186,6 +186,8 @@ The installer looks for VoiceAttack and offers the profile and EliteVA when it f
 - A reference copy of the hotspot database is installed for the app to merge from, then removed by the app.
 
 The ZIP has no upgrade logic: it contains a starting `user_data.db` and `Variables/`, so extracting it over an existing copy replaces the player's files.
+
+`scripts/build_linux.py` builds the Linux beta archive with the same spec file. It contains no player files: the packaged Linux app copies the bundled hotspot database to `data/user_data.db` on first start, so extracting a newer archive keeps the player's data. On Linux the app leaves colour emoji fonts out (`app/linux_fonts.conf`), because Tk can crash on them.
 
 ## Unreferenced Code
 

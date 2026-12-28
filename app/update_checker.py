@@ -11,6 +11,7 @@ import json
 import os
 import sys
 import tempfile
+import re
 from pathlib import Path
 from packaging import version
 import tkinter as tk
@@ -18,6 +19,8 @@ from tkinter import messagebox
 import webbrowser
 
 log = logging.getLogger("EliteMining.UpdateChecker")
+
+LINUX_ASSET = re.compile(r"EliteMining-(.+)-linux\.tar\.gz")
 
 class UpdateChecker:
     """Handles checking for application updates"""
@@ -84,24 +87,30 @@ class UpdateChecker:
         try:
             log.info(f"Checking for updates... Current version: {self.current_version}")
             
-            response = requests.get(self.check_url, timeout=10)
+            linux = sys.platform != 'win32'
+            # GitHub's "latest" skips pre-releases, which is where Linux betas may be published
+            url = self.check_url.removesuffix('/latest') if linux else self.check_url
+            response = requests.get(url, timeout=10)
             if response.status_code != 200:
                 log.warning(f"Update check failed: HTTP {response.status_code}")
                 return
             
-            release_data = response.json()
-            latest_version = release_data.get('tag_name', '').lstrip('v')
-            download_url = None
-            
-            # Find the .exe file in assets
-            for asset in release_data.get('assets', []):
-                if asset['name'].endswith('.exe'):
-                    download_url = asset['browser_download_url']
-                    break
-            
-            if not download_url:
-                # Fallback to release page if no exe found
-                download_url = release_data.get('html_url')
+            if linux:
+                latest_version, download_url = self._linux_release(response.json())
+            else:
+                release_data = response.json()
+                latest_version = release_data.get('tag_name', '').lstrip('v')
+                download_url = None
+
+                # Find the .exe file in assets
+                for asset in release_data.get('assets', []):
+                    if asset['name'].endswith('.exe'):
+                        download_url = asset['browser_download_url']
+                        break
+
+                if not download_url:
+                    # Fallback to release page if no exe found
+                    download_url = release_data.get('html_url')
             
             self.save_last_check_time()
             
@@ -122,6 +131,19 @@ class UpdateChecker:
         except Exception as e:
             log.error(f"Update check error: {e}")
     
+    def _linux_release(self, releases):
+        """Version and page of the newest release holding a Linux archive."""
+        found = []
+        for release in releases:
+            if release.get('draft'):
+                continue
+            for asset in release.get('assets', []):
+                match = LINUX_ASSET.fullmatch(asset.get('name', ''))
+                if match:
+                    found.append((match.group(1), release.get('html_url')))
+        return max(found, key=lambda item: version.parse(self._normalize(item[0])),
+                   default=(self.current_version, None))
+
     def _is_newer_version(self, latest: str, current: str) -> bool:
         """Compare version strings"""
         try:

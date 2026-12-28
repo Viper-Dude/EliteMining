@@ -2,7 +2,7 @@
 
 Approved 28 December 2026. Background: [LINUX_FEASIBILITY.md](LINUX_FEASIBILITY.md) (read only the sections a task needs).
 
-**Next: task 9.**
+**Next: task 10, once the first tester feedback is in.**
 
 ## Rules
 
@@ -40,7 +40,7 @@ Update this file and relevant docs; report changes, test results and limitations
 | 6 | One journal folder function with Proton and Flatpak detection; hide VoiceAttack features on Linux; mouse wheel | Sonnet, medium | A sample Proton folder is found and the wheel scrolls | Done |
 | 7 | Merged into task 6. Icons and maximised window dropped until testers report them | | | Removed |
 | 8 | Cargo Monitor touching Tk from a background thread: no task; fix only if a test run or tester log shows it | | | Removed |
-| 9 | First beta package: build script, first-start database copy, update check, install instructions, known limitations, README note | Sonnet, high | Starts in WSL on 22.04, goes to testers | Not started |
+| 9 | First beta package: build script, first-start database copy, update check, install instructions, known limitations, README note | Sonnet, high | Starts in WSL on 22.04, goes to testers | Built and tested; not yet with testers |
 | 10 | Linux sound and speech (after first tester feedback) | Sonnet, medium | Testers hear announcements | Not started |
 | 11 | Linux overlay and game detection (after first tester feedback) | Opus, high, Plan mode | Testers see it over the game | Not started |
 | 12 | Final Windows checkpoint, before `linux-beta` is merged to `main`: user tests audible speech and sounds and both overlays in game; agent runs the checks for changed areas | Sonnet, low | Windows behaves as before | Not started |
@@ -50,6 +50,7 @@ Update this file and relevant docs; report changes, test results and limitations
 - Worktree: `Releases\EliteMining-Linux`, branch `linux-beta`. It has no `.venv` or `discord_secrets.py`.
 - Smoke test on Windows, from the worktree: `..\EliteMining-Dev\app\.venv\Scripts\python.exe scripts\smoke_startup.py`
 - Smoke test on Linux (WSL `Ubuntu` 26.04, from the worktree): `~/.venvs/elitemining/bin/python scripts/smoke_startup.py`
+- WSL `Ubuntu-22.04` is the build system ([BUILD_RELEASE.md](BUILD_RELEASE.md)). It was installed without a user account; test tools and a venv are under root (`/root/elvenv`, with `xvfb`, `xdotool` and colour emoji fonts).
 - WSL needed `sudo apt install python3-tk python3-venv`; the venv comes from `requirements.txt`. No `xvfb`, as WSL has a display.
 - Add `--verbose` to see the app output after a passing run.
 - Python 3.10 check is compile-only: `uv run --no-project --python 3.10` with `compile()` over `app/` and `scripts/`.
@@ -78,10 +79,16 @@ Update this file and relevant docs; report changes, test results and limitations
 - Task 6: `enable_x11_mousewheel()` in `app_utils.py` turns Tk 8.6 wheel buttons into `<MouseWheel>`; tables, lists, text and scrollbars keep their own scrolling. With Tk 9 it never fires.
 - Task 6, Windows: the real journal folder is found; smoke test and mining tab checks pass. The app was not looked at.
 - Task 6, Linux (Tk 8.6.17): sample standard, Flatpak and second-library folders are found; synthetic wheel events scroll a canvas and its children, and tables and lists scroll once. A full start with no saved folder found the sample Proton folder, with the tab and button hidden. Real Steam folders and a physical mouse wheel not tested.
+- Task 9: `scripts/build_linux.py` builds `Output/EliteMining-<version>-linux.tar.gz` from a fixed file list. First start copies the bundled hotspot database (`seed_user_database()` in `path_utils.py`). The Linux update check reads all releases, pre-releases included, and opens the page of the newest one holding a Linux archive. Install guide: [LINUX_INSTALL.md](LINUX_INSTALL.md).
+- Task 9, found on 22.04 and fixed: colour emoji fonts crashed the app at startup with a real desktop (`app/linux_fonts.conf` leaves them out); the spec excluded `unittest` and `difflib`, so graphs did not load in the package, and the window then never finished building.
+- Task 9, package on 22.04: starts on a virtual screen and on WSLg; 43,221 hotspot rows on first start; second instance refused; restart from the theme menu works; extracting over an install kept settings, database, presets, reports, bookmarks and Variables; the archive holds no player files. Also starts on 26.04 without colour emoji fonts installed.
+- Task 9, Windows: smoke test and `py_compile` pass; update check (Windows and Linux) and database copy checked with stand-in data. The PyInstaller spec changed, so the next Windows release build is its first real test.
+- Task 9, not tested: a real Linux desktop (GNOME, KDE, Wayland), a real Steam journal folder, a Linux update notice from GitHub.
 
 ## Known limitations
 
 - No VoiceAttack on Linux.
+- Emoji without a plain version in an installed font show as empty boxes.
 - Journal folders under Lutris, Heroic, plain Wine or Snap Steam are not detected; choose the folder in Settings.
 - Opening a screenshot's location opens its folder without selecting the file.
 - No speech or sound until task 10: the voice list is empty, the voice and sound test buttons do nothing, "Reset TTS" only logs an error and the cargo-full beep logs a warning.

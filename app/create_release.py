@@ -21,6 +21,11 @@ except ImportError:
     def get_version():
         return "unknown"
 
+# Build-only and unused artwork; also excluded in EliteMiningInstaller.iss
+IMAGE_EXCLUSIONS = ("EliteMining_splash_base.png", "brasil.png", "france.png", "spain.png",
+                    "Discord-Symbol-Blurple.png", "Logo no version.png", "logo256.png",
+                    "EliteMining_main_logo.png")
+
 class ReleaseBuilder:
     def __init__(self):
         self.script_dir = Path(__file__).parent.absolute()
@@ -226,10 +231,7 @@ class ReleaseBuilder:
                             # Add directory and all its contents
                             for file_path in item_path.rglob('*'):
                                 if file_path.is_file():
-                                    if item == "Images" and file_path.name in (
-                                            "EliteMining_splash_base.png", "brasil.png", "france.png", "spain.png",
-                                            "Discord-Symbol-Blurple.png", "Logo no version.png", "logo256.png",
-                                            "EliteMining_main_logo.png"):
+                                    if item == "Images" and file_path.name in IMAGE_EXCLUSIONS:
                                         continue
                                     if item == "Ship Presets" and not file_path.name.endswith(" (default).json"):
                                         continue
