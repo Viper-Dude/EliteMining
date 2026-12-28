@@ -16,7 +16,7 @@ python app/create_release.py
 
 ## Linux Beta Archive
 
-Run on Ubuntu 22.04 (WSL distro `Ubuntu-22.04`) from the `linux-beta` worktree. Building on a newer system makes an archive that older ones cannot start.
+Run on Ubuntu 22.04 (WSL distro `Ubuntu-22.04`) from the main folder, which has `discord_secrets.py`. Building on a newer system makes an archive that older ones cannot start.
 
 One-time setup:
 
