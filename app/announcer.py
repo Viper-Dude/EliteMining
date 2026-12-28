@@ -1,15 +1,20 @@
-import win32com.client
-import pythoncom
 import math
 import array
 import io
 import wave
-import winsound
 import time
 import threading
 import os
+import sys
 from config import _load_cfg, _save_cfg, _atomic_write_text
 from app_utils import get_variables_dir
+
+# A platform check, not try/except: a broken pywin32 on Windows must fail loudly
+_IS_WINDOWS = sys.platform == "win32"
+if _IS_WINDOWS:
+    import win32com.client
+    import pythoncom
+    import winsound
 
 _speaker = None
 _voices = None
@@ -45,7 +50,10 @@ def _voice_sound_playing() -> bool:
 def _initialize_tts():
     """Initialize TTS engine with retry logic"""
     global _speaker, _voices, _initialization_failed
-    
+
+    if not _IS_WINDOWS:
+        return False
+
     if _speaker is not None and not _initialization_failed:
         return True
     
@@ -227,7 +235,8 @@ def stop():
     with _tts_lock:
         _stop_generation += 1
         _speech_queue.clear()
-    winsound.PlaySound(None, winsound.SND_PURGE)
+    if _IS_WINDOWS:
+        winsound.PlaySound(None, winsound.SND_PURGE)
 
 def say(text: str, voice: str = None, volume: int = None):
     """Queue text for TTS speech with memory leak prevention; voice overrides the selected voice for this item"""
