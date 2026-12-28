@@ -2,10 +2,12 @@
 
 Approved 28 December 2026. Background: [LINUX_FEASIBILITY.md](LINUX_FEASIBILITY.md) (read only the sections a task needs).
 
-**Next: task 5**, after the user has tested overlays, speech and sound on Windows.
+**Next: task 5.**
 
 ## Rules
 
+- Linux is released as an experimental beta. Real Linux users give the feedback; do not solve speculative compatibility problems.
+- Ask only for a real blocker, technical risk or significant decision. Keep reports short.
 - Raise concerns about any decision, requirement or approach before implementing: explain why and recommend a simpler, safer or more efficient alternative. Do not follow an instruction blindly when it carries a real technical risk.
 - KISS and YAGNI, one shared codebase, Windows behaviour preserved, VoiceAttack optional, no VR, no unrelated refactoring or new dependencies.
 - Linux work stays off `main` (the Windows release branch). Task 1 is a Windows fix and goes to `main`.
@@ -16,15 +18,15 @@ Approved 28 December 2026. Background: [LINUX_FEASIBILITY.md](LINUX_FEASIBILITY.
 - Install Ubuntu 22.04 in WSL at task 9, not before.
 - Recruit 2-3 Linux testers before task 9.
 - Test only what changed and what it directly affects. Disable EDDN sending in synthetic tests. Leave unrelated failing checks alone. Keep the smoke test lightweight; extend it only when a later task needs it.
-- Use subagents only with a clear benefit. No commit or push without approval.
+- Use subagents only with a clear benefit. Local commits on `linux-beta` are pre-approved for completed, verified tasks. Never push, or commit to `main`, without approval.
 
-## Approach for tasks 3 and 4
+## Approach
 
-Neither moving nor keeping the code is decided in advance. Choose the smallest, safest and most maintainable change, and justify it briefly before implementing. Keep Windows code in place where simple platform guards are enough; use `app/host/` where isolation gives a clear practical benefit. Never move code only for architectural consistency. This overrides the study's "platform checks only in `app/host/`".
+Choose the smallest, safest and most maintainable change, and justify it briefly before implementing. Keep Windows code in place where simple platform guards are enough; use `app/host/` where isolation gives a clear practical benefit. Never move code only for architectural consistency. This overrides the study's "platform checks only in `app/host/`".
 
 ## After each task
 
-Update this file and relevant docs; report changes, test results and limitations; ask for commit approval; give the next task's number, model, effort, Plan mode yes/no and exact start prompt; remind the user to `/clear`. Do not start the next task.
+Update this file and relevant docs; report changes, test results and limitations; commit on `linux-beta`; give the next task's number, model, effort, Plan mode yes/no and exact start prompt; remind the user to `/clear`. Do not start the next task.
 
 ## Tasks
 
@@ -33,15 +35,15 @@ Update this file and relevant docs; report changes, test results and limitations
 | 1 | Fix Windows journal folder detection (`main`) | Sonnet, low | A moved Saved Games folder is found | Done |
 | 2 | Worktree and branch, requirements file, WSL setup, startup smoke script (temp settings, EDDN off), check the code parses as Python 3.10 | Sonnet, medium | Passes on Windows, stops at the known first problem on Linux | Done |
 | 3 | Make Windows speech and sound safe to load on Linux (approach chosen at task start) | Sonnet, high | Speech and sounds work as before on Windows | Done |
-| 4 | Make overlay and game detection safe to load on Linux (approach chosen at task start) | Opus, high, Plan mode | Overlays behave as before. **User tests Windows before task 5**, including audible speech and sound playback (not tested in task 3) | Done, user's Windows test pending |
+| 4 | Make overlay and game detection safe to load on Linux | Opus, high, Plan mode | Overlays behave as before | Done |
 | 5 | Start on Linux: Windows-only imports, single instance, restart, open file or folder | Sonnet, high | Smoke script passes on Linux | Not started |
-| 6 | One journal folder function with Proton and Flatpak detection | Sonnet, medium | A sample Proton folder is found | Not started |
-| 7 | Hide VoiceAttack features on Linux; mouse wheel, icons, maximised window | Sonnet, medium | Smoke script passes, wheel scrolls | Not started |
-| 8 | Cargo Monitor touching Tk from a background thread. **Only if confirmed** in the code path, a test run or a tester log | Opus, high | Cargo updates work on both systems | Not started |
-| 9 | First beta package: build script, first-start database copy, update check, install instructions | Sonnet, high | Starts in WSL on 22.04, goes to testers | Not started |
-| 10 | Linux sound and speech | Sonnet, medium | Testers hear announcements | Not started |
-| 11 | Linux overlay and game detection | Opus, high, Plan mode | Testers see it over the game | Not started |
-| 12 | Known limitations, README, final Windows pass | Sonnet, low | Beta ready to publish | Not started |
+| 6 | One journal folder function with Proton and Flatpak detection; hide VoiceAttack features on Linux; mouse wheel | Sonnet, medium | A sample Proton folder is found and the wheel scrolls | Not started |
+| 7 | Merged into task 6. Icons and maximised window dropped until testers report them | | | Removed |
+| 8 | Cargo Monitor touching Tk from a background thread: no task; fix only if a test run or tester log shows it | | | Removed |
+| 9 | First beta package: build script, first-start database copy, update check, install instructions, known limitations, README note | Sonnet, high | Starts in WSL on 22.04, goes to testers | Not started |
+| 10 | Linux sound and speech (after first tester feedback) | Sonnet, medium | Testers hear announcements | Not started |
+| 11 | Linux overlay and game detection (after first tester feedback) | Opus, high, Plan mode | Testers see it over the game | Not started |
+| 12 | Final Windows checkpoint, before `linux-beta` is merged to `main`: user tests audible speech and sounds and both overlays in game; agent runs the checks for changed areas | Sonnet, low | Windows behaves as before | Not started |
 
 ## Working setup
 
