@@ -1,0 +1,11 @@
+# Packages the app needs to run from source.
+matplotlib
+numpy
+packaging
+Pillow
+psutil
+pyperclip
+pywin32; sys_platform == "win32"
+pyzmq
+requests
+watchdog

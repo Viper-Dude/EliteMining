@@ -1,6 +1,6 @@
 # EliteMining — Architecture
 
-How the application is built today, taken from the source code. Verified against revision `c1f1c41` (v5.9.1).
+How the application is built today, taken from the source code. Verified against revision `c1f1c41` (v5.9.1); Linux build, fonts and update check added on `linux-beta` after `9e4585f`.
 
 This file covers structure and data flow. Rules live in [AGENTS.md](../AGENTS.md), PowerPlay lookup details in [ARCHITECTURE_NOTES.md](ARCHITECTURE_NOTES.md), VoiceAttack rules in [VOICEATTACK_RULES.md](VOICEATTACK_RULES.md) and the release workflow in [BUILD_RELEASE.md](BUILD_RELEASE.md).
 
@@ -39,7 +39,7 @@ flowchart LR
 
 **Startup** (`App.__init__` in `main.py`, on the UI thread):
 
-1. Logging, localization and, in packaged builds, a single-instance mutex.
+1. Logging, localization and, in packaged builds, a single-instance mutex (an abstract socket on Linux).
 2. Splash, config migration, theme, VoiceAttack folder detection.
 3. `CargoMonitor`, which opens the user database and attaches to the current journal.
 4. EDDN sender and listener, EDSM PowerPlay refresh, market handler.
@@ -50,7 +50,7 @@ The order matters: later steps use objects created by earlier ones.
 
 **Shutdown** (`App._on_close`): handles an active session and unsaved presets, saves the layout, stops services, flushes config, then destroys the window. A watchdog ends the process if this hangs for more than 5 seconds.
 
-Two paths skip `_on_close`: restarting from the app (`theme_language.py`, which saves the session and config itself) and the VoiceAttack close command (`_close_app_gracefully` in `va_bridge.py`, which destroys the window directly).
+Two paths skip `_on_close`: restarting from the app (`theme_language.py`, which saves the session and config itself, then relaunches through a batch file, or `/bin/sh` on Linux) and the VoiceAttack close command (`_close_app_gracefully` in `va_bridge.py`, which destroys the window directly).
 
 ## Main Modules
 
@@ -142,7 +142,7 @@ Development data lives in `app/`. Installed data lives in the `app` folder under
 | Ardent | Market data | |
 | EDSM | Coordinates, ring details, daily PowerPlay file | |
 | Inara | PowerPlay and system info | HTML page, limited batches |
-| GitHub | Update check at startup | Opens the browser; the app does not download or run installers |
+| GitHub | Update check at startup | Opens the browser; the app does not download or run installers. Linux looks for the newest release, pre-releases included, that holds a Linux archive |
 | Discord webhook | Sharing a mining card | Only when the player clicks Share |
 
 - **Market searches** query Ardent, Spansh and the local EDDN cache in parallel, keep the newest price per station, and save results back to the cache. If one source fails, the others are still used.
@@ -186,6 +186,8 @@ The installer looks for VoiceAttack and offers the profile and EliteVA when it f
 - A reference copy of the hotspot database is installed for the app to merge from, then removed by the app.
 
 The ZIP has no upgrade logic: it contains a starting `user_data.db` and `Variables/`, so extracting it over an existing copy replaces the player's files.
+
+`scripts/build_linux.py` builds the Linux beta archive with the same spec file. It contains no player files: the packaged Linux app copies the bundled hotspot database to `data/user_data.db` on first start, so extracting a newer archive keeps the player's data. On Linux the app leaves colour emoji fonts out (`app/linux_fonts.conf`), because Tk can crash on them.
 
 ## Unreferenced Code
 

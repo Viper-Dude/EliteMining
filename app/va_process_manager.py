@@ -7,9 +7,12 @@ import psutil
 import subprocess
 import time
 import logging
-import winreg
+import sys
 from pathlib import Path
 from typing import Optional
+
+if sys.platform == "win32":
+    import winreg
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +63,9 @@ class VAProcessManager:
     
     def get_va_path_from_registry(self) -> Optional[Path]:
         """Try to get VoiceAttack path from Windows registry"""
+        if sys.platform != "win32":
+            return None
+
         try:
             # Check uninstall registry key
             key_path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\VoiceAttack"

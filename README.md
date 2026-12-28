@@ -1063,14 +1063,9 @@ Turn 15 EliteMining settings on or off, or hear how they are set, by voice. Most
 
 - Works alongside EDCopilot.
 
-### Linux (Untested)
+### Linux (experimental beta)
 
-EliteMining is built for Windows, and Linux is not officially supported. It may run under Proton if you start it inside the game's Proton prefix, so it can read your journal files:
-
-1. Download the ZIP version (`EliteMining <version>.zip`) and unpack it anywhere.
-2. Run `protontricks-launch --appid 359320 /path/to/EliteMining.exe`.
-
-VoiceAttack features, sounds and overlays may not work. If you try it, please report what works and what doesn't on [Discord](#discord).
+A native Linux version is being tested. It has no VoiceAttack, sound or in-game overlay yet. See [EliteMining for Linux](docs/LINUX_INSTALL.md) for installing, updating and reporting problems.
 
 ## Known Limitations
 - **Only works with in-game keybinds (HOTAS setup manual)**

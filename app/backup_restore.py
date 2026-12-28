@@ -138,7 +138,8 @@ class BackupRestoreMixin:
                                          activebackground="#2a2a2a",
                                          activeforeground="#ffffff",
                                          font=self._scaled_font(10))
-            va_profile_cb.pack(anchor="w", pady=2)
+            if sys.platform == "win32":
+                va_profile_cb.pack(anchor="w", pady=2)
             
             userdb_cb = ThemedCheckbutton(options_frame, text="💾 " + t('dialogs.user_database'),
                                        variable=backup_userdb,
@@ -642,7 +643,8 @@ class BackupRestoreMixin:
                                              activebackground="#2a2a2a",
                                              activeforeground="#ffffff",
                                              font=self._scaled_font(10))
-                va_profile_cb.pack(anchor="w", pady=2)
+                if sys.platform == "win32":
+                    va_profile_cb.pack(anchor="w", pady=2)
             
             if has_userdb:
                 userdb_cb = ThemedCheckbutton(options_frame, text=t('dialogs.user_database'),

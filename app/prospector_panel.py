@@ -1,3 +1,4 @@
+from path_utils import detect_journal_dir
 from ui.table_sort import TableSorter
 from ui.themed_checkbox import ThemedCheckbutton
 from ui.theme import modern_color
@@ -769,7 +770,7 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         if saved_dir and os.path.exists(saved_dir):
             self.journal_dir = saved_dir
         else:
-            self.journal_dir = self._detect_journal_dir_default() or ""
+            self.journal_dir = detect_journal_dir() or ""
         
         # Status.json file path for real-time game state
         self.status_json_path = os.path.join(self.journal_dir, "Status.json")
@@ -1297,43 +1298,6 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         
         cfg['last_material_settings'] = last_settings
         self._save_cfg(cfg)
-
-    def _detect_journal_dir_default(self) -> Optional[str]:
-        """Detect Elite Dangerous journal directory - works on all Windows languages"""
-        home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
-        
-        # Try to get Saved Games folder using Windows Shell API (works on all languages)
-        try:
-            import ctypes
-            import uuid
-            from ctypes import wintypes
-            
-            # FOLDERID_SavedGames = {4C5C32FF-BB9D-43b0-B5B4-2D72E54EAAA4}
-            FOLDERID_SavedGames = uuid.UUID('{4C5C32FF-BB9D-43b0-B5B4-2D72E54EAAA4}').bytes_le
-            
-            # Try SHGetKnownFolderPath (Vista+)
-            SHGetKnownFolderPath = ctypes.windll.shell32.SHGetKnownFolderPath
-            SHGetKnownFolderPath.argtypes = [ctypes.c_char_p, wintypes.DWORD, wintypes.HANDLE, ctypes.POINTER(wintypes.LPWSTR)]
-            
-            path_ptr = wintypes.LPWSTR()
-            result = SHGetKnownFolderPath(FOLDERID_SavedGames, 0, 0, ctypes.byref(path_ptr))
-            
-            if result == 0:
-                saved_games_path = path_ptr.value
-                ctypes.windll.ole32.CoTaskMemFree(path_ptr)
-                path = os.path.join(saved_games_path, "Frontier Developments", "Elite Dangerous")
-                if os.path.isdir(path):
-                    return path
-        except Exception as e:
-            log.debug(f"Shell API method failed: {e}")
-        
-        # Fallback: try common language variants
-        for saved_games_name in ["Saved Games", "Gespeicherte Spiele", "Opgeslagen spellen", "Guardado juegos"]:
-            path = os.path.join(home, saved_games_name, "Frontier Developments", "Elite Dangerous")
-            if os.path.isdir(path):
-                return path
-        
-        return None
 
     def _get_csv_path(self) -> str:
         """Get the consistent path to sessions_index.csv"""

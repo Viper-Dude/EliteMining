@@ -26,6 +26,19 @@ import sys
 import logging
 import faulthandler
 
+if sys.platform != "win32" and getattr(sys, "frozen", False):
+    # PyInstaller points this at its bundled libraries, which can break the browser and other
+    # system programs started from the app
+    original_library_path = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+    os.environ.pop("LD_LIBRARY_PATH", None)
+    if original_library_path is not None:
+        os.environ["LD_LIBRARY_PATH"] = original_library_path
+
+# Tk crashes on colour emoji fonts on some Linux systems, so this file leaves them out
+LINUX_FONT_CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "linux_fonts.conf")
+if sys.platform != "win32":
+    os.environ.setdefault("FONTCONFIG_FILE", LINUX_FONT_CONFIG)
+
 # Set DPI awareness BEFORE importing tkinter to prevent scaling issues
 # Use System DPI awareness (1) for better compatibility with saved geometry
 try:
@@ -96,7 +109,7 @@ from config import _load_cfg, _save_cfg, flush_config, load_saved_va_folder, sav
 from version import get_version, UPDATE_CHECK_URL, UPDATE_CHECK_INTERVAL
 from update_checker import UpdateChecker
 from journal_parser import JournalParser
-from app_utils import get_app_icon_path, get_app_data_dir, get_variables_dir, get_ship_presets_dir, compact_classic_button
+from app_utils import get_app_icon_path, get_app_data_dir, get_variables_dir, get_ship_presets_dir, compact_classic_button, enable_x11_mousewheel
 
 # Import UI components from ui module
 from ui.entry_context_menu import show_entry_context_menu
@@ -106,7 +119,7 @@ from ui.dialogs import set_translate_func
 
 # Set up translation for dialogs module
 set_translate_func(t)
-from path_utils import get_ship_presets_dir, get_reports_dir
+from path_utils import get_ship_presets_dir, get_reports_dir, seed_user_database
 
 
 from overlays import (
@@ -219,6 +232,11 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
     def __init__(self) -> None:
         try:
             super().__init__()
+            # Tk reads the font settings at its first font use; after that, remove the variable so
+            # programs started from the app keep their own fonts
+            if os.environ.get("FONTCONFIG_FILE") == LINUX_FONT_CONFIG:
+                self.tk.call("font", "metrics", "TkDefaultFont")
+                del os.environ["FONTCONFIG_FILE"]
             
             # Prevent window from stealing focus on startup (important for gaming)
             # Window starts hidden and is shown later without grabbing focus
@@ -671,6 +689,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         self._load_auto_switch_tabs_preference()
         self.auto_switch_tabs.trace('w', self._on_auto_switch_tabs_toggle)
         self._last_ui_activity = time.monotonic()
+        enable_x11_mousewheel(self)
         for sequence in ('<KeyPress>', '<ButtonPress>', '<MouseWheel>', '<Motion>'):
             self.bind_all(sequence, self._record_ui_activity, add='+')
 
@@ -913,7 +932,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         # Check for VA profile updates AFTER everything is loaded and settled
         # Use longer delay to ensure UI is fully responsive
         # Only run in installed (frozen) mode - skip during dev/VS Code runs
-        if getattr(sys, 'frozen', False):
+        if getattr(sys, 'frozen', False) and sys.platform == 'win32':
             self.after(12000, self._check_va_profile_update)
         
         # Set flag after window is fully displayed
@@ -1087,6 +1106,8 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         voiceattack_tab = ttk.Frame(self.notebook, padding=8)
         self._build_voiceattack_controls_tab(voiceattack_tab)
         self.notebook.add(voiceattack_tab, text=t('tabs.voiceattack_controls'))
+        if sys.platform != "win32":
+            self.notebook.hide(voiceattack_tab)  # still built: presets use its settings
         
         # Bookmarks tab - Mining location bookmarks
         bookmarks_tab = ttk.Frame(self.notebook, padding=8)
@@ -2113,7 +2134,25 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
 
 if __name__ == "__main__":
     mutex = None
-    if getattr(sys, 'frozen', False):
+    if getattr(sys, 'frozen', False) and sys.platform != 'win32':
+        import errno
+        import socket
+        try:
+            # Abstract socket: the system frees the name when the process ends, however it ends
+            mutex = socket.socket(socket.AF_UNIX)
+            mutex.bind(f"\0EliteMining_SingleInstance_{os.getuid()}")
+        except OSError as e:
+            if e.errno == errno.EADDRINUSE:
+                import tkinter.messagebox as messagebox
+                messagebox.showerror(
+                    "EliteMining Already Running",
+                    "EliteMining is already running.\n\n"
+                    "Only one instance can run at a time to prevent duplicate announcements and conflicts.\n\n"
+                    "Please close the other instance first."
+                )
+                sys.exit(0)
+            print(f"Warning: Could not check for a running instance: {e}")
+    elif getattr(sys, 'frozen', False):
         # Single instance check - also lets the installer detect a running instance
         # via AppMutex without the slow Restart Manager scan.
         import win32event
@@ -2151,6 +2190,9 @@ if __name__ == "__main__":
         pass
     
     try:
+        # The Windows installer and ZIP put the database in place themselves
+        if getattr(sys, 'frozen', False) and sys.platform != 'win32':
+            seed_user_database(os.path.join(get_app_data_dir(), "data"))
         app = App()
         # Splash is now created inside App.__init__ and dismissed via after() + click.
         # If splash failed to load, restore geometry immediately.

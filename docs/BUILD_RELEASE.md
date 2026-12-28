@@ -14,6 +14,30 @@ python app/create_release.py
 - Output ZIP in `Output/` directory
 - `app/create_release.py` builds the VoiceAttack binding reader (`dotnet build tools/va_profile_reader -c Release`, needs the .NET SDK) and aborts if that fails. The installer and ZIP ship its output, without the `.pdb`, to `Configurator\va_profile_reader\`.
 
+## Linux Beta Archive
+
+Run on Ubuntu 22.04 (WSL distro `Ubuntu-22.04`) from the main folder, which has `discord_secrets.py`. Building on a newer system makes an archive that older ones cannot start.
+
+One-time setup:
+
+```bash
+sudo apt install python3-venv python3-tk python3-dev binutils
+python3 -m venv ~/.venvs/elitemining-build
+~/.venvs/elitemining-build/bin/pip install -r requirements.txt pyinstaller
+```
+
+Build:
+
+```bash
+~/.venvs/elitemining-build/bin/python scripts/build_linux.py
+```
+
+This writes `Output/EliteMining-<version>-linux.tar.gz`. Only the files named in the script go in. Keep the archive name: the Linux update check looks for it and takes the version from it.
+
+Publishing on GitHub: attach the archive to a Windows release, or publish it on its own release marked **pre-release**. A normal release without the Windows installer would become "latest" and be offered to Windows players.
+
+A newer beta is announced to testers only when the version number goes up.
+
 ## Galaxy Database Refresh
 
 Before a release, when new colonies matter (each refresh grows the repository by the size of the file):

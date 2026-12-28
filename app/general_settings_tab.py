@@ -2,6 +2,7 @@
 
 import logging
 import os
+import sys
 import tkinter as tk
 from tkinter import ttk
 
@@ -876,24 +877,25 @@ class GeneralSettingsTabMixin:
                  font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
         r += 1
 
-        # ========== VOICEATTACK PROFILE SECTION ==========
-        ttk.Label(scrollable_frame, text=t('settings.va_profile_section'), font=self._scaled_font(10, "bold")).grid(row=r, column=0, sticky="w", pady=(5, 8))
-        r += 1
+        if sys.platform == "win32":
+            # ========== VOICEATTACK PROFILE SECTION ==========
+            ttk.Label(scrollable_frame, text=t('settings.va_profile_section'), font=self._scaled_font(10, "bold")).grid(row=r, column=0, sticky="w", pady=(5, 8))
+            r += 1
 
-        separator_va = tk.Frame(scrollable_frame, height=1, bg="#444444")
-        separator_va.grid(row=r, column=0, sticky="ew", pady=(0, 8))
-        r += 1
+            separator_va = tk.Frame(scrollable_frame, height=1, bg="#444444")
+            separator_va.grid(row=r, column=0, sticky="ew", pady=(0, 8))
+            r += 1
 
-        va_keybind_btn = tk.Button(scrollable_frame, text=t('settings.va_keybind_preserve_button'),
-                                  command=self._manual_va_keybind_preserve,
-                                  bg="#2a3a4a", fg="#e0e0e0",
-                                  activebackground="#3a4a5a", activeforeground="#ffffff",
-                                  relief="ridge", bd=1, padx=12, pady=4,
-                                  font=self._scaled_font(9, "normal"), cursor="hand2")
-        compact_classic_button(va_keybind_btn)
-        va_keybind_btn.grid(row=r, column=0, sticky="w", pady=(4, 0))
-        ToolTip(va_keybind_btn, t('tooltips.va_keybind_preserve'))
-        r += 1
-        tk.Label(scrollable_frame, text=t('settings.va_keybind_preserve_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
-                 font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
-        r += 1
+            va_keybind_btn = tk.Button(scrollable_frame, text=t('settings.va_keybind_preserve_button'),
+                                      command=self._manual_va_keybind_preserve,
+                                      bg="#2a3a4a", fg="#e0e0e0",
+                                      activebackground="#3a4a5a", activeforeground="#ffffff",
+                                      relief="ridge", bd=1, padx=12, pady=4,
+                                      font=self._scaled_font(9, "normal"), cursor="hand2")
+            compact_classic_button(va_keybind_btn)
+            va_keybind_btn.grid(row=r, column=0, sticky="w", pady=(4, 0))
+            ToolTip(va_keybind_btn, t('tooltips.va_keybind_preserve'))
+            r += 1
+            tk.Label(scrollable_frame, text=t('settings.va_keybind_preserve_desc'), wraplength=760, justify="left", fg="gray", bg=_gs_bg,
+                     font=self._scaled_font(8, "italic")).grid(row=r, column=0, sticky="w", pady=(0, 12))
+            r += 1

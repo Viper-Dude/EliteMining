@@ -567,9 +567,9 @@ class ThemeLanguageMixin:
         # Created with bInitialOwner=False, so it's never "owned" by a thread -
         # closing the handle (not ReleaseMutex) is what frees the name.
         try:
-            import win32api
             main_module = sys.modules['__main__']
-            if getattr(main_module, 'mutex', None):
+            if sys.platform == 'win32' and getattr(main_module, 'mutex', None):
+                import win32api
                 win32api.CloseHandle(main_module.mutex)
                 main_module.mutex = None
         except Exception as e:
@@ -580,6 +580,24 @@ class ThemeLanguageMixin:
         executable = sys.executable
         exe_dir = os.path.dirname(executable)
         pid = os.getpid()
+        if sys.platform != 'win32':
+            launch = [executable]
+            if not getattr(sys, 'frozen', False):
+                launch.append(os.path.abspath(sys.argv[0]))
+            # Start the new copy only after this one has ended. The write end of the pipe is never
+            # closed here, so the shell sees it close when this process is gone.
+            wait_end, _held_until_exit = os.pipe()
+            subprocess.Popen(
+                ['/bin/sh', '-c', 'cat >/dev/null; exec "$0" "$@"', *launch],
+                stdin=wait_end,
+                env=dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT='1'),
+                start_new_session=True
+            )
+            os.close(wait_end)
+            self._start_exit_watchdog()
+            self.destroy()
+            sys.exit(0)
+
         if getattr(sys, 'frozen', False):
             launch_cmd = f'"{executable}"'
         else:

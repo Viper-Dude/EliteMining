@@ -640,6 +640,8 @@ class VoiceAttackBridgeMixin:
     @staticmethod
     def _play_wav_scaled(path: str, volume: int, balance: int) -> None:
         """Play a wav with volume (0-100) and balance (-100..100) applied, like VoiceAttack does"""
+        if sys.platform != "win32":
+            return
         import wave, array, io, threading, winsound
         try:
             with wave.open(path, "rb") as w:

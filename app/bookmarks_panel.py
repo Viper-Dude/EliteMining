@@ -15,6 +15,7 @@ from column_visibility_helper import displayed_column
 from config import scaled_font, scaled_px
 from journal_parser import JournalParser
 from mining_statistics import session_date
+from path_utils import open_path
 from ui.checkbox_dropdown import CheckboxDropdown
 from ui.striped_treeview import StripedTreeview
 
@@ -1089,7 +1090,7 @@ class BookmarksPanelMixin:
             entry = screenshots_state[sel[0]]
             path = entry['path']
             if os.path.exists(path):
-                os.startfile(path)
+                open_path(path)
             else:
                 from ui.dialogs import centered_info_dialog
                 centered_info_dialog(dialog, t('dialogs.warning'),
@@ -1102,8 +1103,11 @@ class BookmarksPanelMixin:
             entry = screenshots_state[sel[0]]
             path = entry['path']
             if os.path.exists(path):
-                import subprocess
-                subprocess.Popen(f'explorer /select,"{path}"')
+                if os.name == 'nt':
+                    import subprocess
+                    subprocess.Popen(f'explorer /select,"{path}"')
+                else:
+                    open_path(os.path.dirname(path))
             else:
                 from ui.dialogs import centered_info_dialog
                 centered_info_dialog(dialog, t('dialogs.warning'),
