@@ -6,6 +6,7 @@ import os
 import threading
 import time
 import tkinter as tk
+from path_utils import detect_journal_dir
 from tkinter import filedialog, messagebox
 
 from config import _load_cfg, _save_cfg
@@ -499,7 +500,7 @@ class PreferencesMixin:
         if hasattr(self, 'prospector_panel'):
             # Check common Elite Dangerous journal locations
             possible_dirs = [
-                os.path.join(os.path.expanduser("~"), "Saved Games", "Frontier Developments", "Elite Dangerous"),
+                detect_journal_dir(),
                 os.path.join(os.path.expanduser("~"), "Documents", "Frontier Developments", "Elite Dangerous")
             ]
             
@@ -509,7 +510,7 @@ class PreferencesMixin:
             if not current_dir:
                 # Try to find the default directory
                 for default_dir in possible_dirs:
-                    if os.path.exists(default_dir):
+                    if default_dir and os.path.exists(default_dir):
                         self.prospector_panel.journal_dir = default_dir
                         
                         # Also update cargo_monitor if it exists

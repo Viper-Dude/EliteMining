@@ -1073,7 +1073,8 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
                 return
             
             # Fallback: read directly from Status.json
-            ed_folder = os.path.expanduser("~\\Saved Games\\Frontier Developments\\Elite Dangerous")
+            from path_utils import default_journal_dir
+            ed_folder = default_journal_dir()
             status_file = os.path.join(ed_folder, "Status.json")
             
             if os.path.exists(status_file):

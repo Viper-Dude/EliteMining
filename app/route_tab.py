@@ -1,6 +1,7 @@
 """Plot, share and follow the active route."""
 
 import logging
+import sys
 import threading
 from datetime import datetime
 from itertools import chain
@@ -179,7 +180,8 @@ class ShipRouteTab(ttk.Frame, RouteTableMixin):
                                                  command=self._clear, **button_colors)
         for button, key in ((plot_button, "plot"), (self.copy_button, "copy_next"),
                             (self.plot_in_game_button, "plot_in_game"), (self.clear_button, "clear")):
-            button.pack(side="left", padx=(0, scaled_px(6)))
+            if button is not self.plot_in_game_button or sys.platform == "win32":  # needs VoiceAttack
+                button.pack(side="left", padx=(0, scaled_px(6)))
             ToolTip(button, t(f"route.tips.{key}"), preserve_bindings=True)
         self._build_route_file_actions("route", button_colors)
         self.search = SearchControl(self, plot_button, self.notice, on_finish=self._plot_idle)

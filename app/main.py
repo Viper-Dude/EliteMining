@@ -104,7 +104,7 @@ from config import _load_cfg, _save_cfg, flush_config, load_saved_va_folder, sav
 from version import get_version, UPDATE_CHECK_URL, UPDATE_CHECK_INTERVAL
 from update_checker import UpdateChecker
 from journal_parser import JournalParser
-from app_utils import get_app_icon_path, get_app_data_dir, get_variables_dir, get_ship_presets_dir, compact_classic_button
+from app_utils import get_app_icon_path, get_app_data_dir, get_variables_dir, get_ship_presets_dir, compact_classic_button, enable_x11_mousewheel
 
 # Import UI components from ui module
 from ui.entry_context_menu import show_entry_context_menu
@@ -679,6 +679,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         self._load_auto_switch_tabs_preference()
         self.auto_switch_tabs.trace('w', self._on_auto_switch_tabs_toggle)
         self._last_ui_activity = time.monotonic()
+        enable_x11_mousewheel(self)
         for sequence in ('<KeyPress>', '<ButtonPress>', '<MouseWheel>', '<Motion>'):
             self.bind_all(sequence, self._record_ui_activity, add='+')
 
@@ -921,7 +922,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         # Check for VA profile updates AFTER everything is loaded and settled
         # Use longer delay to ensure UI is fully responsive
         # Only run in installed (frozen) mode - skip during dev/VS Code runs
-        if getattr(sys, 'frozen', False):
+        if getattr(sys, 'frozen', False) and sys.platform == 'win32':
             self.after(12000, self._check_va_profile_update)
         
         # Set flag after window is fully displayed
@@ -1095,6 +1096,8 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         voiceattack_tab = ttk.Frame(self.notebook, padding=8)
         self._build_voiceattack_controls_tab(voiceattack_tab)
         self.notebook.add(voiceattack_tab, text=t('tabs.voiceattack_controls'))
+        if sys.platform != "win32":
+            self.notebook.hide(voiceattack_tab)  # still built: presets use its settings
         
         # Bookmarks tab - Mining location bookmarks
         bookmarks_tab = ttk.Frame(self.notebook, padding=8)

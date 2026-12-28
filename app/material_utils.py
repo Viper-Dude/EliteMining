@@ -50,7 +50,8 @@ except ImportError:
             return _cached_game_language
         
         if not journal_dir:
-            journal_dir = os.path.expanduser("~\\Saved Games\\Frontier Developments\\Elite Dangerous")
+            from path_utils import default_journal_dir
+            journal_dir = default_journal_dir()
         
         try:
             journal_pattern = os.path.join(journal_dir, "Journal*.log")

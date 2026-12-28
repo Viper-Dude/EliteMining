@@ -2,7 +2,7 @@
 
 Approved 28 December 2026. Background: [LINUX_FEASIBILITY.md](LINUX_FEASIBILITY.md) (read only the sections a task needs).
 
-**Next: task 6.**
+**Next: task 9.**
 
 ## Rules
 
@@ -37,7 +37,7 @@ Update this file and relevant docs; report changes, test results and limitations
 | 3 | Make Windows speech and sound safe to load on Linux (approach chosen at task start) | Sonnet, high | Speech and sounds work as before on Windows | Done |
 | 4 | Make overlay and game detection safe to load on Linux | Opus, high, Plan mode | Overlays behave as before | Done |
 | 5 | Start on Linux: Windows-only imports, single instance, restart, open file or folder | Sonnet, high | Smoke script passes on Linux | Done |
-| 6 | One journal folder function with Proton and Flatpak detection; hide VoiceAttack features on Linux; mouse wheel | Sonnet, medium | A sample Proton folder is found and the wheel scrolls | Not started |
+| 6 | One journal folder function with Proton and Flatpak detection; hide VoiceAttack features on Linux; mouse wheel | Sonnet, medium | A sample Proton folder is found and the wheel scrolls | Done |
 | 7 | Merged into task 6. Icons and maximised window dropped until testers report them | | | Removed |
 | 8 | Cargo Monitor touching Tk from a background thread: no task; fix only if a test run or tester log shows it | | | Removed |
 | 9 | First beta package: build script, first-start database copy, update check, install instructions, known limitations, README note | Sonnet, high | Starts in WSL on 22.04, goes to testers | Not started |
@@ -73,10 +73,16 @@ Update this file and relevant docs; report changes, test results and limitations
 - Task 5, Linux: the smoke test passes, with no errors in the log. Run directly: a second instance is refused and a new one starts after the first is killed; restart relaunches once the old process has ended; `open_path()` passes a path with spaces to `xdg-open`. Not tested in a packaged build (task 9).
 - Task 5, checks failing for other reasons: `check_settings.py` restart check (its stand-in app lacks `_start_exit_watchdog`; also fails on `main`) and `check_route_planner.py` export header (line endings of the fixture in this worktree).
 - For task 6: with VoiceAttack running under Wine, `VAProcessManager.send_command` would fail on `CREATE_NO_WINDOW`. Hiding the VoiceAttack features (including the Route tab call) covers it.
+- Task 6: `detect_journal_dir()` and `default_journal_dir()` in `path_utils.py` replace the separate journal path copies. Windows lookup order unchanged. Linux checks the Proton folder in standard and Flatpak Steam and in the `libraryfolders.vdf` libraries, newest journal wins. A saved folder that exists is still used first.
+- Task 6: outside Windows the VoiceAttack tab is hidden (still built, presets use its settings), along with "Plot next system in game", the profile update check, the Settings profile section and the profile boxes in backup and restore. No `app/host/`.
+- Task 6: `enable_x11_mousewheel()` in `app_utils.py` turns Tk 8.6 wheel buttons into `<MouseWheel>`; tables, lists, text and scrollbars keep their own scrolling. With Tk 9 it never fires.
+- Task 6, Windows: the real journal folder is found; smoke test and mining tab checks pass. The app was not looked at.
+- Task 6, Linux (Tk 8.6.17): sample standard, Flatpak and second-library folders are found; synthetic wheel events scroll a canvas and its children, and tables and lists scroll once. A full start with no saved folder found the sample Proton folder, with the tab and button hidden. Real Steam folders and a physical mouse wheel not tested.
 
 ## Known limitations
 
 - No VoiceAttack on Linux.
+- Journal folders under Lutris, Heroic, plain Wine or Snap Steam are not detected; choose the folder in Settings.
 - Opening a screenshot's location opens its folder without selecting the file.
 - No speech or sound until task 10: the voice list is empty, the voice and sound test buttons do nothing, "Reset TTS" only logs an error and the cargo-full beep logs a warning.
 - No overlay until task 11. The overlay settings can be changed and are saved, but nothing is shown. Mention this in the task 9 install instructions.

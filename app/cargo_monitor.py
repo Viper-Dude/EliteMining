@@ -12,6 +12,7 @@ import tkinter as tk
 
 import asteroid_log
 import carrier_names
+from path_utils import default_journal_dir
 from config import _load_cfg
 from journal_parser import JournalParser
 from journal_reader import journal_resume_offset, read_complete_journal_lines
@@ -114,13 +115,8 @@ class CargoMonitor:
         
         if saved_dir and os.path.exists(saved_dir):
             self.journal_dir = saved_dir
-        elif hasattr(self, 'prospector_panel'):
-            # Use prospector panel's language-aware detection
-            detected = self.prospector_panel._detect_journal_dir_default()
-            self.journal_dir = detected if detected else os.path.expanduser("~\\Saved Games\\Frontier Developments\\Elite Dangerous")
         else:
-            # Fallback to English path
-            self.journal_dir = os.path.expanduser("~\\Saved Games\\Frontier Developments\\Elite Dangerous")
+            self.journal_dir = default_journal_dir()
         
         # Cargo.json file path for detailed cargo data
         self.cargo_json_path = os.path.join(self.journal_dir, "Cargo.json")

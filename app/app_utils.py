@@ -21,6 +21,26 @@ def bind_mousewheel_recursive(widget, callback):
         bind_mousewheel_recursive(child, callback)
 
 
+def enable_x11_mousewheel(root):
+    """Tk 8.6 on Linux reports the wheel as buttons 4 and 5; pass it on as <MouseWheel>."""
+    if root.tk.call('tk', 'windowingsystem') != 'x11':
+        return
+
+    def forward(event, delta):
+        widget = event.widget
+        if not isinstance(widget, tk.Misc):
+            return
+        cls = widget.winfo_class()
+        # Text, lists and scrollbars already scroll themselves for both kinds of event.
+        if widget.bind_class(cls, '<Button-4>') and widget.bind_class(cls, '<MouseWheel>'):
+            return
+        widget.event_generate('<MouseWheel>', delta=delta, x=event.x, y=event.y,
+                              rootx=event.x_root, rooty=event.y_root, state=event.state)
+
+    root.bind_all('<Button-4>', lambda e: forward(e, 120), add='+')
+    root.bind_all('<Button-5>', lambda e: forward(e, -120), add='+')
+
+
 # ==================== PATH UTILITIES ====================
 
 def compact_classic_button(button) -> None:

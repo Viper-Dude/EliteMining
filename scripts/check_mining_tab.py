@@ -97,7 +97,7 @@ class ReportChecks(unittest.TestCase):
              patch('prospector_panel.get_variables_dir', return_value=self.folder.name), \
              patch('path_utils.get_bookmarks_file', return_value=str(Path(self.folder.name) / 'bookmarks.json')), \
              patch('prospector_panel._load_cfg', return_value={}), \
-             patch.object(ProspectorPanel, '_detect_journal_dir_default', return_value=None), \
+             patch('prospector_panel.detect_journal_dir', return_value=None), \
              patch('mining_missions.get_mission_tracker', return_value=tracker), \
              patch('config._save_cfg'), contextlib.redirect_stdout(io.StringIO()):
             panel = ProspectorPanel(self.root, self.folder.name, lambda message: None, {})

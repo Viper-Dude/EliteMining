@@ -93,7 +93,8 @@ def detect_language(journal_dir: str = None) -> str:
         Defaults to 'en' if detection fails.
     """
     if not journal_dir:
-        journal_dir = os.path.expanduser("~\\Saved Games\\Frontier Developments\\Elite Dangerous")
+        from path_utils import default_journal_dir
+        journal_dir = default_journal_dir()
     
     try:
         # Find most recent journal file
