@@ -9,6 +9,8 @@
 
 **EliteMining** is a mining companion for Elite Dangerous. Find hotspots, compare sell prices, track mining sessions, and receive mineral announcements without VoiceAttack. Optional VoiceAttack integration adds voice commands, hotkeys, and automated mining sequences.
 
+**Linux:** an experimental beta is available. See [Installation on Linux](#installation-on-linux-experimental-beta).
+
 💡 **Tip:** Most tables throughout the app support right-click for additional options — copying data, opening systems in Inara/EDSM/Spansh, saving to your local database, exporting results, and more context-specific actions. Sorted columns show an up/down arrow, and hovering a comment or note shows its full text.
 
 ---
@@ -19,6 +21,7 @@
 - [Features and Usage Options](#features-and-usage-options)
 - [Requirements](#requirements)
 - [Installation](#installation)
+  - [Installation on Linux](#installation-on-linux-experimental-beta)
   - [Enable VoiceAttack Plugins](#enable-voiceattack-plugins)
   - [Keeping Your Shortcuts During Profile Updates](#keeping-your-shortcuts-during-profile-updates-v566)
 - [VoiceAttack Controls](#voiceattack-controls)
@@ -100,7 +103,11 @@ Adds voice/hotkey mining sequences, collector and prospector deployment, targeti
 - **Elite Dangerous** (PC version)  
 - **500 MB free disk space** (for installation and local data cache)
 
-**For VoiceAttack Integration:**  
+**For the Linux beta (instead of Windows):**  
+- **64-bit PC** with Ubuntu 22.04 or newer, or another distribution of similar age
+- **X11**, or Wayland with XWayland
+
+**For VoiceAttack Integration (Windows only):**  
 - **[EliteVA (API) by Somfic](https://docs.somfic.dev/projects/eliteva)** *(included in installer)*  
 - **[VoiceAttack](https://voiceattack.com/)** – Paid version  
 - **Microphone** for voice commands  
@@ -195,6 +202,22 @@ The confirmation lists any shortcut that could not be carried over (for example,
 Your custom commands stay separate and survive EliteMining profile updates and keybind merging.
 
 **Note:** Commands in EliteMining profile take priority over included profiles if names conflict.
+
+### Installation on Linux (experimental beta)
+
+1. Download `EliteMining-<version>-linux.tar.gz` from [Releases](https://github.com/Viper-Dude/EliteMining/releases)
+2. Extract it, for example to your home folder:
+   ```bash
+   tar -xzf EliteMining-*-linux.tar.gz -C ~
+   ```
+3. Start it:
+   ```bash
+   ~/EliteMining/Configurator/EliteMining
+   ```
+
+To update, close EliteMining and extract the new archive to the same place. Your settings and data are kept.
+
+The journal folder of Steam (normal or Flatpak) is found automatically. With Lutris, Heroic, plain Wine or Snap Steam, choose it in **Settings**. More help, including how to report a problem, is in [EliteMining for Linux](docs/LINUX_INSTALL.md).
 
 [Back to Top](#top)
 
@@ -1065,7 +1088,16 @@ Turn 15 EliteMining settings on or off, or hear how they are set, by voice. Most
 
 ### Linux (experimental beta)
 
-A native Linux version is being tested. It has no VoiceAttack, sound or in-game overlay yet. See [EliteMining for Linux](docs/LINUX_INSTALL.md) for installing, updating and reporting problems.
+A native Linux version is being tested. Some features of the Windows app are missing:
+
+- No VoiceAttack or voice commands
+- No speech or sound announcements
+- No in-game overlay
+- Some small icons show as empty boxes, and colour emoji are left out
+- Opening a screenshot's location opens its folder without selecting the file
+- **Share to Discord** copies the mining card only if `wl-clipboard` (Wayland) or `xclip` is installed; otherwise the card's folder opens
+
+See [Installation on Linux](#installation-on-linux-experimental-beta) to get started and [EliteMining for Linux](docs/LINUX_INSTALL.md) for reporting problems.
 
 ## Known Limitations
 - **Only works with in-game keybinds (HOTAS setup manual)**

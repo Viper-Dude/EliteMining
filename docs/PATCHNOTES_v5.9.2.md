@@ -3,8 +3,24 @@
 
 ## New Features & Improvements
 
-- EliteMining now has an experimental Linux beta, without VoiceAttack, sound or in-game overlay.
-- Share to Discord now copies your mining card and opens the Discord channel, ready to paste.
+### Experimental Linux Support
+
+EliteMining is now available natively on Linux as an experimental beta.
+
+The Linux version has been developed and tested using WSL, but has not yet been tested on a native Linux desktop alongside Elite Dangerous.
+
+**Current limitations:**
+- No VoiceAttack support.
+- Sound and voice announcements are unavailable.
+- In-game overlays are unavailable.
+
+I'm relying on feedback from Linux users to improve compatibility. Please report issues in the existing Discord beta channel using the **[LINUX]** prefix, including your Linux distribution and how you run Elite Dangerous.
+
+The Windows version remains a regular release.
+
+### Discord Sharing
+
+Share to Discord now copies your mining card to the clipboard and opens the Discord channel, ready to paste.
 
 ## Bug Fixes
 
