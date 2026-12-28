@@ -1,11 +1,15 @@
 """On-screen text overlays (announcements and cargo) and Elite Dangerous window lookups."""
 
 import logging
+import sys
 import tkinter as tk
 
 from localization import t
 
 log = logging.getLogger("EliteMining")
+
+# Tk on Linux has no transparent colour, so an overlay there would be a solid box over the game
+_OVERLAY_SUPPORTED = sys.platform == "win32"
 
 
 def _foreground_window_title() -> str:
@@ -442,6 +446,7 @@ class TextOverlay:
 
     def set_enabled(self, enabled: bool):
         """Enable or disable the text overlay"""
+        enabled = enabled and _OVERLAY_SUPPORTED
         self.overlay_enabled = enabled
         if enabled:
             self.reinstate()
@@ -760,6 +765,7 @@ class CargoTextOverlay:
             self._destroy_window()
 
     def set_enabled(self, enabled: bool):
+        enabled = enabled and _OVERLAY_SUPPORTED
         self.overlay_enabled = enabled
         # Enabling creates no window: update_cargo() builds it only when it is about to show
         if not enabled:

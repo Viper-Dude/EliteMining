@@ -2,7 +2,7 @@
 
 Approved 28 December 2026. Background: [LINUX_FEASIBILITY.md](LINUX_FEASIBILITY.md) (read only the sections a task needs).
 
-**Next: task 4.**
+**Next: task 5**, after the user has tested overlays, speech and sound on Windows.
 
 ## Rules
 
@@ -33,7 +33,7 @@ Update this file and relevant docs; report changes, test results and limitations
 | 1 | Fix Windows journal folder detection (`main`) | Sonnet, low | A moved Saved Games folder is found | Done |
 | 2 | Worktree and branch, requirements file, WSL setup, startup smoke script (temp settings, EDDN off), check the code parses as Python 3.10 | Sonnet, medium | Passes on Windows, stops at the known first problem on Linux | Done |
 | 3 | Make Windows speech and sound safe to load on Linux (approach chosen at task start) | Sonnet, high | Speech and sounds work as before on Windows | Done |
-| 4 | Make overlay and game detection safe to load on Linux (approach chosen at task start) | Opus, high, Plan mode | Overlays behave as before. **User tests Windows before task 5**, including audible speech and sound playback (not tested in task 3) | Not started |
+| 4 | Make overlay and game detection safe to load on Linux (approach chosen at task start) | Opus, high, Plan mode | Overlays behave as before. **User tests Windows before task 5**, including audible speech and sound playback (not tested in task 3) | Done, user's Windows test pending |
 | 5 | Start on Linux: Windows-only imports, single instance, restart, open file or folder | Sonnet, high | Smoke script passes on Linux | Not started |
 | 6 | One journal folder function with Proton and Flatpak detection | Sonnet, medium | A sample Proton folder is found | Not started |
 | 7 | Hide VoiceAttack features on Linux; mouse wheel, icons, maximised window | Sonnet, medium | Smoke script passes, wheel scrolls | Not started |
@@ -62,8 +62,13 @@ Update this file and relevant docs; report changes, test results and limitations
 - Task 3: platform guards in `announcer.py` and `va_bridge.py`, no `app/host/` yet (the SAPI objects are part of the speech queue, and the Linux backend is task 10). `session_lifecycle.py` needs no change: its beep is already inside a `try`.
 - Task 3, Windows: voice list and rendered speech identical before and after; limpet reminder, session location and VoiceAttack controls checks pass; smoke test passes. Audible playback not tested.
 - Task 3, Linux: modules failing to import went from 13 to 6; speech and sound calls run without errors. Startup now stops at `va_process_manager.py`, `No module named 'winreg'` (task 5).
+- Task 4: one platform check in `overlays.py`: `set_enabled()` never turns an overlay on outside Windows, and nothing shows one while it is off. Saved overlay settings are not changed. No `app/host/` yet; task 11 decides. The game lookups needed no change: on Linux they already report "not found".
+- Task 4, Windows: overlay window state identical before and after in a scripted run; cargo tracking checks and smoke test pass. In-game look not tested.
+- Task 4, Linux: enable, message, cargo update, rebuild, disable and destroy run without errors, and no window is created.
+- Task 4, Linux startup: still stops at `winreg`. With a temporary stand-in for `winreg` in `va_process_manager.py` only, the smoke test passes, so that import is the only thing stopping a start from source. Packaged builds also need the single-instance fix. The stand-in must not be visible to other modules: `dateutil` then assumes Windows and fails.
 
 ## Known limitations
 
 - No VoiceAttack on Linux.
 - No speech or sound until task 10: the voice list is empty, the voice and sound test buttons do nothing, "Reset TTS" only logs an error and the cargo-full beep logs a warning.
+- No overlay until task 11. The overlay settings can be changed and are saved, but nothing is shown. Mention this in the task 9 install instructions.
