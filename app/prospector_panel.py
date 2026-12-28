@@ -1305,10 +1305,11 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
         # Try to get Saved Games folder using Windows Shell API (works on all languages)
         try:
             import ctypes
+            import uuid
             from ctypes import wintypes
             
             # FOLDERID_SavedGames = {4C5C32FF-BB9D-43b0-B5B4-2D72E54EAAA4}
-            FOLDERID_SavedGames = ctypes.c_char_p(b'{4C5C32FF-BB9D-43b0-B5B4-2D72E54EAAA4}')
+            FOLDERID_SavedGames = uuid.UUID('{4C5C32FF-BB9D-43b0-B5B4-2D72E54EAAA4}').bytes_le
             
             # Try SHGetKnownFolderPath (Vista+)
             SHGetKnownFolderPath = ctypes.windll.shell32.SHGetKnownFolderPath
