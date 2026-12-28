@@ -1,0 +1,65 @@
+# Linux beta: progress
+
+Approved 28 December 2026. Background: [LINUX_FEASIBILITY.md](LINUX_FEASIBILITY.md) (read only the sections a task needs).
+
+**Next: task 3.**
+
+## Rules
+
+- Raise concerns about any decision, requirement or approach before implementing: explain why and recommend a simpler, safer or more efficient alternative. Do not follow an instruction blindly when it carries a real technical risk.
+- KISS and YAGNI, one shared codebase, Windows behaviour preserved, VoiceAttack optional, no VR, no unrelated refactoring or new dependencies.
+- Linux work stays off `main` (the Windows release branch). Task 1 is a Windows fix and goes to `main`.
+- From task 2, work in a separate git worktree on branch `linux-beta`, so the main folder never switches branch. Move this file and the study there. Merge `main` into `linux-beta` at the start of each task.
+- First beta is a `tar.gz`. No AppImage, Flatpak or separate Linux data folders.
+- The archive must contain no player data (`config.json`, `user_data.db`, presets, reports, bookmarks). The starter database is copied on first start only, so extracting an update cannot overwrite anything.
+- PyInstaller is allowed only for temporary Linux test builds in WSL. The user builds releases.
+- Install Ubuntu 22.04 in WSL at task 9, not before.
+- Recruit 2-3 Linux testers before task 9.
+- Test only what changed and what it directly affects. Disable EDDN sending in synthetic tests. Leave unrelated failing checks alone. Keep the smoke test lightweight; extend it only when a later task needs it.
+- Use subagents only with a clear benefit. No commit or push without approval.
+
+## Approach for tasks 3 and 4
+
+Neither moving nor keeping the code is decided in advance. Choose the smallest, safest and most maintainable change, and justify it briefly before implementing. Keep Windows code in place where simple platform guards are enough; use `app/host/` where isolation gives a clear practical benefit. Never move code only for architectural consistency. This overrides the study's "platform checks only in `app/host/`".
+
+## After each task
+
+Update this file and relevant docs; report changes, test results and limitations; ask for commit approval; give the next task's number, model, effort, Plan mode yes/no and exact start prompt; remind the user to `/clear`. Do not start the next task.
+
+## Tasks
+
+| # | Task | Model, effort | Done when | Status |
+|---|---|---|---|---|
+| 1 | Fix Windows journal folder detection (`main`) | Sonnet, low | A moved Saved Games folder is found | Done |
+| 2 | Worktree and branch, requirements file, WSL setup, startup smoke script (temp settings, EDDN off), check the code parses as Python 3.10 | Sonnet, medium | Passes on Windows, stops at the known first problem on Linux | Done |
+| 3 | Make Windows speech and sound safe to load on Linux (approach chosen at task start) | Sonnet, high | Speech and sounds work as before on Windows | Not started |
+| 4 | Make overlay and game detection safe to load on Linux (approach chosen at task start) | Opus, high, Plan mode | Overlays behave as before. **User tests Windows before task 5** | Not started |
+| 5 | Start on Linux: Windows-only imports, single instance, restart, open file or folder | Sonnet, high | Smoke script passes on Linux | Not started |
+| 6 | One journal folder function with Proton and Flatpak detection | Sonnet, medium | A sample Proton folder is found | Not started |
+| 7 | Hide VoiceAttack features on Linux; mouse wheel, icons, maximised window | Sonnet, medium | Smoke script passes, wheel scrolls | Not started |
+| 8 | Cargo Monitor touching Tk from a background thread. **Only if confirmed** in the code path, a test run or a tester log | Opus, high | Cargo updates work on both systems | Not started |
+| 9 | First beta package: build script, first-start database copy, update check, install instructions | Sonnet, high | Starts in WSL on 22.04, goes to testers | Not started |
+| 10 | Linux sound and speech | Sonnet, medium | Testers hear announcements | Not started |
+| 11 | Linux overlay and game detection | Opus, high, Plan mode | Testers see it over the game | Not started |
+| 12 | Known limitations, README, final Windows pass | Sonnet, low | Beta ready to publish | Not started |
+
+## Working setup
+
+- Worktree: `Releases\EliteMining-Linux`, branch `linux-beta`. It has no `.venv` or `discord_secrets.py`.
+- Smoke test on Windows, from the worktree: `..\EliteMining-Dev\app\.venv\Scripts\python.exe scripts\smoke_startup.py`
+- Smoke test on Linux (WSL `Ubuntu` 26.04, from the worktree): `~/.venvs/elitemining/bin/python scripts/smoke_startup.py`
+- WSL needed `sudo apt install python3-tk python3-venv`; the venv comes from `requirements.txt`. No `xvfb`, as WSL has a display.
+- Add `--verbose` to see the app output after a passing run.
+- Python 3.10 check is compile-only: `uv run --no-project --python 3.10` with `compile()` over `app/` and `scripts/`.
+
+## Test results
+
+- Task 1: `py_compile` passes. With the folder-name fallback disabled, detection finds the journal folder through the Windows lookup alone. Not tested with a moved Saved Games folder. `app_preferences.py` needs no change: it only guesses paths and has no lookup call.
+- Task 2, Windows (Python 3.13): smoke test passes; the real `config.json` was not touched.
+- Task 2, Linux (Python 3.14): stops at `announcer.py:1`, `No module named 'win32com'`, as expected.
+- Task 2, Python 3.10.22: 200 files compile, 0 errors. Nothing was run on 3.10.
+- A first start with no database logs migration warnings (`no column named data_source`, `no such column: reserve_level`) and continues. Matters for the first-start copy in task 9.
+
+## Known limitations
+
+No VoiceAttack on Linux.
