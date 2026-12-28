@@ -151,6 +151,29 @@ class ReleaseBuilder:
             print("❌ No spec file found")
             return False
     
+    def build_linux_archive(self):
+        """Build the Linux archive in WSL; the setup is described in docs/BUILD_RELEASE.md"""
+        self.print_step(3, "Building Linux Archive")
+        archive = self.project_root / "Output" / self.linux_archive_name()
+        # An archive left from an earlier build must not pass for this one
+        archive.unlink(missing_ok=True)
+        os.environ["WSL_UTF8"] = "1"  # readable wsl.exe errors
+        if not self.run_command(
+            ["wsl.exe", "-d", "Ubuntu-22.04", "--cd", str(self.project_root), "--exec", "bash", "-c",
+             "exec ~/.venvs/elitemining-build/bin/python scripts/build_linux.py"],
+            shell=False,
+        ):
+            archive.unlink(missing_ok=True)
+            return False
+        if not archive.exists():
+            print(f"❌ Missing: {archive}")
+            return False
+        return True
+
+    @staticmethod
+    def linux_archive_name():
+        return f"EliteMining-{get_version().replace(' ', '-')}-linux.tar.gz"
+
     def create_zip_package(self):
         """Create a ZIP package with the executable and necessary files"""
         self.print_step(4, "Creating ZIP Package")
@@ -291,6 +314,10 @@ class ReleaseBuilder:
                     print(f"✅ Added: EliteMining/app/data/user_data.db ({size_kb:.1f} KB) - Pre-populated with hotspots")
                 else:
                     print("⚠️  User database not found - ZIP users will start with empty database")
+                
+                commodities_path = self.project_root / "app" / "data" / "commodities.json"
+                zipf.write(commodities_path, "EliteMining/app/data/commodities.json")
+                print("✅ Added: EliteMining/app/data/commodities.json")
                 
                 # Add overlap and RES site CSV files for migration
                 overlaps_csv = self.project_root / "app" / "data" / "overlaps.csv"
@@ -509,16 +536,21 @@ class ReleaseBuilder:
             print("❌ VoiceAttack binding reader build failed. Aborting release process.")
             return False
 
+        # Before the Windows packages, so a failure leaves no new ones that look ready to publish
+        if not self.build_linux_archive():
+            print("❌ Linux build failed. Aborting release process.")
+            return False
+
         # Wait a moment for file operations to complete
         print("\nWaiting 3 seconds for build to finalize...")
         time.sleep(3)
         
-        # Step 3: Create ZIP package
+        # Step 4: Create ZIP package
         if not self.create_zip_package():
             print("❌ ZIP package creation failed.")
             return False
         
-        # Step 4: Run installer script
+        # Step 5: Run installer script
         if not self.run_installer_script():
             print("❌ Installer creation failed.")
             return False
@@ -530,6 +562,7 @@ class ReleaseBuilder:
         # Get version for display
         version = get_version()
         print(f"📦 ZIP Package: Output/EliteMining {version}.zip")
+        print(f"🐧 Linux archive: Output/{self.linux_archive_name()}")
         if self.installer_iss.exists():
             print(f"💿 Installer: Output/EliteMiningSetup.exe")
         else:

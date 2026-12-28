@@ -26,6 +26,8 @@ The first start takes a little longer while the hotspot database is set up.
 
 EliteMining finds the journal folder of the Steam (Proton) version by itself. With Lutris, Heroic, plain Wine or Snap Steam, choose the journal folder in **Settings**.
 
+**Share to Discord** can copy your mining card only if `wl-clipboard` (Wayland) or `xclip` is installed. Without them, EliteMining opens the card's folder so you can drag the card into Discord.
+
 ## Update
 
 Close EliteMining, then extract the new archive to the same place. Your settings, hotspots, reports, bookmarks and ship presets are kept.

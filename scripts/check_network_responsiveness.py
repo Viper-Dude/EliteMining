@@ -9,6 +9,7 @@ import logging
 import os
 from pathlib import Path
 import queue
+import subprocess
 import sys
 import tempfile
 import threading
@@ -47,12 +48,9 @@ App = type('App', (load_methods('App', {'_trigger_ring_auto_search'}),
                                 'app/system_tracking.py'), Prefs), {})
 Monitor = load_methods('CargoMonitor', {'_process_scan_event', '_process_journal_event_impl'},
                        'app/cargo_monitor.py')
+import discord_integration
 from localization import t
 from mining_card_mixin import MiningCardMixin
-
-
-class Panel(MiningCardMixin, load_methods('ProspectorPanel', {'_finish_discord_share'}, 'app/prospector_panel.py')):
-    pass
 
 
 class UploadChecks(unittest.TestCase):
@@ -498,102 +496,100 @@ class ZZHeartbeatChecks(unittest.TestCase):
 
 class DiscordChecks(unittest.TestCase):
     def setUp(self):
-        self.panel = Panel()
-        self.pending = queue.Queue()
-        self.parent = SimpleNamespace(after=lambda delay, callback, *args: self.pending.put((callback, args)))
+        self.panel = MiningCardMixin()
+        self.parent = object()
         self.panel.winfo_toplevel = lambda: self.parent
-        self.panel.winfo_exists = lambda: True
-        self.panel._set_status = Mock()
         self.panel.reports_tree_tab = SimpleNamespace(selection=lambda: ['one'])
-        self.session = dict(system='Sol', body='1 A Ring', tph=100)
-        self.panel.reports_tab_session_lookup = {'one': self.session}
-        self.panel._get_cmdr_info_for_card = Mock(return_value={'cmdr': 'CMDR', 'comment': 'Comment'})
-        self.panel._generate_mining_card = Mock(return_value='card.png')
+        self.panel.reports_tab_session_lookup = {'one': dict(system='Sol', body='1 A Ring')}
+        self.panel._card_report_missing = Mock(return_value=False)
+        self.panel._get_cmdr_info_for_card = Mock(return_value={'cmdr': 'CMDR', 'comment': None})
+        self.card = os.path.join('Cards', 'card.png')
+        self.panel._generate_mining_card = Mock(return_value=self.card)
         self.panel._update_card_button = Mock()
-        self.dialog, self.send = Mock(), Mock(return_value=(True, 'Posted'))
-        helpers = ModuleType('app_utils')
-        helpers.centered_message = self.dialog
-        discord = ModuleType('discord_integration')
-        discord.is_discord_enabled = lambda: True
-        discord.send_mining_card = self.send
-        modules = patch.dict(sys.modules, app_utils=helpers, discord_integration=discord)
-        modules.start()
-        self.addCleanup(modules.stop)
-        self.workers = []
-        real_thread = threading.Thread
+        self.steps = Mock()
+        self.steps.copy.return_value = True
+        for target, step in (('discord_integration.copy_card_image', self.steps.copy),
+                             ('ui.dialogs.centered_info_dialog', self.steps.dialog),
+                             ('mining_card_mixin.open_path', self.steps.folder),
+                             ('discord_integration._desktop_app_installed', self.steps.installed),
+                             ('discord_integration.open_path', self.steps.app),
+                             ('webbrowser.open', self.steps.browser)):
+            patcher = patch(target, step)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
-        def thread(**kwargs):
-            result = real_thread(**kwargs)
-            self.workers.append(result)
-            return result
-
-        threads = patch('threading.Thread', side_effect=thread)
-        threads.start()
-        self.addCleanup(threads.stop)
-        self.addCleanup(self.join_workers)
-
-    def join_workers(self):
-        for worker in self.workers:
-            worker.join(3)
-            self.assertFalse(worker.is_alive())
-
-    def flush(self):
-        self.join_workers()
-        while not self.pending.empty():
-            callback, args = self.pending.get_nowait()
-            callback(*args)
-
-    def test_slow_share_preserves_snapshot_and_rejects_duplicate_clicks(self):
-        started, release = threading.Event(), threading.Event()
-        self.addCleanup(release.set)
-
-        def send(card_path, content):
-            started.set()
-            release.wait(3)
-            return True, 'Posted'
-
-        self.send.side_effect = send
+    def run_share(self):
         self.panel._share_to_discord()
-        try:
-            self.assertTrue(started.wait(1))
-            self.assertTrue(self.workers[0].is_alive())
-            self.panel._share_to_discord()
-            self.panel._get_cmdr_info_for_card.assert_called_once()
-            self.assertEqual(self.send.call_count, 1)
-            self.dialog.assert_not_called()
-            self.session['system'] = 'Achenar'
-        finally:
-            release.set()
-            self.flush()
-        card, content = self.send.call_args.args
-        self.assertEqual(card, 'card.png')
-        self.assertIn('```Sol```', content)
-        self.assertIn('1 A Ring', content)
-        self.panel._generate_mining_card.assert_called_once_with(
-            self.session, {'cmdr': 'CMDR', 'comment': 'Comment'}, open_card=False)
-        self.dialog.assert_called_once_with(self.parent, 'Discord Share', t('mining_card.shared'))
-        self.panel._set_status.assert_called_once_with('Report shared to Discord successfully!')
-        self.assertFalse(self.panel._discord_share_in_progress)
+        return [(name, args[-1]) for name, args, _ in self.steps.mock_calls if name != 'installed']
 
-    def test_failed_share_keeps_existing_error_message(self):
-        self.send.return_value = False, 'Request timed out'
-        self.panel._share_to_discord()
-        self.flush()
-        self.dialog.assert_called_once_with(self.parent, 'Discord Error', 'Request timed out')
-        self.panel._set_status.assert_called_once_with('Discord share failed: Request timed out')
-        self.assertFalse(self.panel._discord_share_in_progress)
+    def test_share_copies_the_card_then_opens_the_channel(self):
+        self.assertEqual(self.run_share(), [
+            ('copy', self.card), ('dialog', t('mining_card.copied')),
+            ('app', 'discord://-/channels/1424426669334069361/1428414528600932382')])
 
-    def test_cancel_does_not_send_and_close_suppresses_late_dialog(self):
+    def test_browser_is_used_when_the_app_is_missing_or_fails(self):
+        browser = ('browser', discord_integration.DISCORD_CHANNEL_URL)
+        self.steps.app.side_effect = OSError('program missing')
+        self.assertEqual(self.run_share()[-1], browser)
+        self.steps.installed.side_effect = FileNotFoundError('xdg-mime')
+        self.assertEqual(self.run_share()[-1], browser)
+        self.steps.reset_mock(side_effect=True)
+        self.steps.installed.return_value = False
+        self.assertEqual(self.run_share()[-1], browser)
+        self.steps.app.assert_not_called()
+
+    def test_failed_copy_opens_the_card_folder_even_without_a_file_manager(self):
+        self.steps.copy.return_value = False
+        self.steps.folder.side_effect = FileNotFoundError('xdg-open')
+        self.assertEqual(self.run_share(), [
+            ('copy', self.card), ('dialog', t('mining_card.copy_failed', path=self.card)),
+            ('folder', 'Cards'), ('app', discord_integration.DISCORD_APP_URL)])
+
+    def test_browser_failure_shows_the_link(self):
+        message = t('mining_card.open_failed', url=discord_integration.DISCORD_CHANNEL_URL)
+        self.assertIn(discord_integration.DISCORD_CHANNEL_URL, message)
+        self.steps.installed.return_value = False
+        self.steps.browser.return_value = False
+        self.assertEqual(self.run_share()[-1], ('dialog', message))
+        self.steps.browser.side_effect = OSError('no browser')
+        self.assertEqual(self.run_share()[-1], ('dialog', message))
+
+    def test_cancelled_or_failed_card_copies_nothing(self):
+        self.panel._generate_mining_card.return_value = None
+        self.assertEqual(self.run_share(), [])
         self.panel._get_cmdr_info_for_card.return_value = None
-        self.panel._share_to_discord()
-        self.send.assert_not_called()
-        self.panel._generate_mining_card.assert_not_called()
-        self.panel._get_cmdr_info_for_card.return_value = {'cmdr': 'CMDR', 'comment': None}
-        self.panel._share_to_discord()
-        self.join_workers()
-        self.parent._network_closing = True
-        self.flush()
-        self.dialog.assert_not_called()
+        self.assertEqual(self.run_share(), [])
+
+
+class CardClipboardChecks(unittest.TestCase):
+    def copy_on_linux(self, tools, failing=(), wayland=True):
+        used = []
+
+        def run(command, **kwargs):
+            used.append(command[0])
+            self.assertEqual(kwargs['stdin'].read(), b'png')
+            if command[0] in failing:
+                raise subprocess.TimeoutExpired(command, 5)
+
+        with tempfile.TemporaryDirectory() as folder:
+            card = Path(folder, 'card.png')
+            card.write_bytes(b'png')
+            with patch.object(discord_integration.sys, 'platform', 'linux'), \
+                    patch.dict(os.environ, {'WAYLAND_DISPLAY': 'wayland-0' if wayland else ''}), \
+                    patch('shutil.which', lambda name: name if name in tools else None), \
+                    patch('subprocess.run', run):
+                return discord_integration.copy_card_image(str(card)), used
+
+    def test_linux_uses_the_tool_that_works(self):
+        both = ('wl-copy', 'xclip')
+        self.assertEqual(self.copy_on_linux(both), (True, ['wl-copy']))
+        self.assertEqual(self.copy_on_linux(both, wayland=False), (True, ['xclip']))
+        self.assertEqual(self.copy_on_linux(both, failing=('wl-copy',)), (True, ['wl-copy', 'xclip']))
+        self.assertEqual(self.copy_on_linux(both, failing=both), (False, ['wl-copy', 'xclip']))
+        self.assertEqual(self.copy_on_linux(()), (False, []))
+
+    def test_unreadable_card_is_reported_as_not_copied(self):
+        self.assertFalse(discord_integration.copy_card_image('missing.png'))
 
 
 class ScanChecks(unittest.TestCase):

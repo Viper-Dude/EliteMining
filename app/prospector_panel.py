@@ -1540,18 +1540,6 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
 
 
 
-    def _finish_discord_share(self, success, message):
-        self._discord_share_in_progress = False
-        if not self.winfo_exists() or getattr(self.winfo_toplevel(), '_network_closing', False):
-            return
-        from app_utils import centered_message
-        if success:
-            centered_message(self.winfo_toplevel(), "Discord Share", message)
-            self._set_status("Report shared to Discord successfully!")
-        else:
-            centered_message(self.winfo_toplevel(), "Discord Error", message)
-            self._set_status(f"Discord share failed: {message}")
-
     def _share_selected_to_discord(self):
         """Share the currently selected session to Discord (for context menu)"""
         try:

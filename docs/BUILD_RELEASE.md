@@ -11,14 +11,15 @@ python app/create_release.py
 - Version constants in `app/version.py`: `__version__`, `__config_version__`, `__build_date__`
 - `Configurator.spec` → PyInstaller → exe at `VoiceAttack\Apps\EliteMining\Configurator\`
 - `EliteMiningInstaller.iss` → Inno Setup installer with VoiceAttack path auto-detection
-- Output ZIP in `Output/` directory
+- Output in `Output/`: the ZIP, the installer and the Linux archive
+- The Linux archive is built in WSL before the ZIP and installer. If it fails, the error is shown and the release stops without making them. Publish only after the script reports success.
 - `app/create_release.py` builds the VoiceAttack binding reader (`dotnet build tools/va_profile_reader -c Release`, needs the .NET SDK) and aborts if that fails. The installer and ZIP ship its output, without the `.pdb`, to `Configurator\va_profile_reader\`.
 
 ## Linux Beta Archive
 
-Run on Ubuntu 22.04 (WSL distro `Ubuntu-22.04`) from the main folder, which has `discord_secrets.py`. Building on a newer system makes an archive that older ones cannot start.
+`app/create_release.py` builds this in the WSL distro `Ubuntu-22.04`. Building on a newer system makes an archive that older ones cannot start.
 
-One-time setup:
+One-time setup, as the distro's default user:
 
 ```bash
 sudo apt install python3-venv python3-tk python3-dev binutils
@@ -26,7 +27,7 @@ python3 -m venv ~/.venvs/elitemining-build
 ~/.venvs/elitemining-build/bin/pip install -r requirements.txt pyinstaller
 ```
 
-Build:
+To build only this archive, run in WSL from the main folder:
 
 ```bash
 ~/.venvs/elitemining-build/bin/python scripts/build_linux.py

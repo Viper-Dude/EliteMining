@@ -49,10 +49,10 @@ Update this file and relevant docs; report changes, test results and limitations
 
 ## Working setup
 
-- Worktree: `Releases\EliteMining-Linux`, branch `linux-beta`. It has no `.venv` or `discord_secrets.py`.
+- Worktree: `Releases\EliteMining-Linux`, branch `linux-beta`. It has no `.venv`.
 - Smoke test on Windows, from the worktree: `..\EliteMining-Dev\app\.venv\Scripts\python.exe scripts\smoke_startup.py`
 - Smoke test on Linux (WSL `Ubuntu` 26.04, from the worktree): `~/.venvs/elitemining/bin/python scripts/smoke_startup.py`
-- WSL `Ubuntu-22.04` is the build system ([BUILD_RELEASE.md](BUILD_RELEASE.md)). It was installed without a user account; test tools and a venv are under root (`/root/elvenv`, with `xvfb`, `xdotool` and colour emoji fonts).
+- WSL `Ubuntu-22.04` is the build system ([BUILD_RELEASE.md](BUILD_RELEASE.md)). It was installed without a user account; test tools and a venv are under root (`/root/elvenv`, linked as `~/.venvs/elitemining-build` for the release script, with `xvfb`, `xdotool` and colour emoji fonts).
 - WSL needed `sudo apt install python3-tk python3-venv`; the venv comes from `requirements.txt`. No `xvfb`, as WSL has a display.
 - Add `--verbose` to see the app output after a passing run.
 - Python 3.10 check is compile-only: `uv run --no-project --python 3.10` with `compile()` over `app/` and `scripts/`.

@@ -4,6 +4,7 @@
 ## New Features & Improvements
 
 - EliteMining now has an experimental Linux beta, without VoiceAttack, sound or in-game overlay.
+- Share to Discord now copies your mining card and opens the Discord channel, ready to paste.
 
 ## Bug Fixes
 

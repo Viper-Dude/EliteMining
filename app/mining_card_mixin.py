@@ -227,22 +227,8 @@ class MiningCardMixin:
         reserve = translate_reserve_level(user_db.get_reserve_level(system, body))
         return ring_type or "", reserve or ""
 
-    def _discord_card_text(self, system, body) -> str:
-        """Message above the card; the system name sits in a code block so it can be copied."""
-        lines = [f"**{t('mining_card.post_system')}**", f"```{system}```"] if system else []
-        if body:
-            lines.append(f"**{t('mining_card.post_ring')}** {body}")
-            ring_type, reserve = self._ring_details(system, body)
-            if ring_type:
-                lines.append(f"**{t('mining_card.post_ring_type')}** {ring_type}")
-            if reserve:
-                lines.append(f"**{t('mining_card.post_reserve')}** {reserve}")
-        return "\n".join(lines)
-
     def _share_to_discord(self):
-        """Share the selected session to Discord as a Mining Card."""
-        if getattr(self, '_discord_share_in_progress', False):
-            return
+        """Copy the selected session's Mining Card and open the Discord channel to paste it in."""
         from ui.dialogs import centered_info_dialog
         selected = self.reports_tree_tab.selection()
         if not selected:
@@ -255,11 +241,6 @@ class MiningCardMixin:
         if self._card_report_missing(session):
             return
 
-        from discord_integration import is_discord_enabled, send_mining_card
-        if not is_discord_enabled():
-            centered_info_dialog(self.winfo_toplevel(), t('reports.card_discord_title'), t('reports.card_discord_unavailable'))
-            return
-
         cmdr_info = self._get_cmdr_info_for_card(session, share=True)
         if cmdr_info is None:
             return
@@ -268,24 +249,18 @@ class MiningCardMixin:
             return
         self._update_card_button()
 
-        import threading
-        parent = self.winfo_toplevel()
-        system, body = session.get('system', ''), session.get('body', '')
-        self._discord_share_in_progress = True
-
-        def worker():
+        from discord_integration import DISCORD_CHANNEL_URL, copy_card_image, open_channel
+        parent, title = self.winfo_toplevel(), t('reports.card_discord_title')
+        if copy_card_image(card_path):
+            centered_info_dialog(parent, title, t('mining_card.copied'))
+        else:
+            centered_info_dialog(parent, title, t('mining_card.copy_failed', path=card_path))
             try:
-                success, message = send_mining_card(card_path, self._discord_card_text(system, body))
-            except Exception as e:
-                success, message = False, f"Failed to share to Discord: {e}"
-            if success:
-                message = t('mining_card.shared')
-            if not getattr(parent, '_network_closing', False):
-                try:
-                    parent.after(0, self._finish_discord_share, success, message)
-                except RuntimeError:
-                    pass
-        threading.Thread(target=worker, daemon=True).start()
+                open_path(os.path.dirname(card_path))
+            except OSError as e:
+                log.warning(f"[CARD] Could not open the card folder: {e}")
+        if not open_channel():
+            centered_info_dialog(parent, title, t('mining_card.open_failed', url=DISCORD_CHANNEL_URL))
 
     def _generate_mining_card(self, session, cmdr_info=None, open_card=True):
         """Generate mining card PNG from session data"""

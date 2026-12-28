@@ -15,8 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app"
 sys.path.insert(0, str(APP))
-from create_release import IMAGE_EXCLUSIONS
-from version import get_version
+from create_release import IMAGE_EXCLUSIONS, ReleaseBuilder
 
 # Created on extraction; the app writes the player's own files into them
 EMPTY_DIRS = ("Variables", "app/Ship Presets", "app/Reports/Mining Session/Cards")
@@ -40,6 +39,9 @@ def archive_files(executable):
     for name in ("galaxy_systems.db", "commodities.json", "overlaps.csv", "res_sites.csv",
                  "UserDb for install/user_data.db"):
         yield APP / "data" / name, "app/data/" + name
+    # Kept apart from the player's Ship Presets folder; the first start copies them there
+    for path in sorted((APP / "Ship Presets").glob("* (default).json")):
+        yield path, "app/data/Ship Presets for install/" + path.name
 
 
 def tar_entry(info):
@@ -54,7 +56,6 @@ def tar_entry(info):
 def main():
     if sys.platform != "linux":
         sys.exit("Run this on Linux.")
-    version = get_version().replace(" ", "-")
     with tempfile.TemporaryDirectory(prefix="elitemining_build_") as temp:
         temp = Path(temp)
         subprocess.run(
@@ -63,7 +64,7 @@ def main():
              "Configurator.spec"],
             cwd=ROOT, check=True)
 
-        output = ROOT / "Output" / f"EliteMining-{version}-linux.tar.gz"
+        output = ROOT / "Output" / ReleaseBuilder.linux_archive_name()
         output.parent.mkdir(exist_ok=True)
         with tarfile.open(output, "w:gz") as tar:
             for source, name in archive_files(temp / "dist" / "EliteMining"):

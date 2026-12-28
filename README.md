@@ -755,9 +755,9 @@ If you created an HTML detailed report in an earlier version, **Old Detailed Rep
 - Performance graphs: `Reports/Mining Session/Graphs/`
 
 #### Discord Integration
-*Manually share mining session reports to Discord channels.*  
+*Share your mining cards in the EliteMining Discord channel.*  
 
-Set a Discord webhook URL in Settings, then manually share a completed session from Reports. Shared summaries include minerals, yields, mining rate, duration, and your comments.
+Select a session in Reports and click **Share to Discord**. EliteMining copies its mining card and opens the channel in the Discord app, or in your browser if the app isn't installed, where you paste the card with **Ctrl+V**. If the card can't be copied, its folder opens so you can drag the card into Discord. You need to be a member of the [EliteMining Discord server](https://discord.gg/5dsF3UshRR).
 
 #### 📊 Mining Cards
 Generate shareable PNG cards from your mining sessions.

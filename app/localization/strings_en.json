@@ -846,7 +846,6 @@
     "card_create_failed": "Failed to create mining card: {error}",
     "card_generate_failed": "Failed to generate mining card.",
     "card_generate_failed_error": "Failed to generate mining card: {error}",
-    "card_discord_unavailable": "Discord sharing is not available in this version.\n\nContact the administrator if you believe this is an error.",
     "search_label": "Search:",
     "tooltip_search": "Filter reports by system, ring, ring type, ship, mineral, material or comment",
     "load_more": "Load more",
@@ -1497,11 +1496,11 @@
     "dialog_heading": "Add Your Info to the Card",
     "cmdr_label": "CMDR name (optional):",
     "comment_label": "Comment (optional):",
-    "post_system": "System:",
-    "post_ring": "Ring:",
     "post_ring_type": "Ring Type:",
     "post_reserve": "Reserve Level:",
-    "shared": "Mining Card posted to Discord.",
+    "copied": "Mining card copied.\n\nPress OK to open Discord, then paste the card with Ctrl+V.",
+    "copy_failed": "The mining card could not be copied.\n\nPress OK to open Discord and the card's folder, then drag the card into Discord:\n{path}",
+    "open_failed": "Discord could not be opened. Open this link in your browser:\n{url}",
     "skip": "Skip"
   },
   "context_menu": {
@@ -2089,7 +2088,7 @@
     "export_csv": "Export session data to a CSV file that can be opened in Excel or other spreadsheet programs.",
     "batch_reports": "Generate enhanced HTML reports for multiple sessions at once.",
     "close_reports": "Close the reports window.",
-    "discord_share": "Share selected mining session report to Discord via webhook",
+    "discord_share": "Copy the selected session's mining card and open the Discord channel to paste it",
     "mining_card": "Generate visual mining card (PNG) from selected session report",
     "date_filter": "Filter sessions by date, yield performance, hit rate, or materials",
     

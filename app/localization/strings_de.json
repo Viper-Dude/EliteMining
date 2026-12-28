@@ -842,7 +842,6 @@
     "card_create_failed": "Mining-Karte konnte nicht erstellt werden: {error}",
     "card_generate_failed": "Mining-Karte konnte nicht erzeugt werden.",
     "card_generate_failed_error": "Mining-Karte konnte nicht erzeugt werden: {error}",
-    "card_discord_unavailable": "Discord-Teilen ist in dieser Version nicht verfügbar.\n\nWende dich an den Administrator, falls du einen Fehler vermutest.",
     "search_label": "Suche:",
     "tooltip_search": "Berichte nach System, Ring, Ringtyp, Schiff, Mineral, Material oder Kommentar filtern",
     "load_more": "Mehr laden",
@@ -1502,11 +1501,11 @@
     "dialog_heading": "Deine Angaben für die Karte",
     "cmdr_label": "CMDR-Name (optional):",
     "comment_label": "Kommentar (optional):",
-    "post_system": "System:",
-    "post_ring": "Ring:",
     "post_ring_type": "Ringtyp:",
     "post_reserve": "Reservestufe:",
-    "shared": "Bergbau-Karte auf Discord gepostet.",
+    "copied": "Bergbau-Karte kopiert.\n\nKlicke auf OK, um Discord zu öffnen, und füge die Karte dann mit Strg+V ein.",
+    "copy_failed": "Die Bergbau-Karte konnte nicht kopiert werden.\n\nKlicke auf OK, um Discord und den Ordner der Karte zu öffnen, und ziehe die Karte dann in Discord:\n{path}",
+    "open_failed": "Discord konnte nicht geöffnet werden. Öffne diesen Link in deinem Browser:\n{url}",
     "skip": "Überspringen"
   },
   "context_menu": {
@@ -2097,7 +2096,7 @@
     "export_csv": "Sitzungsdaten in eine CSV-Datei exportieren, die in Excel oder anderen Tabellenkalkulationsprogrammen geöffnet werden kann.",
     "batch_reports": "Erweiterte HTML-Berichte für mehrere Sitzungen gleichzeitig erstellen.",
     "close_reports": "Berichtsfenster schließen.",
-    "discord_share": "Ausgewählten Bergbau-Sitzungsbericht über Webhook auf Discord teilen",
+    "discord_share": "Bergbau-Karte der ausgewählten Sitzung kopieren und den Discord-Kanal zum Einfügen öffnen",
     "mining_card": "Visuelle Bergbau-Karte (PNG) aus ausgewähltem Sitzungsbericht erstellen",
     "date_filter": "Sitzungen nach Datum, Ausbeute-Leistung, Trefferquote oder Materialien filtern",
     

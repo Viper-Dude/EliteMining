@@ -143,6 +143,14 @@ def seed_user_database(data_dir):
     shutil.copyfile(source, target + ".part")
     os.replace(target + ".part", target)
 
+def seed_ship_presets(data_dir, presets_dir):
+    """Give a player without any presets the default ones; existing presets are never replaced."""
+    source = os.path.join(data_dir, "Ship Presets for install")
+    if not os.path.isdir(source) or any(name.lower().endswith(".json") for name in os.listdir(presets_dir)):
+        return
+    for name in os.listdir(source):
+        shutil.copyfile(os.path.join(source, name), os.path.join(presets_dir, name))
+
 def get_ship_presets_dir():
     """
     Get ship presets directory - ensures user presets are preserved

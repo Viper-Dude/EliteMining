@@ -119,7 +119,7 @@ from ui.dialogs import set_translate_func
 
 # Set up translation for dialogs module
 set_translate_func(t)
-from path_utils import get_ship_presets_dir, get_reports_dir, seed_user_database
+from path_utils import get_ship_presets_dir, get_reports_dir, seed_user_database, seed_ship_presets
 
 
 from overlays import (
@@ -2190,9 +2190,11 @@ if __name__ == "__main__":
         pass
     
     try:
-        # The Windows installer and ZIP put the database in place themselves
+        # The Windows installer and ZIP put the database and presets in place themselves
         if getattr(sys, 'frozen', False) and sys.platform != 'win32':
-            seed_user_database(os.path.join(get_app_data_dir(), "data"))
+            data_dir = os.path.join(get_app_data_dir(), "data")
+            seed_user_database(data_dir)
+            seed_ship_presets(data_dir, get_ship_presets_dir())
         app = App()
         # Splash is now created inside App.__init__ and dismissed via after() + click.
         # If splash failed to load, restore geometry immediately.
