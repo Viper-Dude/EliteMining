@@ -45,7 +45,7 @@ Update this file and relevant docs; report changes, test results and limitations
 | 9 | First beta package: build script, first-start database copy, update check, install instructions, known limitations, README note | Sonnet, high | Starts in WSL on 22.04, goes to testers | Built and tested; not yet with testers |
 | 10 | Linux sound and speech (after first tester feedback) | Sonnet, medium | Testers hear announcements | Not started |
 | 11 | Linux overlay and game detection (after first tester feedback) | Opus, high, Plan mode | Testers see it over the game | Not started |
-| 12 | Final Windows checkpoint, before `linux-beta` is merged to `main`: user tests audible speech and sounds and both overlays in game; agent runs the checks for changed areas | Sonnet, low | Windows behaves as before | Not started |
+| 12 | Final Windows checkpoint, before `linux-beta` is merged to `main`: user tests audible speech and sounds and both overlays in game; agent runs the checks for changed areas | Sonnet, low | Windows behaves as before | Checks passed; user's app test and build pending |
 
 ## Working setup
 
@@ -95,3 +95,4 @@ Update this file and relevant docs; report changes, test results and limitations
 - Opening a screenshot's location opens its folder without selecting the file.
 - No speech or sound until task 10: the voice list is empty, the voice and sound test buttons do nothing, "Reset TTS" only logs an error and the cargo-full beep logs a warning.
 - No overlay until task 11. The overlay settings can be changed and are saved, but nothing is shown. Mention this in the task 9 install instructions.
+- Task 12, Windows: 25 changed Python files compile; smoke test passes; settings, VoiceAttack controls and reference, sidebar, mining tab, report details, bookmarks, cargo tracking, journal reading, session location, limpet reminder, route planner and status, ring finder search and config saving checks run. Two known failures, both not from this branch: the `check_settings.py` restart check (also on `main`) and the `check_route_planner.py` export header (CRLF fixture in this worktree; passes on `main`). A trial merge with `main`, including the v5.9.2 version bump, has no conflicts.
