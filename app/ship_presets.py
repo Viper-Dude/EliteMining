@@ -14,6 +14,7 @@ from core.constants import (
     ANNOUNCEMENT_TOGGLES, TOGGLES, PRESET_EXCLUDED_TOGGLES, TIMERS,
 )
 from localization import t
+from path_utils import open_path
 from ui.dialogs import center_window
 from ui.theme import modern_color
 
@@ -77,7 +78,7 @@ SHIP_TYPES = (
 class ShipPresetsMixin:
     # ---------- Presets (Settings folder) ----------
     def _open_ship_presets_folder(self) -> None:
-        os.startfile(self.settings_dir)
+        open_path(self.settings_dir)
 
     def _settings_path(self, name: str) -> str:
         return os.path.join(self.settings_dir, f"{name}.json")

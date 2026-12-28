@@ -26,6 +26,14 @@ import sys
 import logging
 import faulthandler
 
+if sys.platform != "win32" and getattr(sys, "frozen", False):
+    # PyInstaller points this at its bundled libraries, which can break the browser and other
+    # system programs started from the app
+    original_library_path = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+    os.environ.pop("LD_LIBRARY_PATH", None)
+    if original_library_path is not None:
+        os.environ["LD_LIBRARY_PATH"] = original_library_path
+
 # Set DPI awareness BEFORE importing tkinter to prevent scaling issues
 # Use System DPI awareness (1) for better compatibility with saved geometry
 try:
@@ -2113,7 +2121,25 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
 
 if __name__ == "__main__":
     mutex = None
-    if getattr(sys, 'frozen', False):
+    if getattr(sys, 'frozen', False) and sys.platform != 'win32':
+        import errno
+        import socket
+        try:
+            # Abstract socket: the system frees the name when the process ends, however it ends
+            mutex = socket.socket(socket.AF_UNIX)
+            mutex.bind(f"\0EliteMining_SingleInstance_{os.getuid()}")
+        except OSError as e:
+            if e.errno == errno.EADDRINUSE:
+                import tkinter.messagebox as messagebox
+                messagebox.showerror(
+                    "EliteMining Already Running",
+                    "EliteMining is already running.\n\n"
+                    "Only one instance can run at a time to prevent duplicate announcements and conflicts.\n\n"
+                    "Please close the other instance first."
+                )
+                sys.exit(0)
+            print(f"Warning: Could not check for a running instance: {e}")
+    elif getattr(sys, 'frozen', False):
         # Single instance check - also lets the installer detect a running instance
         # via AppMutex without the slow Restart Manager scan.
         import win32event

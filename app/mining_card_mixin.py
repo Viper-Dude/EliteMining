@@ -5,6 +5,7 @@ import os
 import re
 
 from config import scaled_font
+from path_utils import open_path
 
 try:
     from localization import t
@@ -213,7 +214,7 @@ class MiningCardMixin:
         session = self.reports_tab_session_lookup.get(selected[0]) if selected else None
         card_path = self._get_card_path(session) if session else None
         if card_path and os.path.exists(card_path):
-            os.startfile(card_path)
+            open_path(card_path)
 
     def _ring_details(self, system, body):
         """Translated (ring type, reserve level) from saved ring data; "" when unknown."""

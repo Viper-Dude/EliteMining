@@ -2,7 +2,7 @@
 
 Approved 28 December 2026. Background: [LINUX_FEASIBILITY.md](LINUX_FEASIBILITY.md) (read only the sections a task needs).
 
-**Next: task 5.**
+**Next: task 6.**
 
 ## Rules
 
@@ -36,7 +36,7 @@ Update this file and relevant docs; report changes, test results and limitations
 | 2 | Worktree and branch, requirements file, WSL setup, startup smoke script (temp settings, EDDN off), check the code parses as Python 3.10 | Sonnet, medium | Passes on Windows, stops at the known first problem on Linux | Done |
 | 3 | Make Windows speech and sound safe to load on Linux (approach chosen at task start) | Sonnet, high | Speech and sounds work as before on Windows | Done |
 | 4 | Make overlay and game detection safe to load on Linux | Opus, high, Plan mode | Overlays behave as before | Done |
-| 5 | Start on Linux: Windows-only imports, single instance, restart, open file or folder | Sonnet, high | Smoke script passes on Linux | Not started |
+| 5 | Start on Linux: Windows-only imports, single instance, restart, open file or folder | Sonnet, high | Smoke script passes on Linux | Done |
 | 6 | One journal folder function with Proton and Flatpak detection; hide VoiceAttack features on Linux; mouse wheel | Sonnet, medium | A sample Proton folder is found and the wheel scrolls | Not started |
 | 7 | Merged into task 6. Icons and maximised window dropped until testers report them | | | Removed |
 | 8 | Cargo Monitor touching Tk from a background thread: no task; fix only if a test run or tester log shows it | | | Removed |
@@ -68,9 +68,15 @@ Update this file and relevant docs; report changes, test results and limitations
 - Task 4, Windows: overlay window state identical before and after in a scripted run; cargo tracking checks and smoke test pass. In-game look not tested.
 - Task 4, Linux: enable, message, cargo update, rebuild, disable and destroy run without errors, and no window is created.
 - Task 4, Linux startup: still stops at `winreg`. With a temporary stand-in for `winreg` in `va_process_manager.py` only, the smoke test passes, so that import is the only thing stopping a start from source. Packaged builds also need the single-instance fix. The stand-in must not be visible to other modules: `dateutil` then assumes Windows and fails.
+- Task 5: `winreg` loads only on Windows; Linux branches for single instance (`main.py`, packaged builds only) and restart (`theme_language.py`); `open_path()` in `path_utils.py` replaces the Windows-only open calls; packaged builds restore `LD_LIBRARY_PATH` at startup so `xdg-open` and the browser work. No `app/host/`.
+- Task 5, Windows: smoke test and bookmarks checks pass. Restart, single instance and opening files were not tried in the app.
+- Task 5, Linux: the smoke test passes, with no errors in the log. Run directly: a second instance is refused and a new one starts after the first is killed; restart relaunches once the old process has ended; `open_path()` passes a path with spaces to `xdg-open`. Not tested in a packaged build (task 9).
+- Task 5, checks failing for other reasons: `check_settings.py` restart check (its stand-in app lacks `_start_exit_watchdog`; also fails on `main`) and `check_route_planner.py` export header (line endings of the fixture in this worktree).
+- For task 6: with VoiceAttack running under Wine, `VAProcessManager.send_command` would fail on `CREATE_NO_WINDOW`. Hiding the VoiceAttack features (including the Route tab call) covers it.
 
 ## Known limitations
 
 - No VoiceAttack on Linux.
+- Opening a screenshot's location opens its folder without selecting the file.
 - No speech or sound until task 10: the voice list is empty, the voice and sound test buttons do nothing, "Reset TTS" only logs an error and the cargo-full beep logs a warning.
 - No overlay until task 11. The overlay settings can be changed and are saved, but nothing is shown. Mention this in the task 9 install instructions.

@@ -16,7 +16,15 @@ APP RESOURCE PATHS (can be overwritten):
 - Images: get_images_dir()
 """
 import os
+import subprocess
 import sys
+
+def open_path(path):
+    """Open a file or folder with the system's default program."""
+    if sys.platform == "win32":
+        os.startfile(path)
+    else:
+        subprocess.Popen(["xdg-open", path])
 
 def get_app_data_dir():
     """Get the writable app data directory for both dev and installer"""

@@ -39,7 +39,7 @@ flowchart LR
 
 **Startup** (`App.__init__` in `main.py`, on the UI thread):
 
-1. Logging, localization and, in packaged builds, a single-instance mutex.
+1. Logging, localization and, in packaged builds, a single-instance mutex (an abstract socket on Linux).
 2. Splash, config migration, theme, VoiceAttack folder detection.
 3. `CargoMonitor`, which opens the user database and attaches to the current journal.
 4. EDDN sender and listener, EDSM PowerPlay refresh, market handler.
@@ -50,7 +50,7 @@ The order matters: later steps use objects created by earlier ones.
 
 **Shutdown** (`App._on_close`): handles an active session and unsaved presets, saves the layout, stops services, flushes config, then destroys the window. A watchdog ends the process if this hangs for more than 5 seconds.
 
-Two paths skip `_on_close`: restarting from the app (`theme_language.py`, which saves the session and config itself) and the VoiceAttack close command (`_close_app_gracefully` in `va_bridge.py`, which destroys the window directly).
+Two paths skip `_on_close`: restarting from the app (`theme_language.py`, which saves the session and config itself, then relaunches through a batch file, or `/bin/sh` on Linux) and the VoiceAttack close command (`_close_app_gracefully` in `va_bridge.py`, which destroys the window directly).
 
 ## Main Modules
 
