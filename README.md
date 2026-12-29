@@ -1175,7 +1175,10 @@ For detailed answers to common questions, see our [FAQ page](FAQ.md).
 
 ## Support
 
-EliteMining is free. If you'd like to support its development, you can donate through [Ko-fi](https://ko-fi.com/viperdude54331) or [PayPal](https://www.paypal.com/donate/?hosted_button_id=NZQTA4TGPDSC6).
+EliteMining is free. If you'd like to support its development, you can donate here:
+
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/viperdude54331)
+[![Donate with PayPal](https://img.shields.io/badge/PayPal-Donate-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/donate/?hosted_button_id=NZQTA4TGPDSC6)
 
 [Back to Top](#top)
 
