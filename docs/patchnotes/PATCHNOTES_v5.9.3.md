@@ -18,7 +18,18 @@ Hover over the time in the **Updated** column to see where a price came from. **
 
 A huge thank you to **gOOvER | CMDR Shyvin** for bringing EDData back and for the quick improvements along the way!
 
-## Bug Fixes
+### Experimental Linux Support
+
+EliteMining is still available on Linux as an experimental beta. It has been developed and tested using WSL, but has not yet been tested on a native Linux desktop alongside Elite Dangerous.
+
+**Current limitations:**
+- No VoiceAttack support.
+- Sound and voice announcements are unavailable.
+- In-game overlays are unavailable.
+
+I'm relying on feedback from Linux users to improve compatibility. Please report issues in the existing Discord beta channel using the **[LINUX]** prefix, including your Linux distribution and how you run Elite Dangerous.
+
+The Windows version remains a regular release.
 
 
 
