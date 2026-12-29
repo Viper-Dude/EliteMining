@@ -1059,6 +1059,7 @@
     "multi_select_minerals": "Zu verkaufende Mineralien (bis zu {max}):",
     "no_surface_hotspots": "Dieses Mineral wird auf Planetenoberflächen abgebaut, nicht in Ringen",
     "no_mineral_hotspots": "Die Hotspot-Suche unterstützt dieses Mineral nicht.",
+    "multi_no_minerals": "Keine Mineralien",
     "multi_select_one": "Bitte mindestens ein Mineral wählen",
     "multi_max_reached": "Du kannst bis zu {max} Mineralien wählen",
     "multi_col_station": "System / Station",

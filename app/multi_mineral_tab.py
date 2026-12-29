@@ -62,24 +62,21 @@ class MultiMineralTab:
                   bg="#4a3a2a", fg="#e0e0e0", activebackground="#5a4a3a", activeforeground="#ffffff",
                   relief="ridge", bd=1, cursor="hand2").pack(side="left")
 
-        tk.Label(box, text=t('marketplace.multi_select_minerals').format(max=MAX_MINERALS), bg=bg, fg=fg,
-                 font=app._scaled_font(9)).pack(anchor="w", pady=(0, 4))
-        grid = tk.Frame(box, bg=bg)
-        grid.pack(fill="x", pady=(0, 8))
-        self._mineral_checks = []
-        self._mineral_columns = 0
-        self._mineral_vars = {}
-        for name in MARKET_COMMODITY_ORDER:
-            var = tk.BooleanVar(value=False)
-            self._mineral_vars[name] = var
-            cb = ThemedCheckbutton(grid, text=app._commodity_map.get(name, name), variable=var,
-                                command=lambda n=name: self._on_toggle(n),
-                                bg=bg, fg="#e0e0e0", selectcolor=bg, activebackground=bg,
-                                activeforeground="#ffffff", highlightthickness=0, bd=0, relief="flat",
-                                font=app._scaled_font(9), anchor="w")
-            self._mineral_checks.append(cb)
-            cb.grid(row=0, column=0, sticky="w", padx=(0, app._scaled_px(16)))
-        grid.bind('<Configure>', self._layout_minerals)
+        mineral_row = tk.Frame(box, bg=bg)
+        mineral_row.pack(fill="x", pady=(0, 8))
+        tk.Label(mineral_row, text=t('marketplace.multi_select_minerals').format(max=MAX_MINERALS), bg=bg, fg=fg,
+                 font=app._scaled_font(9)).pack(side="left", padx=(0, 5))
+        self.mineral_combo = CheckboxDropdown(
+            mineral_row, {name: app._commodity_map.get(name, name) for name in MARKET_COMMODITY_ORDER},
+            t('marketplace.multi_no_minerals'), theme, load_ui_scale(), width=20,
+            command=self._show_selected_minerals, allow_clear=True, allow_add=self._allow_mineral,
+            max_rows=15,
+        )
+        self.mineral_combo.pack(side="left", padx=(0, 10))
+        self.selected_label = tk.Label(mineral_row, text='', bg=bg, fg=fg, font=app._scaled_font(9),
+                                       anchor="w", justify="left")
+        self.selected_label.pack(side="left", fill="x", expand=True)
+        self.selected_label.bind('<Configure>', lambda e: e.widget.configure(wraplength=e.width))
 
         filt = tk.Frame(box, bg=bg)
         filt.pack(fill="x")
@@ -291,24 +288,19 @@ class MultiMineralTab:
         arrow = (ARROW_DOWN if self._sort_rev else ARROW_UP) if self._sort_col == "#0" else ""
         self.tree.heading("#0", text=text + arrow)
 
-    def _layout_minerals(self, event):
-        grid = event.widget
-        cell_width = max(cb.winfo_reqwidth() for cb in self._mineral_checks) + self.app._scaled_px(16)
-        columns = max(1, min(len(self._mineral_checks), event.width // cell_width))
-        if columns == self._mineral_columns:
-            return
-        for column in range(self._mineral_columns):
-            grid.columnconfigure(column, minsize=0)
-        for column in range(columns):
-            grid.columnconfigure(column, minsize=cell_width)
-        for index, cb in enumerate(self._mineral_checks):
-            cb.grid_configure(row=index // columns, column=index % columns)
-        self._mineral_columns = columns
+    def _allow_mineral(self, count: int) -> bool:
+        if count <= MAX_MINERALS:
+            return True
+        self.status_label.config(text=t('marketplace.multi_max_reached').format(max=MAX_MINERALS))
+        return False
 
-    def _on_toggle(self, name: str) -> None:
-        if sum(v.get() for v in self._mineral_vars.values()) > MAX_MINERALS:
-            self._mineral_vars[name].set(False)
-            self.status_label.config(text=t('marketplace.multi_max_reached').format(max=MAX_MINERALS))
+    def _selected_minerals(self) -> List[str]:
+        selected = set(self.mineral_combo.selected())
+        return [name for name in MARKET_COMMODITY_ORDER if name in selected]
+
+    def _show_selected_minerals(self) -> None:
+        self.selected_label.config(text=", ".join(
+            self.app._commodity_map.get(name, name) for name in self._selected_minerals()))
 
     def _use_current_system(self) -> None:
         rf = getattr(self.app, 'ring_finder', None)
@@ -323,10 +315,9 @@ class MultiMineralTab:
 
     def set_minerals(self, minerals: List[str]) -> None:
         """Tick exactly these (English-named) minerals, capped at MAX_MINERALS."""
-        for v in self._mineral_vars.values():
-            v.set(False)
-        for name in [m for m in minerals if m in self._mineral_vars][:MAX_MINERALS]:
-            self._mineral_vars[name].set(True)
+        self.mineral_combo.set_selected(
+            [m for m in minerals if m in MARKET_COMMODITY_ORDER][:MAX_MINERALS])
+        self._show_selected_minerals()
 
     def start_search(self) -> None:
         if not hasattr(self, '_search_control'):
@@ -335,7 +326,7 @@ class MultiMineralTab:
             self._search_control.stop()
             return
         app = self.app
-        minerals = [n for n, v in self._mineral_vars.items() if v.get()]
+        minerals = self._selected_minerals()
         system = self.ref_var.get().strip()
         if not minerals:
             self.status_label.config(text=t('marketplace.multi_select_one'))

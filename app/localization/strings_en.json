@@ -1063,6 +1063,7 @@
     "multi_select_minerals": "Minerals to sell (up to {max}):",
     "no_surface_hotspots": "This mineral is mined on planet surfaces, not in rings",
     "no_mineral_hotspots": "This mineral has no searchable ring hotspots.",
+    "multi_no_minerals": "No minerals",
     "multi_select_one": "Please tick at least one mineral",
     "multi_max_reached": "You can pick up to {max} minerals",
     "multi_col_station": "System / Station",

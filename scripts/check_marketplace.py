@@ -529,13 +529,13 @@ class MultiplePricesTableTests(unittest.TestCase):
                 frame.pack(fill='both', expand=True)
                 tab = MultiMineralTab(frame, root)
                 root.update()
-                narrow_rows = max(cb.grid_info()['row'] for cb in tab._mineral_checks) + 1
                 root.geometry('1500x850+-3000+-3000')
                 root.update()
-                wide_rows = max(cb.grid_info()['row'] for cb in tab._mineral_checks) + 1
-                self.assertLess(wide_rows, narrow_rows)
-                for cb in tab._mineral_checks:
-                    self.assertLessEqual(cb.winfo_x() + cb.winfo_width(), cb.master.winfo_width())
+                tab.set_minerals(['Painite', 'Gold', 'Unknown'])
+                self.assertEqual(tab._selected_minerals(), ['Gold', 'Painite'])
+                self.assertEqual(tab.selected_label['text'], 'Gold, Painite')
+                self.assertTrue(tab._allow_mineral(5))
+                self.assertFalse(tab._allow_mineral(6))
                 root.geometry('700x650+-3000+-3000')
                 root.update()
                 heading_font = tkfont.Font(font=root._scaled_font(9, 'bold'))

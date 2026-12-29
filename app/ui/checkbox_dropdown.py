@@ -8,7 +8,7 @@ from ui.themed_slider import slider_colors
 
 class CheckboxDropdown(ttk.Combobox):
     def __init__(self, parent, choices, any_label, theme, scale, *,
-                 width, command=None, allow_clear=False, allow_add=None):
+                 width, command=None, allow_clear=False, allow_add=None, max_rows=8):
         self._summary = tk.StringVar(parent, value=any_label)
         super().__init__(parent, textvariable=self._summary, values=tuple(choices), width=width, state="readonly")
         self._choices = choices
@@ -19,6 +19,7 @@ class CheckboxDropdown(ttk.Combobox):
         self._command = command
         self._allow_clear = allow_clear
         self._allow_add = allow_add
+        self._max_rows = max_rows
         self.single_selection = False
         self._colors = get_theme_colors(theme)
         self._accent = slider_colors(theme)["accent"]
@@ -136,7 +137,7 @@ class CheckboxDropdown(ttk.Combobox):
         popup.update_idletasks()
         row_height = rows[0].winfo_reqheight()
         content_height = content.winfo_reqheight()
-        height = min(content_height, row_height * 8) + 2
+        height = min(content_height, row_height * self._max_rows) + 2
         width = max(self.winfo_width(), content.winfo_reqwidth() + scrollbar.winfo_reqwidth() + 2)
         canvas.configure(yscrollincrement=row_height, scrollregion=(0, 0, width, content_height))
         canvas.create_window(0, 0, window=content, anchor="nw", width=width - scrollbar.winfo_reqwidth() - 2)
