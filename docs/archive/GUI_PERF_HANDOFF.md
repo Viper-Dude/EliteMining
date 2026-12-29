@@ -2,7 +2,7 @@
 
 Updated: 21 November 2026
 
-Start a new chat with: "Read docs/GUI_PERF_HANDOFF.md and continue with the next step."
+Start a new chat with: "Read docs/archive/GUI_PERF_HANDOFF.md and continue with the next step."
 
 ## Goal
 
@@ -32,11 +32,11 @@ Dropped after review:
 
 ## Rules for this work
 
-- One step per commit. Never move code and change behaviour in the same commit (see [MAIN_SPLIT_HANDOFF.md](MAIN_SPLIT_HANDOFF.md)).
+- One step per commit. Never move code and change behaviour in the same commit (see [MAIN_SPLIT_HANDOFF.md](../MAIN_SPLIT_HANDOFF.md)).
 - Most `app/` files are CRLF. Patch with a script outside the repo: normalize to `\n`, assert one match each, restore CRLF, then `py_compile`.
 - Another chat may be editing the checkout. Re-read the target range right before patching.
 - Start each step by giving the user the one-line model and effort suggestion from the table, and say whether Plan mode helps.
-- Read [ARCHITECTURE_NOTES.md](ARCHITECTURE_NOTES.md) before steps 1 and 3, [VOICEATTACK_RULES.md](VOICEATTACK_RULES.md) before step 2, [UI_RULES.md](UI_RULES.md) before step 5, and [BUILD_RELEASE.md](BUILD_RELEASE.md) before step 4.
+- Read [ARCHITECTURE_NOTES.md](../ARCHITECTURE_NOTES.md) before steps 1 and 3, [VOICEATTACK_RULES.md](../VOICEATTACK_RULES.md) before step 2, [UI_RULES.md](../UI_RULES.md) before step 5, and [BUILD_RELEASE.md](../BUILD_RELEASE.md) before step 4.
 - Shared code to keep working:
   - `marketplace_cache.db` is also written by the Ring Finder PowerPlay backfill thread (`_store_powerplay_batch`) and read by Commodity Market, Star Systems and `system_info_cache.py`.
   - `_upsert_pp_from_event` is also called from journal catch-up (`journal_parser.py:1183`, `:1374`), which already runs in the background. Change only the live call sites, not the function.

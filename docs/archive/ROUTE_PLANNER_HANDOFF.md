@@ -1,6 +1,6 @@
 # Route Planner — Handover
 
-Start each new chat with: "Read docs/ROUTE_PLANNER_HANDOFF.md and continue with the next step in the progress table."
+Start each new chat with: "Read docs/archive/ROUTE_PLANNER_HANDOFF.md and continue with the next step in the progress table."
 
 Planned 25 Nov 2026 (Claude, with the user), at commit `28543b3`. Built by Codex step by step. Line numbers refer to that commit.
 
@@ -197,7 +197,7 @@ The user verified that the button worked from a second monitor after the focus f
 
 The command uses the player's EliteAPI bindings for Galaxy Map, Camera Zoom In and Out, UI Panel Up, UI Panel Right and UI Panel Select. It opens the map, waits 2.5 seconds, zooms in, then presses Up → Select to focus search. VoiceAttack Quick Input enters the waypoint and presses Enter. After a 1-second pause the command presses Right → Select to choose the result, zooms out, waits 2 seconds and holds Select for 1 second to plot. After the hold, it waits 2 seconds for Elite to plot, then closes the Galaxy Map if EliteAPI still reports that it is open.
 
-The first live test opened the map and moved the camera without entering the waypoint. EliteAPI reported that W was shared by UI Panel Up and Galaxy Cam Translate Forward, and D by UI Panel Right and Galaxy Cam Translate Right. The user confirmed that plotting worked after assigning separate bindings. [FAQ troubleshooting](../FAQ.md#troubleshooting) · [Galaxy Map navigation and binding collisions](https://github.com/RatherRude/Elite-Dangerous-AI-Integration/blob/main/src/lib/actions/Plotter.py#L574-L618)
+The first live test opened the map and moved the camera without entering the waypoint. EliteAPI reported that W was shared by UI Panel Up and Galaxy Cam Translate Forward, and D by UI Panel Right and Galaxy Cam Translate Right. The user confirmed that plotting worked after assigning separate bindings. [FAQ troubleshooting](../../FAQ.md#troubleshooting) · [Galaxy Map navigation and binding collisions](https://github.com/RatherRude/Elite-Dangerous-AI-Integration/blob/main/src/lib/actions/Plotter.py#L574-L618)
 
 To adjust timing, edit **Plot next waypoint** in VoiceAttack and change the pauses or the hold duration of the final UI Select action. The shipped command uses ship HUD and Galaxy Map focus checks from EliteVA and makes a single attempt.
 

@@ -1,6 +1,6 @@
 # Commodity Market Review — Handover
 
-Start each new chat with: "Read docs/COMMODITY_MARKET_HANDOFF.md and continue with the next step in the progress table."
+Start each new chat with: "Read docs/archive/COMMODITY_MARKET_HANDOFF.md and continue with the next step in the progress table."
 
 Review date: 22 Nov 2026, at commit `cd40897`. Line numbers refer to that commit and move after step 1.
 
@@ -28,7 +28,7 @@ After each step: the matching checks, the comparison run, the user's dev test, t
 **At the end of each chat:** give the user one ready-to-paste prompt for the next chat, naming the next step and its recommended model and effort. Use this form:
 
 ```
-Read docs/COMMODITY_MARKET_HANDOFF.md and continue with the next step in the progress table.
+Read docs/archive/COMMODITY_MARKET_HANDOFF.md and continue with the next step in the progress table.
 ```
 
 Recommended for the next chat: <model>, <effort>.
@@ -55,7 +55,7 @@ The Commodity Market tab and its four sub-tabs: Mining Commodities, Multiple Pri
 
 ## Rules for Every Step
 
-- One step per chat and one commit per step. Read [FEATURE_RULES.md](FEATURE_RULES.md) "Commodity Market" before you change any search behaviour.
+- One step per chat and one commit per step. Read [FEATURE_RULES.md](../FEATURE_RULES.md) "Commodity Market" before you change any search behaviour.
 - `MarketplaceAPI` (`app/marketplace_api.py`) is shared with Ring Finder, Auto Prices and Find Best Mining System (`ring_finder.py` calls `search_buyers` with 7 days). Backend changes also affect those features. Changing what Ring Finder or Auto Prices request is a separate decision, so ask first.
 - Baseline (22 Nov 2026): `check_marketplace` (28), `check_search_stop` (26), `check_cargo_sell_planner` (13) and `check_marketplace_indexes` (11) all pass. Run the ones that match each step, plus `py_compile` on every changed file.
 - New UI text goes in both `strings_en.json` and `strings_de.json`.
@@ -103,7 +103,7 @@ Measured on 22 Nov 2026 (Painite near Sol, 500 LY):
 
 ## Step 1 — Move Commodity Market Code out of main.py (move only)
 
-**Why:** [MAIN_SPLIT_HANDOFF.md](MAIN_SPLIT_HANDOFF.md) requires a tab in `main.py` to be moved to its own module, in a separate commit, before it is changed.
+**Why:** [MAIN_SPLIT_HANDOFF.md](../MAIN_SPLIT_HANDOFF.md) requires a tab in `main.py` to be moved to its own module, in a separate commit, before it is changed.
 
 - Follow MAIN_SPLIT_HANDOFF's rules exactly. Use a mixin `CommodityMarketTabMixin` in `app/commodity_market_tab.py`, add it to `App`'s bases and keep the method bodies unchanged.
 - Move the Commodity Market methods listed in the code map: 11280–11902, and 13084–14912 except the Star Systems methods. `_check_market_api_status` (7010) stays where it is.

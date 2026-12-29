@@ -1,6 +1,6 @@
 # Voice Commands Reference Card — Handover
 
-Start the chat with: "Read docs/VA_REFERENCE_CARD_HANDOFF.md and build the Voice Commands sub-tab."
+Start the chat with: "Read docs/archive/VA_REFERENCE_CARD_HANDOFF.md and build the Voice Commands sub-tab."
 
 Written 27 Nov 2026 at commit `fe86f87` (v5.7.5 profile). Recommended: medium effort. Plan mode is not needed; the design below is settled with the user.
 

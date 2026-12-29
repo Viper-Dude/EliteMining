@@ -1,6 +1,6 @@
 # Reports Tab Audit Fixes — Handoff
 
-Start a new session with: "Read docs/REPORTS_AUDIT_HANDOFF.md and do the fixes in order."
+Start a new session with: "Read docs/plans/REPORTS_AUDIT_HANDOFF.md and do the fixes in order."
 
 ## Context
 
@@ -83,7 +83,7 @@ Per `docs/MAIN_SPLIT_HANDOFF.md`, first move the Reports-only methods that steps
 - After each step, `py_compile` the changed files. At the end, run `app\.venv\Scripts\python.exe scripts\check_report_details.py` plus a failure-path check for the CSV writers (step 2). Run no other check scripts unless a changed file is used by them.
 - Don't run the app, build, or touch the real Reports folder or `app/config.json`.
 - Report what was and wasn't verified. The user restarts the app and tests the UI.
-- Add one patch-note line per player-visible fix to `docs/PATCHNOTES_v5.7.7.md` under "Bug Fixes" (plain player language, headline only): comment saving, faster Reports with many sessions, Tons/Asteroid matching rank and details, Core Hits width remembered, best T/hr ignoring short sessions. Internal items (dead code, atomic writes, tests) get no patch note.
+- Add one patch-note line per player-visible fix to `docs/patchnotes/PATCHNOTES_v5.7.7.md` under "Bug Fixes" (plain player language, headline only): comment saving, faster Reports with many sessions, Tons/Asteroid matching rank and details, Core Hits width remembered, best T/hr ignoring short sessions. Internal items (dead code, atomic writes, tests) get no patch note.
 - Don't commit. The user commits once when the task is done.
 
 ## Not verified by the audit

@@ -9,7 +9,7 @@ from pathlib import Path
 from datetime import datetime
 
 # === CHANGE VERSION AND DATE HERE ===
-NEW_VERSION = "5.9.2"
+NEW_VERSION = "5.9.3"
 NEW_BUILD_DATE = ""  # Format: YYYY-Month-DD (leave empty for today's date)
 VA_PROFILE_VERSION = ""  # Set to "" if this release does not include a VA profile update
 SOUND_PACK_VERSION = "5.8.7"  # Release that last changed the sound files; only change when sounds change
@@ -108,8 +108,8 @@ def main():
     update_splash(base_path, NEW_VERSION, bundled_version)
 
     # Create patchnotes file from template
-    template_file = base_path / "docs" / "PATCHNOTES_TEMPLATE.md"
-    patchnotes_file = base_path / "docs" / f"PATCHNOTES_v{NEW_VERSION}.md"
+    template_file = base_path / "docs" / "patchnotes" / "PATCHNOTES_TEMPLATE.md"
+    patchnotes_file = base_path / "docs" / "patchnotes" / f"PATCHNOTES_v{NEW_VERSION}.md"
     
     if template_file.exists() and not patchnotes_file.exists():
         template = template_file.read_text(encoding="utf-8")

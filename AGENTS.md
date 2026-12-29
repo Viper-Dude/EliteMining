@@ -12,7 +12,7 @@
 - Flag rule conflicts first (master switches, shared settings, other tabs' behavior) in 1–2 sentences with a recommendation. When asked for an opinion, give one recommendation; say plainly when there is no real fix.
 - Comments only when the WHY is non-obvious; no task/PR references. No emojis unless asked.
 - Reuse first: search the likely modules (including other tabs, e.g. distance/coordinate lookups in `ring_finder.py`) for an existing function and extend it minimally. Text-only edits need no search.
-- Patch notes (`docs/PATCHNOTES_v*.md`): Write one short, direct sentence per player-visible change. Say what players can now do, see, or rely on. Use the exact tab or control name when it helps them find the change. Keep conditions and limits only when they affect the player. Use plain player language and leave out implementation details and developer terms (EDDN, API, cache, database, function names). Combine closely related changes. Use "New Features & Improvements" and "Bug Fixes" from `docs/PATCHNOTES_TEMPLATE.md`, and put beta reminders and other notices under "Important Notes". Example: "Where to Mine shows the landing pad size at each selling station."
+- Patch notes (`docs/patchnotes/PATCHNOTES_v*.md`): Write one short, direct sentence per player-visible change. Say what players can now do, see, or rely on. Use the exact tab or control name when it helps them find the change. Keep conditions and limits only when they affect the player. Use plain player language and leave out implementation details and developer terms (EDDN, API, cache, database, function names). Combine closely related changes. Use "New Features & Improvements" and "Bug Fixes" from `docs/patchnotes/PATCHNOTES_TEMPLATE.md`, and put beta reminders and other notices under "Important Notes". Example: "Where to Mine shows the landing pad size at each selling station."
 - At the start of each new task (not follow-ups), recommend a model and effort in one line: lighter for small work, strongest with high effort for threading, DB writes, VoiceAttack contracts or multi-component work. Say whether Plan mode helps. Then wait for the user to confirm before editing any code; reading and searching are fine.
 - When the chat ends, save lasting decisions and open issues to memory or docs, without duplicates and only in authorized files.
 
@@ -76,6 +76,7 @@
 
 ## More docs
 
+- New docs go in the folder that matches them; see [docs/README.md](docs/README.md). Move a handoff to `docs/archive/` when its work is finished.
 - Read [docs/FEATURE_RULES.md](docs/FEATURE_RULES.md) before changing Mining Sessions, Reports, Statistics graphs or Commodity Market searches.
 - Read [docs/UI_RULES.md](docs/UI_RULES.md) before creating or changing a dialog, popup, themed widget, overlay window or table.
 - Keep [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) in sync: when a change adds, removes or moves a module, or alters startup, threading, data storage, an external service, the VoiceAttack file exchange or the build, update the affected section and its verified revision in the same task. Skip it for small fixes and UI tweaks.
@@ -84,7 +85,7 @@
 - Read [docs/VOICEATTACK_UPDATE_HANDOFF.md](docs/VOICEATTACK_UPDATE_HANDOFF.md) before changing the VoiceAttack profile update flow.
 - Read [docs/BUILD_RELEASE.md](docs/BUILD_RELEASE.md) before changing build scripts, the splash screen, the installer or release packaging.
 - Read [docs/MAIN_SPLIT_HANDOFF.md](docs/MAIN_SPLIT_HANDOFF.md) before changing a tab or dialog in `main.py`, `prospector_panel.py` or `ring_finder.py`; move it into its own module first (move only, then change it; no separate commit, the user commits once per finished task).
-- Read [docs/AGENTS-full-backup.md](docs/AGENTS-full-backup.md) only to recover a rule from the old untrimmed file.
+- Read [docs/archive/AGENTS-full-backup.md](docs/archive/AGENTS-full-backup.md) only to recover a rule from the old untrimmed file.
 
 ## Codex Only
 

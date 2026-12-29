@@ -2,7 +2,7 @@
 
 Updated: 21 November 2026
 
-Start a new chat with: "Read docs/RING_FINDER_PERF_HANDOFF.md and continue with the next step."
+Start a new chat with: "Read docs/archive/RING_FINDER_PERF_HANDOFF.md and continue with the next step."
 
 ## Goal
 
@@ -21,7 +21,7 @@ Make Ring Finder searches (Local, Spansh, Both, Ring Search, Any Ring) show resu
 
 ## Rules for this work
 
-- One step per commit. Step 0 only moves code; never move and change behaviour in the same commit (see [MAIN_SPLIT_HANDOFF.md](MAIN_SPLIT_HANDOFF.md)).
+- One step per commit. Step 0 only moves code; never move and change behaviour in the same commit (see [MAIN_SPLIT_HANDOFF.md](../MAIN_SPLIT_HANDOFF.md)).
 - `ring_finder.py` is CRLF. Patch with a script outside the repo: normalize to `\n`, assert one match each, restore CRLF, then `py_compile`.
 - Another chat may be editing the checkout. Re-read the target range right before patching.
 - After each step, run `py_compile`, then `scripts\check_ring_finder_search.py` and `scripts\check_search_stop.py`. Add tests to those scripts for each behaviour change. The user restarts the app and tests it.

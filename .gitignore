@@ -139,9 +139,9 @@ firstrun_sim.py
 app/config.json.firstrun_bak
 
 # Personal reference material (not app docs)
-docs/PP 2_0/
-docs/PP2.0 Information.xlsx
-docs/MINING_PRICE_OPTIMIZATION_PLAN.md
+docs/data/PP 2_0/
+docs/data/PP2.0 Information.xlsx
+docs/archive/MINING_PRICE_OPTIMIZATION_PLAN.md
 
 # Personal images
 GUI_Mockup

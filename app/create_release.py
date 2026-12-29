@@ -343,7 +343,7 @@ class ReleaseBuilder:
         sys.path.insert(0, str(self.project_root))
         from scripts.update_version import VA_PROFILE_VERSION
 
-        patchnotes = self.project_root / "docs" / f"PATCHNOTES_v{get_version()}.md"
+        patchnotes = self.project_root / "docs" / "patchnotes" / f"PATCHNOTES_v{get_version()}.md"
         highlights = []
         profile_highlights = []
         important = []

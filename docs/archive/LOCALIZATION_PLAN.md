@@ -514,7 +514,7 @@ All ~103 tooltips across the app need to be localized. Currently all tooltips di
 - `app/localization/__init__.py` - core localization functions
 - `app/localization/strings_en.json` - English UI strings
 - `app/localization/strings_de.json` - German UI strings
-- `docs/LOCALIZATION_PLAN.md` - this file
+- `docs/archive/LOCALIZATION_PLAN.md` - this file
 
 ---
 

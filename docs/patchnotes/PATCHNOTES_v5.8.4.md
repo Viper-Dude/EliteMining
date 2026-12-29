@@ -3,7 +3,7 @@
 
 **HOTFIX - Ship presets Cleanup**
 
-[Previous version: v5.8.3 patch notes](https://github.com/Viper-Dude/EliteMining/blob/main/docs/PATCHNOTES_v5.8.3.md)
+[Previous version: v5.8.3 patch notes](https://github.com/Viper-Dude/EliteMining/blob/main/docs/patchnotes/PATCHNOTES_v5.8.3.md)
 
 ## New Features & Improvements
 
