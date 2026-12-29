@@ -3,7 +3,9 @@
 
 ## New Features & Improvements
 
-
+- Right-click a system in the tables and choose **Plot in game** to set it in the Galaxy Map (needs VoiceAttack).
+- **Plot route** in the right-click menus is now called **Plot in Route tab**.
+- The Route tab hides **Plot next system in game** if you don't have VoiceAttack.
 
 ## Bug Fixes
 

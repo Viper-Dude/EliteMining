@@ -620,6 +620,22 @@ MIGRATION CHECKLIST:
 □ Update imports to use app_utils instead of individual modules
 """
 
+def can_plot_in_game():
+    """Plotting in game goes through VoiceAttack. Its data folder shows that the player has it,
+    wherever it is installed."""
+    from va_profile_reader import voiceattack_data_dirs
+    return sys.platform == 'win32' and bool(voiceattack_data_dirs())
+
+
+def add_plot_in_game_item(menu, app, get_system, state='normal'):
+    """Add "Plot in game" to a table menu."""
+    if not can_plot_in_game():
+        return
+    from localization import t
+    menu.add_command(label=t('context_menu.plot_in_game'), state=state,
+                     command=lambda: app.route_tab.plot_in_game(get_system()))
+
+
 def open_system_website(system, site='inara'):
     import webbrowser
     from urllib.parse import quote

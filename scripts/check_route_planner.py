@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
 
 def setUpModule():
-    global CargoMonitor, t, route, ShipRouteTab, UserDatabase, VAProcessManager
+    global CargoMonitor, t, route, ShipRouteTab, UserDatabase, VAProcessManager, add_plot_in_game_item
     global FleetCarrierRouteTab, FleetCarrierTracker, JournalParser
 
     if __package__:
@@ -36,6 +36,7 @@ def setUpModule():
     import route_planner as route
     from route_tab import ShipRouteTab
     from user_database import UserDatabase
+    from app_utils import add_plot_in_game_item
     from va_process_manager import VAProcessManager
 
 
@@ -386,8 +387,8 @@ class RouteTabChecks(unittest.TestCase):
             dispatch()
             tab.app._write_var_text.assert_any_call("routeNextSystem", STOPS[1]["name"])
             expected_file = Path(tab.app.vars_dir) / "routeNextSystem.txt"
-            worker.assert_called_once_with(target=tab._send_plot_waypoint, args=(expected_file,),
-                                           daemon=True)
+            worker.assert_called_once_with(target=tab._send_plot_waypoint,
+                                           args=(expected_file, tab._show_plot_warning), daemon=True)
             worker.return_value.start.assert_called_once_with()
 
             worker.reset_mock()
@@ -397,6 +398,52 @@ class RouteTabChecks(unittest.TestCase):
             worker.assert_not_called()
             tab.app._write_var_text.assert_not_called()
 
+    def test_plot_in_game_leaves_the_active_route_alone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            tab = ShipRouteTab.__new__(ShipRouteTab)
+            tab.app = Mock(vars_dir=folder)
+            tab.app._write_var_text = lambda name, text: (Path(folder) / f"{name}.txt").write_text(text)
+            tab.copy_after_jump = Mock(**{"get.return_value": True})
+            tab.planner = Mock(active_route={"stops": STOPS, "current_index": 0, "off_route": False})
+            tab.after = lambda delay, callback: callback()
+            tab._publish_route_progress()
+            with patch("route_tab.threading.Thread") as worker, patch("route_tab.focus_game_window") as focus, \
+                 patch.object(VAProcessManager, "is_running", return_value=True), \
+                 patch("route_tab.centered_info_dialog") as popup, \
+                 patch("route_tab.is_game_focused", return_value=True):
+                tab.plot_in_game("")
+                focus.assert_not_called()
+                tab.plot_in_game("Paesia")
+            expected_file = Path(folder) / "routePlotSystem.txt"
+            worker.assert_called_once_with(target=tab._send_plot_waypoint, args=(expected_file, tab._show_plot_popup),
+                                           daemon=True)
+            self.assertEqual(expected_file.read_text(), "Paesia")
+            self.assertEqual((Path(folder) / "routeNextSystem.txt").read_text(), STOPS[1]["name"])
+            self.assertEqual(tab.planner.active_route["current_index"], 0)
+            popup.assert_not_called()
+
+    def test_plot_in_game_is_hidden_without_voiceattack(self):
+        for installed in ([], ["VoiceAttack2"]):
+            menu = Mock()
+            with patch("va_profile_reader.voiceattack_data_dirs", return_value=installed), \
+                 patch("app_utils.sys.platform", "win32"):
+                add_plot_in_game_item(menu, Mock(), lambda: "Paesia")
+            self.assertEqual(menu.add_command.called, bool(installed))
+
+    def test_plot_in_game_shows_a_popup_when_it_cannot_plot(self):
+        tab = ShipRouteTab.__new__(ShipRouteTab)
+        tab.app = Mock(vars_dir="Variables")
+        tab.after = lambda delay, callback: callback()
+        for va_running, message in ((False, "route.voiceattack_required"), (True, "route.game_focus_required")):
+            with patch.object(VAProcessManager, "is_running", return_value=va_running), \
+                 patch("route_tab.focus_game_window") as focus, patch("route_tab.threading.Thread") as worker, \
+                 patch("route_tab.is_game_focused", return_value=False), \
+                 patch("route_tab.centered_info_dialog") as popup:
+                tab.plot_in_game("Paesia")
+            popup.assert_called_once_with(tab.app, t("context_menu.plot_in_game"), t(message))
+            self.assertEqual(focus.called, va_running)
+            worker.assert_not_called()
+
     def test_plot_next_in_game_waits_for_game_focus(self):
         tab = ShipRouteTab.__new__(ShipRouteTab)
         tab.app = Mock()
@@ -405,9 +452,8 @@ class RouteTabChecks(unittest.TestCase):
         tab.planner = Mock(active_route={"stops": STOPS, "current_index": 0})
         with patch("route_tab.is_game_focused", return_value=False), \
              patch("route_tab.threading.Thread") as worker:
-            tab._dispatch_plot_waypoint()
+            tab._dispatch_plot_waypoint(Path("Variables/routeNextSystem.txt"), tab._show_plot_warning)
             worker.assert_not_called()
-            tab.app._write_var_text.assert_not_called()
             tab.app._show_notice.assert_called_once_with(
                 tab.notice, t("route.game_focus_required"), fg="yellow")
 
@@ -419,7 +465,7 @@ class RouteTabChecks(unittest.TestCase):
         tab.after = lambda delay, callback: callback()
         with patch.object(VAProcessManager, "send_command", return_value=False) as send:
             waypoint_file = Path("Variables/routeNextSystem.txt")
-            tab._send_plot_waypoint(waypoint_file)
+            tab._send_plot_waypoint(waypoint_file, tab._show_plot_warning)
             send.assert_called_once_with("Plot next waypoint", passed_text=str(waypoint_file))
             tab.app._show_notice.assert_called_once_with(
                 tab.notice, t("route.voiceattack_required"), fg="yellow")

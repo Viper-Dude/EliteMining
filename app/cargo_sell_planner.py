@@ -19,7 +19,7 @@ from ui.tooltip import ToolTip, add_header_tooltips
 from carrier_names import station_display_name
 from column_visibility_helper import ColumnVisibilityMixin
 from core.constants import get_menu_colors
-from app_utils import create_action_button, format_market_pad, format_market_source, format_market_station_type, format_relative_age, open_system_website
+from app_utils import add_plot_in_game_item, create_action_button, format_market_pad, format_market_source, format_market_station_type, format_relative_age, open_system_website
 
 
 def sale_cargo(cargo, missions):
@@ -441,6 +441,7 @@ class CargoSellPlanner(ColumnVisibilityMixin):
         colors = get_menu_colors()
         menu = tk.Menu(tree, tearoff=0, **colors)
         if tree is self.tree:
+            add_plot_in_game_item(menu, self.app, lambda: systems[0])
             menu.add_command(label=t('context_menu.plot_route'), command=self._plot_selected_route)
             menu.add_separator()
         for system in systems:

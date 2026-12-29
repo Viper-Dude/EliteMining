@@ -1391,7 +1391,8 @@ class BookmarksPanelMixin:
         menu = self._create_location_menu(self.bookmarks_tree)
         self.bookmark_context_menu = menu
         system = self.bookmarks_tree.set(item, 'system')
-        self._add_location_actions(menu, system, 'bookmarks', self._copy_system_to_clipboard)
+        self._add_location_actions(menu, system, 'bookmarks', self._copy_system_to_clipboard,
+                                   len(self.bookmarks_tree.selection()))
         menu.add_separator()
         menu.add_command(label=t('context_menu.edit_bookmark'), command=self._edit_bookmark_dialog)
         menu.add_command(label=t('context_menu.delete_selected'), command=self._delete_bookmark)

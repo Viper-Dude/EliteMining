@@ -15,7 +15,7 @@ from ui.search_control import SearchControl
 from carrier_names import station_display_name
 from marketplace_api import MarketplaceAPI
 from core.constants import MARKET_COMMODITY_ORDER, get_menu_colors
-from app_utils import create_action_button, format_market_pad, format_market_powerplay, format_market_source, format_market_station_type, format_relative_age
+from app_utils import add_plot_in_game_item, create_action_button, format_market_pad, format_market_powerplay, format_market_source, format_market_station_type, format_relative_age
 
 MAX_MINERALS = 5
 
@@ -212,6 +212,7 @@ class MultiMineralTab:
             return
         self.tree.selection_set(item)
         menu = tk.Menu(self.tree, tearoff=0, font=self.app._scaled_font(9), **get_menu_colors())
+        add_plot_in_game_item(menu, self.app, lambda: system)
         menu.add_command(label=t('context_menu.plot_route'),
                          command=lambda: self.app.route_tab.plot_to_system(system, source_view="multiple_prices"))
         try:

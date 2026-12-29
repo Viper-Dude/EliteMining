@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import ttk
 from typing import List, Optional
 
+from app_utils import can_plot_in_game
 from column_visibility_helper import displayed_column
 from core.constants import MENU_COLORS
 from ui.themed_checkbox import ThemedCheckbutton
@@ -64,6 +65,8 @@ class RingFinderActionsMixin:
                 add(key, label_key_i, command, sub)
             self.context_menu.add_cascade(label=t(label_key), menu=sub)
 
+        if can_plot_in_game():
+            add('plot_in_game', 'context_menu.plot_in_game', None)
         add('plot_route', 'context_menu.plot_route', None)
         add('copy_system', 'context_menu.copy_system', self._copy_system_name)
         add('set_reference', 'context_menu.set_as_reference', self._set_as_reference_system)
@@ -204,6 +207,9 @@ class RingFinderActionsMixin:
                 def plot_route():
                     self.parent.winfo_toplevel().route_tab.plot_to_system(route_system, source_view="ring_finder")
 
+                def plot_in_game():
+                    self.parent.winfo_toplevel().route_tab.plot_in_game(route_system)
+
                 if selection_count > 1:
                     # Multi-select mode - show applicable options.
                     # Save is disabled outright in Ring Search mode (see single-select block below).
@@ -313,8 +319,10 @@ class RingFinderActionsMixin:
                             has_comment = bool(values[15])
                     self._ctx_config(self._ctx_idx['comment'], label=t('context_menu.edit_comment') if has_comment else t('context_menu.add_comment'))
 
-                    self._ctx_config(self._ctx_idx['plot_route'], command=plot_route,
-                                                  state="normal" if route_system else "disabled")
+                    for key, command in (('plot_in_game', plot_in_game), ('plot_route', plot_route)):
+                        if key in self._ctx_idx:
+                            self._ctx_config(self._ctx_idx[key], command=command,
+                                             state="normal" if route_system else "disabled")
                     self.context_menu.tk_popup(event.x_root, event.y_root)
         finally:
             if hasattr(self, 'context_menu'):

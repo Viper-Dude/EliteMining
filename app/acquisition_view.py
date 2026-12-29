@@ -7,6 +7,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
+from app_utils import add_plot_in_game_item
 from carrier_names import station_display_name
 from column_visibility_helper import displayed_column
 from core.constants import MENU_COLORS, SURFACE_COMMODITIES
@@ -194,6 +195,7 @@ class AcquisitionMixin:
             sel = tree.selection()
             return mapping.get(sel[0], '') if sel else ''
 
+        add_plot_in_game_item(self._acq_row_menu, frame.winfo_toplevel(), lambda: selected(self._acq['system_by_row']))
         self._acq_row_menu.add_command(label=t('context_menu.plot_route'),
                                       command=lambda: frame.winfo_toplevel().route_tab.plot_to_system(
                                           selected(self._acq['system_by_row']), source_view="acquisition"))

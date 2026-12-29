@@ -479,7 +479,7 @@ Plot a jump route from one system to another in the **Route** tab. Enter a start
 - **Copy next system** — Copies the next system's name so you can paste it into the Galaxy Map. Tick **Copy next system automatically** to do this after each jump.
 - **Plot next system in game** — Sets the next stop in the Galaxy Map using VoiceAttack (needs the EliteAPI plugin). The VoiceAttack command **Show route** opens the Route tab.
 - **Export route / Import route** — Save a route to a file or load one, including routes from Spansh.
-- **Plot route from other views** — Right-click a system in Hotspots, Market, Sell My Hold, Where to Mine or the other result views and choose **Plot route** to jump straight to the Route tab with the route plotted.
+- **Plot from other views** — Right-click a system in Hotspots, Market, Sell My Hold, Where to Mine or the other result views. **Plot in game** sets it in the Galaxy Map (needs VoiceAttack with the EliteAPI plugin), and **Plot in Route tab** opens the Route tab with the route plotted.
 
 If you leave the route, plot a new one from where you are. Routes are planned with Spansh.
 

@@ -1,7 +1,6 @@
 """Plot, share and follow the active route."""
 
 import logging
-import sys
 import threading
 from datetime import datetime
 from itertools import chain
@@ -9,7 +8,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
 
-from app_utils import create_action_button
+from app_utils import can_plot_in_game, create_action_button
 from config import _load_cfg, load_theme, scaled_font, scaled_px, update_config_value
 from edsm_distance import SOL_COORDS, get_distance_calculator
 from fleet_carrier_route_tab import FleetCarrierRouteTab
@@ -22,6 +21,7 @@ from route_table import RouteTableMixin
 from system_autocomplete import SystemAutocomplete
 from ui.search_control import SearchControl
 from ui.theme import get_theme_colors
+from ui.dialogs import centered_info_dialog
 from ui.help_link import create_help_link
 from ui.themed_checkbox import ThemedCheckbutton
 from ui.tooltip import ToolTip, add_header_tooltips
@@ -64,6 +64,9 @@ class RouteTab(ttk.Frame):
         self.app.notebook.select(self)
         self.sub_notebook.select(self.ship)
         self.ship.plot_to_system(destination, source_view=source_view, second=second, sold_first=sold_first)
+
+    def plot_in_game(self, system):
+        self.ship.plot_in_game(system)
 
 
 class ShipRouteTab(ttk.Frame, RouteTableMixin):
@@ -180,7 +183,7 @@ class ShipRouteTab(ttk.Frame, RouteTableMixin):
                                                  command=self._clear, **button_colors)
         for button, key in ((plot_button, "plot"), (self.copy_button, "copy_next"),
                             (self.plot_in_game_button, "plot_in_game"), (self.clear_button, "clear")):
-            if button is not self.plot_in_game_button or sys.platform == "win32":  # needs VoiceAttack
+            if button is not self.plot_in_game_button or can_plot_in_game():
                 button.pack(side="left", padx=(0, scaled_px(6)))
             ToolTip(button, t(f"route.tips.{key}"), preserve_bindings=True)
         self._build_route_file_actions("route", button_colors)
@@ -482,26 +485,43 @@ class ShipRouteTab(ttk.Frame, RouteTableMixin):
             self._copy_system(system)
 
     def _plot_next_in_game(self):
-        if not self._next_system():
+        if self._next_system():
+            self._publish_route_progress()
+            self._focus_game_and_plot("routeNextSystem", self._show_plot_warning)
+
+    def plot_in_game(self, system):
+        """Plot to system in the Galaxy Map from another tab, without touching the active route."""
+        if not system:
             return
+        # Checked before switching to the game, so the popup doesn't open on top of it.
+        if not VAProcessManager.is_running():
+            self._show_plot_popup(t("route.voiceattack_required"))
+            return
+        # Own file, so the next waypoint of a route being followed stays as it is.
+        self.app._write_var_text("routePlotSystem", system)
+        self._focus_game_and_plot("routePlotSystem", self._show_plot_popup)
+
+    def _show_plot_popup(self, text):
+        centered_info_dialog(self.app, t("context_menu.plot_in_game"), text)
+
+    def _show_plot_warning(self, text):
+        self.app._show_notice(self.notice, text, fg=self.colors["warning"])
+
+    def _focus_game_and_plot(self, variable, notify):
+        waypoint_file = Path(self.app.vars_dir) / f"{variable}.txt"
         focus_game_window()
         # Windows may finish activating the game after the foreground request returns.
-        self.after(150, self._dispatch_plot_waypoint)
+        self.after(150, lambda: self._dispatch_plot_waypoint(waypoint_file, notify))
 
-    def _dispatch_plot_waypoint(self):
-        if not self._next_system():
-            return
+    def _dispatch_plot_waypoint(self, waypoint_file, notify):
         if not is_game_focused():
-            self.app._show_notice(self.notice, t("route.game_focus_required"), fg=self.colors["warning"])
+            notify(t("route.game_focus_required"))
             return
-        self._publish_route_progress()
-        waypoint_file = Path(self.app.vars_dir) / "routeNextSystem.txt"
-        threading.Thread(target=self._send_plot_waypoint, args=(waypoint_file,), daemon=True).start()
+        threading.Thread(target=self._send_plot_waypoint, args=(waypoint_file, notify), daemon=True).start()
 
-    def _send_plot_waypoint(self, waypoint_file):
+    def _send_plot_waypoint(self, waypoint_file, notify):
         if not VAProcessManager.send_command("Plot next waypoint", passed_text=str(waypoint_file)):
-            self.after(0, lambda: self.app._show_notice(
-                self.notice, t("route.voiceattack_required"), fg=self.colors["warning"]))
+            self.after(0, lambda: notify(t("route.voiceattack_required")))
 
     def _on_journal_events(self, events):
         # CargoMonitor delivers to the planner first, including when this tab is hidden.

@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Dict, List
 
+from app_utils import add_plot_in_game_item
 from core.constants import MENU_COLORS
 from carrier_names import station_display_name
 from column_visibility_helper import displayed_column
@@ -391,6 +392,7 @@ class BestMineralsMixin:
             sel = tree.selection()
             return self._bp['system_by_row'].get(sel[0], '') if sel else ''
 
+        add_plot_in_game_item(self._bp_row_menu, frame.winfo_toplevel(), selected_system)
         self._bp_row_menu.add_command(label=t('context_menu.plot_route'),
                                       command=lambda: frame.winfo_toplevel().route_tab.plot_to_system(
                                           selected_system(), source_view="best_prices"))

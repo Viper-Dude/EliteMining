@@ -1509,7 +1509,8 @@
     "skip": "Überspringen"
   },
   "context_menu": {
-    "plot_route": "Route planen",
+    "plot_in_game": "Im Spiel ansteuern",
+    "plot_route": "Im Tab Route planen",
     "export_results_csv": "Alle Ergebnisse als CSV exportieren...",
     "submenu_open_in": "Öffnen in",
     "submenu_market": "Markt",

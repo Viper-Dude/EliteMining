@@ -1504,7 +1504,8 @@
     "skip": "Skip"
   },
   "context_menu": {
-    "plot_route": "Plot route",
+    "plot_in_game": "Plot in game",
+    "plot_route": "Plot in Route tab",
     "export_results_csv": "Export All Results to CSV...",
     "submenu_open_in": "Open in",
     "submenu_market": "Market",

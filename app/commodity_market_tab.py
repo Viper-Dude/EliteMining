@@ -5,7 +5,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
-from app_utils import create_action_button
+from app_utils import add_plot_in_game_item, create_action_button
 from carrier_names import station_display_name
 from column_visibility_helper import displayed_column
 from config import _load_cfg, load_ui_scale
@@ -889,6 +889,8 @@ class CommodityMarketTabMixin:
                                                activeforeground=menu_active_fg,
                                                selectcolor=menu_active_bg,
                                                font=self._scaled_font(9))
+        add_plot_in_game_item(
+            self.marketplace_context_menu, self, lambda: self._selected_system_station(self.marketplace_tree)[0])
         self.marketplace_context_menu.add_command(
             label=t('context_menu.plot_route'),
             command=lambda: self.route_tab.plot_to_system(
@@ -924,6 +926,8 @@ class CommodityMarketTabMixin:
                                           activeforeground=menu_active_fg,
                                           selectcolor=menu_active_bg,
                                           font=self._scaled_font(9))
+        add_plot_in_game_item(
+            self.trade_context_menu, self, lambda: self._selected_system_station(self.trade_tree)[0])
         self.trade_context_menu.add_command(
             label=t('context_menu.plot_route'),
             command=lambda: self.route_tab.plot_to_system(

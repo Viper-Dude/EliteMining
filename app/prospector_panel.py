@@ -3209,14 +3209,17 @@ class ProspectorPanel(ttk.Frame, ColumnVisibilityMixin, MiningCardMixin, Reports
                           activebackground="#404040", activeforeground="#ffffff")
         return tk.Menu(parent, tearoff=0, font=scaled_font(9), **colors)
 
-    def _add_location_actions(self, menu, system, source_view, copy_system) -> None:
-        from app_utils import open_system_website
+    def _add_location_actions(self, menu, system, source_view, copy_system, selected_rows) -> None:
+        from app_utils import add_plot_in_game_item, open_system_website
 
         system = system.strip()
         has_system = system.casefold() not in ("", "unknown", "unknown system", "-", "—")
         route_tab = getattr(self.main_app, 'route_tab', None)
+        plot_state = "normal" if has_system and route_tab is not None else "disabled"
+        if selected_rows == 1:
+            add_plot_in_game_item(menu, self.main_app, lambda: system, state=plot_state)
         menu.add_command(label=t('context_menu.plot_route'),
-                         state="normal" if has_system and route_tab is not None else "disabled",
+                         state=plot_state,
                          command=lambda: route_tab.plot_to_system(system, source_view=source_view))
         menu.add_command(label=t('context_menu.copy_system'), command=copy_system)
 

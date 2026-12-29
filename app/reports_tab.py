@@ -981,7 +981,8 @@ class ReportsTabMixin:
                     context_menu.add_command(label=t('context_menu.bookmark_location'), command=lambda: bookmark_selected())
                     context_menu.add_separator()
                     system = self.reports_tree_tab.set(item, 'system')
-                    self._add_location_actions(context_menu, system, 'reports', copy_system_name_tab)
+                    self._add_location_actions(context_menu, system, 'reports', copy_system_name_tab,
+                                               len(self.reports_tree_tab.selection()))
                     context_menu.add_separator()
                     context_menu.add_command(label=t('context_menu.share_discord'), command=lambda: self._share_selected_to_discord())
                     _sel = self.reports_tree_tab.selection()

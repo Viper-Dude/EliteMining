@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 
+import localization
 from cargo_sell_planner import CargoSellPlanner, build_plans, sale_cargo
 
 
@@ -200,9 +201,14 @@ class CargoSellPlannerTests(unittest.TestCase):
                 pair_row = tab.tree.get_children()[-1]
                 with patch.object(tab.tree, 'identify_region', return_value='cell'), \
                      patch.object(tab.tree, 'identify_row', return_value=pair_row), \
+                     patch('app_utils.can_plot_in_game', return_value=True), \
                      patch('cargo_sell_planner.tk.Menu') as menu:
                     tab._system_menu(SimpleNamespace(x=10, y=30, x_root=10, y_root=30), tab.tree)
-                    menu.return_value.add_command.call_args_list[0].kwargs['command']()
+                    items = {call.kwargs['label']: call.kwargs['command']
+                             for call in menu.return_value.add_command.call_args_list}
+                    items[localization.t('context_menu.plot_in_game')]()
+                    items[localization.t('context_menu.plot_route')]()
+                self.assertEqual(root.route_tab.plot_in_game.call_args.args[0], 'Sol')
                 root.route_tab.plot_sale_route.assert_called_with(['Sol', 'Achenar'], 40)
                 tab.tree.selection_remove(pair_row)
                 tab.select()

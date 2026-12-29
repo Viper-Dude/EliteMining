@@ -1,6 +1,6 @@
 # EliteMining — Architecture
 
-How the application is built today, taken from the source code. Verified against revision `c1f1c41` (v5.9.1); Linux build, fonts and update check added on `linux-beta` after `9e4585f`; Discord sharing and the release steps updated after `5b6449c`.
+How the application is built today, taken from the source code. Verified against revision `c1f1c41` (v5.9.1); Linux build, fonts and update check added on `linux-beta` after `9e4585f`; Discord sharing and the release steps updated after `5b6449c`; **Plot in game** added after `c540134`.
 
 This file covers structure and data flow. Rules live in [AGENTS.md](../AGENTS.md), PowerPlay lookup details in [ARCHITECTURE_NOTES.md](ARCHITECTURE_NOTES.md), VoiceAttack rules in [VOICEATTACK_RULES.md](VOICEATTACK_RULES.md) and the release workflow in [BUILD_RELEASE.md](BUILD_RELEASE.md).
 
@@ -105,7 +105,7 @@ Communication uses text files in `Variables/`:
 
 - **App → VoiceAttack:** settings, fire groups, route values, session summary and `soundPath_<event>`.
 - **VoiceAttack → app:** `eliteMiningCommand.txt` (checked every 250 ms, then cleared), `soundTrigger.txt` (every 300 ms), and changed settings files (every 500 ms).
-- The Route tab can also run `VoiceAttack.exe -command` to plot the next waypoint.
+- The app can also run `VoiceAttack.exe -command "Plot next waypoint"`, passing the file that holds the system: `routeNextSystem.txt` from the Route tab, `routePlotSystem.txt` from **Plot in game** in the table menus.
 
 **Profile updates:** `va_profile_update.py` reads the player's bindings through `va_profile_reader.exe`, merges them into the shipped `.vap`, and the player imports the result in VoiceAttack.
 
