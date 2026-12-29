@@ -7,7 +7,16 @@
 - **Plot route** in the right-click menus is now called **Plot in Route tab**.
 - The Route tab hides **Plot next system in game** if you don't have VoiceAttack.
 - **Market > Multiple Prices** now picks minerals from a dropdown, leaving more room for results.
-- Commodity Market searches also use prices from EDData.
+
+### EDData Is Back
+
+EDData, the community market service by gOOvER, has returned, and price searches use it again. It works alongside Ardent, Spansh and live player reports, and you always see the newest price for each station.
+
+If one service is down, searches still show prices from the others. EDData has just restarted, so its coverage is still growing.
+
+Hover over the time in the **Updated** column to see where a price came from.
+
+A huge thank you to **gOOvER | CMDR Shyvin** for bringing EDData back and for the quick improvements along the way!
 
 ## Bug Fixes
 
