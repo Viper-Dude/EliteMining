@@ -1173,4 +1173,12 @@ For detailed answers to common questions, see our [FAQ page](FAQ.md).
 
 ---
 
+## Support
+
+EliteMining is free. If you'd like to support its development, you can donate through [Ko-fi](https://ko-fi.com/viperdude54331) or [PayPal](https://www.paypal.com/donate/?hosted_button_id=NZQTA4TGPDSC6).
+
+[Back to Top](#top)
+
+---
+
 **Disclaimer:** This project is not affiliated with, endorsed by, or associated with Frontier Developments plc. All trademarks and copyrights are the property of their respective owners.
