@@ -7,6 +7,7 @@
 - **Plot route** in the right-click menus is now called **Plot in Route tab**.
 - The Route tab hides **Plot next system in game** if you don't have VoiceAttack.
 - **Market > Multiple Prices** now picks minerals from a dropdown, leaving more room for results.
+- Commodity Market searches also use prices from EDData.
 
 ## Bug Fixes
 

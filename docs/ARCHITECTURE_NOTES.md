@@ -7,7 +7,7 @@ Background moved out of [AGENTS.md](../AGENTS.md). Read when working on data fet
 - Elite Dangerous journal files (`~/Saved Games/Frontier Developments/Elite Dangerous/`)
 - EDDN live feed — commodity prices, powerplay, station metadata
 - Spansh API — ring/system search, reserve levels
-- Ardent API — commodity market data (`marketplace_api.py`)
+- Ardent and EDData APIs — commodity market data (`marketplace_api.py`). EDData's Powerplay fields are not used: old values are never cleared
 - Inara — powerplay data (HTML scrape with bot-challenge solving)
 - Local SQLite: `marketplace_cache.db` (EDDN cache) and the user database (`user_database.py`)
 

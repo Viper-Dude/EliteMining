@@ -37,6 +37,12 @@ class ServiceStatusChecks(unittest.TestCase):
         self.callback_patch = patch.object(service_status, 'status_callback', self.callback)
         self.callback_patch.start()
         self.addCleanup(self.callback_patch.stop)
+        sources_patch = patch.dict(service_status._market_sources, Ardent=None, EDData=None)
+        sources_patch.start()
+        self.addCleanup(sources_patch.stop)
+        pause_patch = patch.object(MarketplaceAPI, '_eddata_paused_until', 0.0)
+        pause_patch.start()
+        self.addCleanup(pause_patch.stop)
 
     def response(self, status=200, data=None):
         response = Mock(status_code=status)
@@ -84,7 +90,51 @@ class ServiceStatusChecks(unittest.TestCase):
     def test_ardent_failure_keeps_existing_empty_result_behavior(self):
         with patch('marketplace_api.requests.get', side_effect=requests.Timeout()):
             self.assertEqual(MarketplaceAPI._fetch_ardent('/test', {}), [])
-        self.callback.assert_called_once_with('market', 'offline')
+
+    def test_market_is_offline_only_when_both_sources_fail(self):
+        fetch = {'Ardent': MarketplaceAPI._fetch_ardent, 'EDData': MarketplaceAPI._fetch_eddata}
+        for first, second in (('Ardent', 'EDData'), ('EDData', 'Ardent')):
+            with self.subTest(first=first):
+                self.callback.reset_mock()
+                service_status._market_sources.update(Ardent=None, EDData=None)
+                MarketplaceAPI._eddata_paused_until = 0.0
+                with patch('marketplace_api.requests.get', return_value=self.response(500)):
+                    fetch[first]('/test', {})
+                    self.callback.assert_not_called()
+                    fetch[second]('/test', {})
+                self.callback.assert_called_once_with('market', 'offline')
+                self.callback.reset_mock()
+                MarketplaceAPI._eddata_paused_until = 0.0
+                with patch('marketplace_api.requests.get', return_value=self.response(data=[])):
+                    fetch[second]('/test', {})
+                self.callback.assert_called_once_with('market', 'online')
+                self.callback.reset_mock()
+                with patch('marketplace_api.requests.get', side_effect=requests.ConnectionError()):
+                    fetch[first]('/test', {})
+                self.callback.assert_not_called()
+
+    def test_unknown_system_and_rate_limit_count_as_an_answer(self):
+        for status in (404, 429):
+            with self.subTest(status=status), patch('marketplace_api.requests.get', return_value=self.response(status)):
+                self.callback.reset_mock()
+                MarketplaceAPI._eddata_paused_until = 0.0
+                MarketplaceAPI._fetch_eddata('/test', {})
+                self.callback.assert_called_once_with('market', 'online')
+
+    def test_market_check_is_online_if_either_source_answers(self):
+        check = self.load_method('app/main.py', '_check_market_api_status')
+        down = requests.ConnectionError()
+        for ardent, eddata, expected, requests_sent in ((200, 200, 'online', 1), (500, 200, 'online', 2),
+                                                        (down, 200, 'online', 2), (500, down, 'offline', 2)):
+            with self.subTest(ardent=ardent, eddata=eddata):
+                callback, app = Mock(), SimpleNamespace(after=Mock())
+                replies = [r if isinstance(r, Exception) else self.response(r) for r in (ardent, eddata)]
+                with patch('requests.get', side_effect=replies) as send, \
+                        patch.object(threading, 'Thread', side_effect=lambda target, daemon: SimpleNamespace(start=target)):
+                    check(app, callback)
+                app.after.call_args.args[1]()
+                callback.assert_called_once_with(expected)
+                self.assertEqual(send.call_count, requests_sent)
 
     def test_cancelled_ardent_request_does_not_change_status(self):
         with patch('marketplace_api.requests.get') as send:
@@ -124,7 +174,7 @@ class ServiceStatusChecks(unittest.TestCase):
         tree = ast.parse((ROOT / filename).read_text(encoding='utf-8-sig'))
         node = next(n for n in ast.walk(tree)
                     if isinstance(n, ast.FunctionDef) and n.name == method_name)
-        namespace = {'tk': tk, 'threading': threading}
+        namespace = {'tk': tk, 'threading': threading, 'log': Mock()}
         exec(compile(ast.Module(body=[node], type_ignores=[]), filename, 'exec'), namespace)
         return namespace[node.name]
 

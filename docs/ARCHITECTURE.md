@@ -1,6 +1,6 @@
 # EliteMining — Architecture
 
-How the application is built today, taken from the source code. Verified against revision `c1f1c41` (v5.9.1); Linux build, fonts and update check added on `linux-beta` after `9e4585f`; Discord sharing and the release steps updated after `5b6449c`; **Plot in game** added after `c540134`.
+How the application is built today, taken from the source code. Verified against revision `c1f1c41` (v5.9.1); Linux build, fonts and update check added on `linux-beta` after `9e4585f`; Discord sharing and the release steps updated after `5b6449c`; **Plot in game** added after `c540134`; EDData market source added after `40523dc`.
 
 This file covers structure and data flow. Rules live in [AGENTS.md](../AGENTS.md), PowerPlay lookup details in [ARCHITECTURE_NOTES.md](ARCHITECTURE_NOTES.md), VoiceAttack rules in [VOICEATTACK_RULES.md](VOICEATTACK_RULES.md) and the release workflow in [BUILD_RELEASE.md](BUILD_RELEASE.md).
 
@@ -19,7 +19,7 @@ flowchart LR
     MH --> ES[EDDN sender]
     CM --> ES
     EL[EDDN listener] --> MDB
-    API[Spansh, Ardent, EDSM, Inara] <--> S[Search and market modules]
+    API[Spansh, Ardent, EDData, EDSM, Inara] <--> S[Search and market modules]
     S <--> MDB
     S <--> UDB
     S --> L
@@ -140,12 +140,14 @@ Development data lives in `app/`. Installed data lives in the `app` folder under
 | EDDN (upload) | Market and jump/location data | On by default, can be turned off in Settings; includes the commander name as uploader ID |
 | Spansh | Ring, system and surface searches, market data, routes, name suggestions | |
 | Ardent | Market data | |
+| EDData | Market data | Same paths and fields as Ardent. 180 requests per minute; skipped for 60 s after a failure, or for as long as a rate limit asks |
 | EDSM | Coordinates, ring details, daily PowerPlay file | |
 | Inara | PowerPlay and system info | HTML page, limited batches |
 | GitHub | Update check at startup | Opens the browser; the app does not download or run installers. Linux looks for the newest release, pre-releases included, that holds a Linux archive |
 | Discord | Sharing a mining card | Only when the player clicks Share: copies the card image and opens the channel in the Discord app, or the browser without it. The app sends nothing and holds no webhook |
 
-- **Market searches** query Ardent, Spansh and the local EDDN cache in parallel, keep the newest price per station, and save results back to the cache. If one source fails, the others are still used.
+- **Market searches** query Ardent, EDData, Spansh and the local EDDN cache in parallel, keep the newest price per station, and save results back to the cache. If one source fails, the others are still used. EDData runs in its own thread pool, and a search waits at most 1 s for it after the others are done.
+- **Market API status** in the footer is offline only when neither Ardent nor EDData answers.
 - **PowerPlay** merges the app's own records with the EDSM file; the newest wins.
 - `api_uploader.py` is off by default, and nothing currently sends new sessions through it.
 

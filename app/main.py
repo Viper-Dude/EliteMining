@@ -1892,16 +1892,17 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
                 except (RuntimeError, tk.TclError):
                     pass  # Tkinter loop already stopped — app is shutting down
             try:
-                # Test Ardent API
-                ardent_url = "https://api.ardent-insight.com/v2/system/name/Sol/commodity/name/platinum/nearby/imports?minVolume=1&maxDaysAgo=2&maxDistance=50"
-                try:
-                    response = requests.get(ardent_url, timeout=5)
-                    print(f"[MARKET API] Ardent status code: {response.status_code}")
-                    if response.status_code == 200:
-                        _schedule("online")
-                        return
-                except Exception as e:
-                    log.error(f"[MARKET API] Ardent exception: {e}")
+                from marketplace_api import MarketplaceAPI
+                # Online if either source answers
+                for source, base_url in (("Ardent", MarketplaceAPI.ARDENT_URL), ("EDData", MarketplaceAPI.EDDATA_URL)):
+                    try:
+                        response = requests.get(f"{base_url}/system/name/Sol/commodity/name/platinum/nearby/imports?minVolume=1&maxDaysAgo=2&maxDistance=50", timeout=5)
+                        print(f"[MARKET API] {source} status code: {response.status_code}")
+                        if response.status_code == 200:
+                            _schedule("online")
+                            return
+                    except Exception as e:
+                        log.error(f"[MARKET API] {source} exception: {e}")
                 _schedule("offline")
             except Exception:
                 _schedule("offline")

@@ -14,6 +14,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import requests
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app'))
 
@@ -158,6 +160,7 @@ class MarketTests(unittest.TestCase):
                     side_effect=lambda path, *args, **kwargs: [market(1, distance=40), market(2, distance=80)] if 'nearby' in path else []))
                 sources = [stack.enter_context(patch.object(MarketplaceAPI, name, return_value=[]))
                            for name in ('_fetch_spansh_nearby', '_fetch_spansh_carriers', '_fetch_eddn_cache')]
+                stack.enter_context(patch.object(MarketplaceAPI, '_fetch_eddata', return_value=[]))
                 stack.enter_context(patch.object(MarketplaceAPI, '_backfill_eddn_cache'))
                 self.assertEqual([r['marketId'] for r in search('Platinum', 'Sol', 50)], [1])
                 nearby = [c for c in ardent.call_args_list if 'nearby' in c.args[0]]
@@ -258,6 +261,139 @@ class MarketTests(unittest.TestCase):
         with patch('marketplace_api.tracked_request', return_value=response):
             rows = MarketplaceAPI._fetch_ardent('/x', {})
         self.assertEqual([r['_source'] for r in rows], ['Ardent', 'Ardent'])
+
+
+class EDDataTests(unittest.TestCase):
+    OLD, NEW = '2026-12-28T10:00:00.000Z', '2026-12-29T10:00:00.000Z'
+    SEARCHES = (MarketplaceAPI.search_buyers, MarketplaceAPI.search_sellers)
+    GALAXY = (MarketplaceAPI.search_buyers_galaxy_wide, MarketplaceAPI.search_sellers_galaxy_wide)
+
+    def setUp(self):
+        self.calls = []
+        self.replies = {'ardent': [], 'eddata': []}
+        stack = self.enterContext(ExitStack())
+        stack.enter_context(patch.dict(_short_cache, clear=True))
+        stack.enter_context(patch.dict(_short_cache_key_locks, clear=True))
+        stack.enter_context(patch.object(MarketplaceAPI, '_eddata_paused_until', 0.0))
+        for name in ('_fetch_spansh', '_fetch_spansh_nearby', '_fetch_spansh_carriers', '_fetch_eddn_cache'):
+            stack.enter_context(patch.object(MarketplaceAPI, name, return_value=[]))
+        self.coords = stack.enter_context(patch.object(MarketplaceAPI, '_get_system_coords', return_value=(1, 2, 3)))
+        self.backfill = stack.enter_context(patch.object(MarketplaceAPI, '_backfill_eddn_cache'))
+        stack.enter_context(patch('marketplace_api.requests.get', side_effect=self.get))
+
+    def get(self, url, params=None, timeout=None):
+        source = 'eddata' if url.startswith(MarketplaceAPI.EDDATA_URL) else 'ardent'
+        self.calls.append((source, url, params))
+        reply = self.replies[source]
+        reply = reply(url) if callable(reply) else reply
+        if isinstance(reply, Exception):
+            raise reply
+        status, headers = (reply, {}) if isinstance(reply, int) else reply if isinstance(reply, tuple) else (200, {})
+        response = Mock(status_code=status, headers=headers, json=lambda: [dict(row) for row in reply])
+        if status >= 400:
+            response.raise_for_status.side_effect = requests.HTTPError(str(status))
+        return response
+
+    def asked(self, source):
+        return [call for call in self.calls if call[0] == source]
+
+    @staticmethod
+    def nearby(*rows):
+        return lambda url: list(rows) if '/nearby/' in url or '/commodity/name/' in url else []
+
+    def test_newest_price_wins_whichever_source_has_it(self):
+        for search in self.SEARCHES + self.GALAXY:
+            args = ('Platinum', 'Sol') if search in self.SEARCHES else ('Platinum',)
+            for newest in ('Ardent', 'EDData'):
+                with self.subTest(search=search.__name__, newest=newest):
+                    _short_cache.clear()
+                    for source in ('Ardent', 'EDData'):
+                        self.replies[source.lower()] = self.nearby(market(
+                            1, stationName=source, updatedAt=self.NEW if source == newest else self.OLD))
+                    rows = search(*args)
+                    self.assertEqual([(r['stationName'], r['_source']) for r in rows], [(newest, newest)])
+                    self.assertEqual(self.backfill.call_args.args[0], rows)
+
+    def test_unknown_pad_and_type_do_not_empty_the_search(self):
+        self.replies['ardent'] = self.nearby(market(1, updatedAt=self.OLD))
+        self.replies['eddata'] = self.nearby(market(1, updatedAt=self.NEW, stationType=None, maxLandingPadSize=None,
+                                                    distanceToArrival=None),
+                                             market(2, stationType=None, maxLandingPadSize=None))
+        rows = {r['marketId']: r for r in MarketplaceAPI.search_buyers('Platinum', 'Sol')}
+        self.assertEqual(set(rows), {1, 2})
+        self.assertEqual((rows[1]['_source'], rows[1]['stationType'], rows[1]['maxLandingPadSize']), ('EDData', 'Coriolis', 3))
+
+    def test_reference_system_rows_get_the_same_fix_ups(self):
+        row = dict(market(7, commodityName='platinum', sellPrice=0, buyPrice=300, systemName=None))
+        del row['distance']
+        self.replies['eddata'] = lambda url: [row] if '/commodities/' in url else []
+        found = MarketplaceAPI.search_sellers('Platinum', 'Ref Sys', 50)
+        self.assertEqual([(r['systemName'], r['distance'], r['sellPrice']) for r in found], [('Ref Sys', 0, 300)])
+
+    def test_requests_carry_what_eddata_needs(self):
+        MarketplaceAPI.search_buyers('Platinum', 'Sol', 50)
+        MarketplaceAPI.search_buyers_galaxy_wide('Platinum')
+        nearby, galaxy = ([p for s, u, p in self.calls if s == 'eddata' and part in u] for part in ('/nearby/', 'v2/commodity/'))
+        self.assertEqual([nearby[0][k] for k in 'xyz'], [1, 2, 3])
+        self.assertEqual(nearby[0]['maxDistance'], 50)
+        self.assertEqual(galaxy[0]['limit'], 500)
+        self.assertFalse([p for s, u, p in self.calls if s == 'ardent' and ('x' in p or 'limit' in p)])
+
+    def test_one_source_down_keeps_the_others_rows(self):
+        for down in ('ardent', 'eddata'):
+            for failure in (requests.ConnectionError('down'), requests.Timeout('slow'), 500):
+                with self.subTest(down=down, failure=failure):
+                    MarketplaceAPI._eddata_paused_until = 0.0
+                    self.replies = {'ardent': self.nearby(market(1)), 'eddata': self.nearby(market(2))}
+                    self.replies[down] = failure
+                    for search in self.SEARCHES:
+                        self.assertEqual([r['marketId'] for r in search('Platinum', 'Sol')], [2 if down == 'ardent' else 1])
+
+    def test_both_down_returns_nothing_without_raising(self):
+        self.replies = {'ardent': 500, 'eddata': requests.ConnectionError('down')}
+        for search in self.SEARCHES:
+            self.assertEqual(search('Platinum', 'Sol'), [])
+        for search in self.GALAXY:
+            self.assertEqual(search('Platinum'), [])
+
+    def test_hanging_eddata_is_left_behind(self):
+        import time
+        release = threading.Event()
+        self.addCleanup(release.set)
+        def hang(url):
+            release.wait(10)
+            return []
+        self.replies = {'ardent': self.nearby(market(1)), 'eddata': hang}
+        with patch.object(MarketplaceAPI, 'EDDATA_GRACE_SECONDS', 0.2):
+            for search, args in ((MarketplaceAPI.search_buyers, ('Platinum', 'Sol')),
+                                 (MarketplaceAPI.search_buyers_galaxy_wide, ('Platinum',))):
+                started = time.monotonic()
+                self.assertEqual([r['marketId'] for r in search(*args)], [1])
+                self.assertLess(time.monotonic() - started, 2)
+
+    def test_rate_limit_and_failures_pause_eddata_only(self):
+        import time
+        for failure, seconds in (((429, {'Retry-After': '20'}), 20), ((429, {}), 60), (503, 60)):
+            with self.subTest(failure=failure):
+                self.calls.clear()
+                MarketplaceAPI._eddata_paused_until = 0.0
+                self.replies = {'ardent': self.nearby(market(1)), 'eddata': failure}
+                self.assertIsNone(MarketplaceAPI._fetch_eddata('/x', {}))
+                self.assertAlmostEqual(MarketplaceAPI._eddata_paused_until - time.monotonic(), seconds, delta=2)
+                self.assertEqual([r['marketId'] for r in MarketplaceAPI.search_buyers('Platinum', 'Sol')], [1])
+                self.assertEqual(len(self.asked('eddata')), 1)
+
+    def test_unknown_system_is_asked_for_once_and_does_not_pause(self):
+        self.replies['eddata'] = lambda url: 404
+        for mineral in ('Platinum', 'Painite', 'Gold'):
+            MarketplaceAPI.search_buyers(mineral, 'Unseen')
+        self.assertEqual(len([c for c in self.asked('eddata') if '/commodities/' in c[1]]), 1)
+        self.assertEqual(MarketplaceAPI._eddata_paused_until, 0.0)
+
+    def test_failed_reference_list_is_not_kept(self):
+        self.replies['eddata'] = 500
+        MarketplaceAPI.search_buyers('Platinum', 'Sol')
+        self.assertFalse([key for key in _short_cache if key[0] == 'eddata_local'])
 
 
 class SearchTests(unittest.TestCase):

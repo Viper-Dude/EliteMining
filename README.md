@@ -443,7 +443,7 @@ Find buyers for your mined cargo or stations selling trade goods. Choose a refer
 - **Filters** — Choose station type, landing pad size, and whether to include Fleet Carriers.
 - **Results** — Compare prices, demand, distance, and price age. Click headers to sort. Double-click a System/Station cell for Inara; right-click for external links or copying.
 
-Prices combine Ardent, Spansh, and reports from other commanders. Coverage varies, and prices and demand can change before you arrive. Check the price age before travelling.
+Prices combine Ardent, EDData, Spansh, and reports from other commanders. Coverage varies, and prices and demand can change before you arrive. Check the price age before travelling.
 
 <img src="https://github.com/Viper-Dude/EliteMining/blob/main/Screenshot/commodity_market.png" width="900"><br>
 *Market tab showing mining commodities search results with filters and distance calculations.*
@@ -1157,6 +1157,7 @@ For complete license terms, see the [LICENSE](LICENSE) file in the repository.
 ## Credits  
 - [Somfic](https://docs.somfic.dev/projects/eliteva) – Creator of EliteVA  
 - [Iain Collins](https://github.com/iaincollins/ardent-api) – Developer of Ardent API for Elite Dangerous market data  
+- [gOOvER](https://github.com/EDDataAPI/eddata-api) – Developer of EDData API for Elite Dangerous market data  
 - [EDCD/EDDN](https://github.com/EDCD/EDDN) – Elite Dangerous Data Network for real-time game data  
 - **gOOvER | CMDR Shyvin** – For continued support and contributions to this project
 

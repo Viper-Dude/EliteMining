@@ -126,6 +126,7 @@ class AppDialogsMixin:
         credits = [
             "EliteVA by Somfic",
             "Ardent API by Iain Collins",
+            "EDData API by gOOvER",
             "EDCD/EDDN Community",
         ]
         
@@ -416,7 +417,7 @@ class AppDialogsMixin:
         tk.Frame(main_frame, height=1, bg="#444444", width=350).pack(pady=8)
         
         # Credits (compact)
-        credits_text = "Credits: EliteVA (Somfic) • Ardent API (Iain Collins) • EDCD/EDDN"
+        credits_text = "Credits: EliteVA (Somfic) • Ardent API (Iain Collins) • EDData API (gOOvER) • EDCD/EDDN"
         tk.Label(main_frame, text=credits_text, font=self._scaled_font(8), 
                  fg="#888888", bg=_about_bg, wraplength=380).pack(pady=(0, 10))
         

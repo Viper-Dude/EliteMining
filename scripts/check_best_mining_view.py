@@ -325,6 +325,7 @@ class BuyerSearchTests(unittest.TestCase):
         with patch.dict(marketplace_api._system_coords_cache, {'ref sys': (1.0, 2.0, 3.0)}), \
                 patch.dict(marketplace_api._short_cache, clear=True), \
                 patch.object(MarketplaceAPI, '_fetch_ardent', side_effect=ardent), \
+                patch.object(MarketplaceAPI, '_fetch_eddata', return_value=[]), \
                 patch.object(MarketplaceAPI, '_fetch_spansh_nearby', return_value=[]), \
                 patch.object(MarketplaceAPI, '_fetch_spansh_carriers', return_value=[]), \
                 patch.object(MarketplaceAPI, '_fetch_eddn_cache', return_value=[]), \

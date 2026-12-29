@@ -189,6 +189,7 @@ class BackendStopTests(unittest.TestCase):
             with self.subTest(api=api.__name__), ExitStack() as stack:
                 cancel = threading.Event()
                 ardent = stack.enter_context(patch.object(MarketplaceAPI, '_fetch_ardent', return_value=[]))
+                stack.enter_context(patch.object(MarketplaceAPI, '_fetch_eddata', return_value=[]))
                 stack.enter_context(patch.object(MarketplaceAPI, '_fetch_spansh_nearby', return_value=[]))
                 stack.enter_context(patch.object(MarketplaceAPI, '_fetch_spansh_carriers', return_value=[]))
                 def eddn(*args, **kwargs):

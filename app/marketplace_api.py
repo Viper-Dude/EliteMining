@@ -1,5 +1,5 @@
 """
-Marketplace API for commodity price lookups using Ardent Insight + Spansh APIs.
+Marketplace API for commodity price lookups using Ardent Insight + EDData + Spansh APIs.
 
 All sources are queried in parallel. Results are merged by marketId, keeping the
 record with the newer updatedAt timestamp so the freshest price always wins.
@@ -25,9 +25,14 @@ _short_cache_guard = _threading.Lock()
 _short_cache_key_locks: Dict[tuple, object] = {}
 
 
-def _short_cached(key: tuple, fetch, is_cancelled=None):
+# EDData requests run here instead of in each search's own pool, so a search can leave a slow one behind
+_eddata_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="eddata")
+
+
+def _short_cached(key: tuple, fetch, is_cancelled=None, cache_empty=False):
     """Return fetch() result, reused for _SHORT_CACHE_TTL seconds. Concurrent callers
-    with the same key wait for one fetch instead of each issuing the same request."""
+    with the same key wait for one fetch instead of each issuing the same request.
+    cache_empty also keeps an empty list; None (a failed fetch) is never kept."""
     with _short_cache_guard:
         hit = _short_cache.get(key)
         if hit and _time_mod.time() - hit[0] < _SHORT_CACHE_TTL:
@@ -41,16 +46,17 @@ def _short_cached(key: tuple, fetch, is_cancelled=None):
         if is_cancelled and is_cancelled():
             return []
         value = fetch()
-        if value and not (is_cancelled and is_cancelled()):
+        if (value or (cache_empty and value is not None)) and not (is_cancelled and is_cancelled()):
             with _short_cache_guard:
                 _short_cache[key] = (_time_mod.time(), value)
         return value
 
 
 class MarketplaceAPI:
-    """Market data: Ardent Insight + Spansh + EDDN cache, merged by freshness."""
+    """Market data: Ardent Insight + EDData + Spansh + EDDN cache, merged by freshness."""
 
     ARDENT_URL  = "https://api.ardent-insight.com/v2"
+    EDDATA_URL  = "https://api.eddata.app/v2"
     SPANSH_URL  = "https://spansh.co.uk"
 
     # Set by main.py on boot when EDDN listener is started
@@ -83,6 +89,12 @@ class MarketplaceAPI:
             MarketplaceAPI._spansh_failure_count += 1
             if MarketplaceAPI._spansh_failure_count >= MarketplaceAPI.SPANSH_FAILURE_THRESHOLD:
                 MarketplaceAPI._spansh_open_until = time.monotonic() + MarketplaceAPI.SPANSH_COOLDOWN_SECONDS
+
+    # EDData is an extra source: after a failure or a rate limit it is skipped for a while,
+    # and a search waits only this long for it once the other sources have answered.
+    EDDATA_PAUSE_SECONDS = 60
+    EDDATA_GRACE_SECONDS = 1.0
+    _eddata_paused_until = 0.0
 
     # Map normalized commodity names -> Spansh display names
     SPANSH_COMMODITY_MAP = {
@@ -973,24 +985,86 @@ class MarketplaceAPI:
         if is_cancelled and is_cancelled():
             return []
         try:
-            url = f"{MarketplaceAPI.ARDENT_URL}{path}"
-            r = tracked_request('market', requests.get, url, params=params, timeout=timeout)
+            r = tracked_request('market', requests.get, f"{MarketplaceAPI.ARDENT_URL}{path}",
+                                source='Ardent', params=params, timeout=timeout)
             r.raise_for_status()
-            data = r.json()
-            if isinstance(data, list):
-                rows = data
-            elif isinstance(data, dict) and "results" in data:
-                rows = data["results"]
-            else:
-                rows = []
-            print(f"[ARDENT] {len(rows)} results")
-            for row in rows:
-                if isinstance(row, dict):
-                    row["_source"] = "Ardent"
-            return rows
+            return MarketplaceAPI._market_rows(r.json(), "Ardent")
         except Exception as e:
             print(f"[ARDENT] {MarketplaceAPI.ARDENT_URL} failed: {e}")
             return []
+
+    @staticmethod
+    def _market_rows(data, source: str) -> List[Dict]:
+        """Rows of an Ardent or EDData response (same format), tagged with their source."""
+        if isinstance(data, list):
+            rows = data
+        elif isinstance(data, dict) and "results" in data:
+            rows = data["results"]
+        else:
+            rows = []
+        print(f"[{source.upper()}] {len(rows)} results")
+        for row in rows:
+            if isinstance(row, dict):
+                row["_source"] = source
+                # Sent as null when unknown, which the merge can't compare
+                if row.get("maxLandingPadSize") is None:
+                    row["maxLandingPadSize"] = 0
+        return rows
+
+    @staticmethod
+    def _fetch_eddata(path: str, params: dict, is_cancelled=None) -> Optional[List[Dict]]:
+        """Fetch *path* from EDData. None means it failed or was skipped, [] that it has nothing."""
+        if (is_cancelled and is_cancelled()) or _time_mod.monotonic() < MarketplaceAPI._eddata_paused_until:
+            return None
+        pause = MarketplaceAPI.EDDATA_PAUSE_SECONDS
+        try:
+            r = tracked_request('market', requests.get, f"{MarketplaceAPI.EDDATA_URL}{path}",
+                                source='EDData', params=params, timeout=5)
+            if r.status_code == 404:  # system it hasn't seen yet
+                return []
+            if r.status_code == 429:
+                retry_after = r.headers.get('Retry-After') or ''
+                pause = int(retry_after) if retry_after.isdigit() else pause
+            r.raise_for_status()
+            return MarketplaceAPI._market_rows(r.json(), "EDData")
+        except Exception as e:
+            print(f"[EDDATA] {MarketplaceAPI.EDDATA_URL} failed, skipped for {pause}s: {e}")
+            MarketplaceAPI._eddata_paused_until = max(MarketplaceAPI._eddata_paused_until, _time_mod.monotonic() + pause)
+            return None
+
+    @staticmethod
+    def _submit_eddata_nearby(reference_system: str, nearby_path: str, nearby_params: dict,
+                              local_path: str, local_params: dict, is_cancelled=None):
+        """Start the nearby search and the reference-system list; returns both futures."""
+        def fetch_nearby():
+            if _time_mod.monotonic() < MarketplaceAPI._eddata_paused_until:
+                return None
+            # Used by EDData when it doesn't know the system name
+            coords = MarketplaceAPI._get_system_coords(reference_system)
+            params = dict(nearby_params, **dict(zip("xyz", coords))) if coords else nearby_params
+            return MarketplaceAPI._fetch_eddata(nearby_path, params, is_cancelled=is_cancelled)
+
+        return (_eddata_pool.submit(fetch_nearby),
+                _eddata_pool.submit(
+                    _short_cached, ("eddata_local", local_path, local_params["maxDaysAgo"]),
+                    lambda: MarketplaceAPI._fetch_eddata(local_path, local_params, is_cancelled=is_cancelled),
+                    is_cancelled, cache_empty=True))
+
+    @staticmethod
+    def _collect_eddata(futures, is_cancelled=None) -> List[List[Dict]]:
+        """Rows per future. Call once the other sources are done: whatever is still missing
+        after a short wait is left out, so EDData can't hold up a search."""
+        wait = 0 if is_cancelled and is_cancelled() else MarketplaceAPI.EDDATA_GRACE_SECONDS
+        deadline = _time_mod.monotonic() + wait
+        collected = []
+        for future in futures:
+            try:
+                collected.append(future.result(timeout=max(0, deadline - _time_mod.monotonic())) or [])
+            except Exception as e:
+                future.cancel()
+                print(f"[EDDATA] left out of this search: {type(e).__name__}")
+                collected.append([])
+        return collected
 
     @staticmethod
     def _is_carrier_market_id(mid) -> bool:
@@ -1204,6 +1278,8 @@ class MarketplaceAPI:
             local_path = f"/system/name/{system_encoded}/commodities/imports"
             local_params = {"minVolume": 1, "maxDaysAgo": max_days_ago}
 
+            _futs_eddata = MarketplaceAPI._submit_eddata_nearby(
+                reference_system, nearby_path, nearby_params, local_path, local_params, is_cancelled)
             # Run Ardent, Spansh stations, Spansh carriers, EDDN cache and the reference-system list in parallel
             with ThreadPoolExecutor(max_workers=5) as _pool:
                 # Same response for every commodity in this system - fetch once, filter per commodity
@@ -1232,7 +1308,9 @@ class MarketplaceAPI:
                 carrier_rows = _fut_carriers.result()
                 eddn_rows    = _fut_eddn.result()
                 local_rows_raw = _fut_local.result()
-            nearby_rows = nearby_rows + spansh_rows + carrier_rows + eddn_rows
+            eddata_rows, eddata_local = MarketplaceAPI._collect_eddata(_futs_eddata, is_cancelled)
+            nearby_rows = nearby_rows + spansh_rows + carrier_rows + eddn_rows + eddata_rows
+            local_rows_raw = local_rows_raw + eddata_local
 
             if is_cancelled and is_cancelled():
                 return MarketplaceAPI._merge_by_freshness(nearby_rows)
@@ -1308,6 +1386,8 @@ class MarketplaceAPI:
             local_path = f"/system/name/{system_encoded}/commodities/exports"
             local_params = {"minVolume": 1, "maxDaysAgo": max_days_ago}
 
+            _futs_eddata = MarketplaceAPI._submit_eddata_nearby(
+                reference_system, nearby_path, nearby_params, local_path, local_params, is_cancelled)
             # Run Ardent, Spansh stations, Spansh carriers, EDDN cache and the reference-system list in parallel
             with ThreadPoolExecutor(max_workers=5) as _pool:
                 # Same response for every commodity in this system - fetch once, filter per commodity
@@ -1336,7 +1416,9 @@ class MarketplaceAPI:
                 carrier_rows = _fut_carriers.result()
                 eddn_rows    = _fut_eddn.result()
                 local_rows_raw = _fut_local.result()
-            nearby_rows = nearby_rows + spansh_rows + carrier_rows + eddn_rows
+            eddata_rows, eddata_local = MarketplaceAPI._collect_eddata(_futs_eddata, is_cancelled)
+            nearby_rows = nearby_rows + spansh_rows + carrier_rows + eddn_rows + eddata_rows
+            local_rows_raw = local_rows_raw + eddata_local
 
             if is_cancelled and is_cancelled():
                 return MarketplaceAPI._merge_by_freshness(nearby_rows)
@@ -1396,6 +1478,8 @@ class MarketplaceAPI:
 
             print(f"[GALAXY BUYERS] path: {path} params: {params}")
 
+            _fut_eddata = _eddata_pool.submit(
+                MarketplaceAPI._fetch_eddata, path, dict(params, limit=500), is_cancelled=is_cancelled)
             with ThreadPoolExecutor(max_workers=4) as _pool:
                 _fut_both   = _pool.submit(MarketplaceAPI._fetch_ardent, path, params, is_cancelled=is_cancelled)
                 _fut_spansh = _pool.submit(
@@ -1417,7 +1501,8 @@ class MarketplaceAPI:
                 spansh_rows = _fut_spansh.result()
                 carrier_rows = _fut_carriers.result()
                 eddn_rows    = _fut_eddn.result()
-            rows = rows + spansh_rows + carrier_rows + eddn_rows
+            eddata_rows, = MarketplaceAPI._collect_eddata([_fut_eddata], is_cancelled)
+            rows = rows + spansh_rows + carrier_rows + eddn_rows + eddata_rows
 
             results = MarketplaceAPI._merge_by_freshness(rows)
             MarketplaceAPI._backfill_eddn_cache(results)
@@ -1456,6 +1541,8 @@ class MarketplaceAPI:
 
             print(f"[GALAXY SELLERS] path: {path} params: {params}")
 
+            _fut_eddata = _eddata_pool.submit(
+                MarketplaceAPI._fetch_eddata, path, dict(params, limit=500), is_cancelled=is_cancelled)
             with ThreadPoolExecutor(max_workers=4) as _pool:
                 _fut_both   = _pool.submit(MarketplaceAPI._fetch_ardent, path, params, is_cancelled=is_cancelled)
                 _fut_spansh = _pool.submit(
@@ -1477,7 +1564,8 @@ class MarketplaceAPI:
                 spansh_rows = _fut_spansh.result()
                 carrier_rows = _fut_carriers.result()
                 eddn_rows    = _fut_eddn.result()
-            rows = rows + spansh_rows + carrier_rows + eddn_rows
+            eddata_rows, = MarketplaceAPI._collect_eddata([_fut_eddata], is_cancelled)
+            rows = rows + spansh_rows + carrier_rows + eddn_rows + eddata_rows
 
             results = MarketplaceAPI._merge_by_freshness(rows)
             MarketplaceAPI._backfill_eddn_cache(results)
