@@ -1,5 +1,6 @@
 import ast
 import ctypes
+from functools import partial
 from ctypes import wintypes
 import json
 from pathlib import Path
@@ -37,9 +38,6 @@ class ServiceStatusChecks(unittest.TestCase):
         self.callback_patch = patch.object(service_status, 'status_callback', self.callback)
         self.callback_patch.start()
         self.addCleanup(self.callback_patch.stop)
-        sources_patch = patch.dict(service_status._market_sources, Ardent=None, EDData=None)
-        sources_patch.start()
-        self.addCleanup(sources_patch.stop)
         pause_patch = patch.object(MarketplaceAPI, '_eddata_paused_until', 0.0)
         pause_patch.start()
         self.addCleanup(pause_patch.stop)
@@ -60,12 +58,13 @@ class ServiceStatusChecks(unittest.TestCase):
         self.callback.assert_called_once_with('spansh', 'online')
 
     def test_http_failure_preserves_response(self):
-        for status in (400, 429, 500, 503):
-            with self.subTest(status=status):
+        for service, status in (*(('spansh', s) for s in (400, 404, 429, 500, 503)),
+                                *(('ardent', s) for s in (400, 500, 503))):
+            with self.subTest(service=service, status=status):
                 self.callback.reset_mock()
                 response = self.response(status)
-                self.assertIs(service_status.tracked_request('market', Mock(return_value=response)), response)
-                self.callback.assert_called_once_with('market', 'offline')
+                self.assertIs(service_status.tracked_request(service, Mock(return_value=response)), response)
+                self.callback.assert_called_once_with(service, 'offline')
 
     def test_network_failure_is_reported_and_reraised(self):
         for error in (requests.Timeout('timeout'), requests.ConnectionError('connection')):
@@ -79,39 +78,25 @@ class ServiceStatusChecks(unittest.TestCase):
     def test_standalone_api_use_needs_no_callback(self):
         with patch.object(service_status, 'status_callback', None):
             response = self.response()
-            self.assertIs(service_status.tracked_request('market', Mock(return_value=response)), response)
+            self.assertIs(service_status.tracked_request('ardent', Mock(return_value=response)), response)
 
     def test_ardent_empty_results_are_online_without_extra_request(self):
         with patch('marketplace_api.requests.get', return_value=self.response(data=[])) as send:
             self.assertEqual(MarketplaceAPI._fetch_ardent('/test', {}), [])
         self.assertEqual(send.call_count, 1)
-        self.callback.assert_called_once_with('market', 'online')
+        self.callback.assert_called_once_with('ardent', 'online')
 
     def test_ardent_failure_keeps_existing_empty_result_behavior(self):
         with patch('marketplace_api.requests.get', side_effect=requests.Timeout()):
             self.assertEqual(MarketplaceAPI._fetch_ardent('/test', {}), [])
 
-    def test_market_is_offline_only_when_both_sources_fail(self):
-        fetch = {'Ardent': MarketplaceAPI._fetch_ardent, 'EDData': MarketplaceAPI._fetch_eddata}
-        for first, second in (('Ardent', 'EDData'), ('EDData', 'Ardent')):
-            with self.subTest(first=first):
+    def test_each_market_service_reports_its_own_failure(self):
+        for service, fetch in (('ardent', MarketplaceAPI._fetch_ardent), ('eddata', MarketplaceAPI._fetch_eddata)):
+            with self.subTest(service=service), \
+                    patch('marketplace_api.requests.get', side_effect=requests.Timeout()):
                 self.callback.reset_mock()
-                service_status._market_sources.update(Ardent=None, EDData=None)
-                MarketplaceAPI._eddata_paused_until = 0.0
-                with patch('marketplace_api.requests.get', return_value=self.response(500)):
-                    fetch[first]('/test', {})
-                    self.callback.assert_not_called()
-                    fetch[second]('/test', {})
-                self.callback.assert_called_once_with('market', 'offline')
-                self.callback.reset_mock()
-                MarketplaceAPI._eddata_paused_until = 0.0
-                with patch('marketplace_api.requests.get', return_value=self.response(data=[])):
-                    fetch[second]('/test', {})
-                self.callback.assert_called_once_with('market', 'online')
-                self.callback.reset_mock()
-                with patch('marketplace_api.requests.get', side_effect=requests.ConnectionError()):
-                    fetch[first]('/test', {})
-                self.callback.assert_not_called()
+                fetch('/test', {})
+                self.callback.assert_called_once_with(service, 'offline')
 
     def test_unknown_system_and_rate_limit_count_as_an_answer(self):
         for status in (404, 429):
@@ -119,22 +104,22 @@ class ServiceStatusChecks(unittest.TestCase):
                 self.callback.reset_mock()
                 MarketplaceAPI._eddata_paused_until = 0.0
                 MarketplaceAPI._fetch_eddata('/test', {})
-                self.callback.assert_called_once_with('market', 'online')
+                self.callback.assert_called_once_with('eddata', 'online')
 
-    def test_market_check_is_online_if_either_source_answers(self):
+    def test_market_check_asks_the_named_service(self):
         check = self.load_method('app/main.py', '_check_market_api_status')
-        down = requests.ConnectionError()
-        for ardent, eddata, expected, requests_sent in ((200, 200, 'online', 1), (500, 200, 'online', 2),
-                                                        (down, 200, 'online', 2), (500, down, 'offline', 2)):
-            with self.subTest(ardent=ardent, eddata=eddata):
-                callback, app = Mock(), SimpleNamespace(after=Mock())
-                replies = [r if isinstance(r, Exception) else self.response(r) for r in (ardent, eddata)]
-                with patch('requests.get', side_effect=replies) as send, \
-                        patch.object(threading, 'Thread', side_effect=lambda target, daemon: SimpleNamespace(start=target)):
-                    check(app, callback)
-                app.after.call_args.args[1]()
-                callback.assert_called_once_with(expected)
-                self.assertEqual(send.call_count, requests_sent)
+        for service, url in (('ardent', MarketplaceAPI.ARDENT_URL), ('eddata', MarketplaceAPI.EDDATA_URL)):
+            for reply, expected in ((200, 'online'), (429, 'online'), (500, 'offline'),
+                                    (requests.ConnectionError(), 'offline')):
+                with self.subTest(service=service, reply=reply):
+                    callback, app = Mock(), SimpleNamespace(after=Mock(), _update_footer_indicator=Mock())
+                    result = reply if isinstance(reply, Exception) else self.response(reply)
+                    with patch('requests.get', side_effect=[result]) as send, \
+                            patch.object(threading, 'Thread', side_effect=lambda target, daemon: SimpleNamespace(start=target)):
+                        check(app, service, callback)
+                    app.after.call_args.args[1]()
+                    callback.assert_called_once_with(expected)
+                    self.assertTrue(send.call_args.args[0].startswith(url))
 
     def test_cancelled_ardent_request_does_not_change_status(self):
         with patch('marketplace_api.requests.get') as send:
@@ -174,31 +159,32 @@ class ServiceStatusChecks(unittest.TestCase):
         tree = ast.parse((ROOT / filename).read_text(encoding='utf-8-sig'))
         node = next(n for n in ast.walk(tree)
                     if isinstance(n, ast.FunctionDef) and n.name == method_name)
-        namespace = {'tk': tk, 'threading': threading, 'log': Mock()}
+        namespace = {'tk': tk, 'threading': threading, 'log': Mock(), 'partial': partial,
+                     'MARKET_SERVICES': service_status.MARKET_SERVICES}
         exec(compile(ast.Module(body=[node], type_ignores=[]), filename, 'exec'), namespace)
         return namespace[node.name]
 
     def test_status_updates_wait_for_ui_thread_and_use_existing_updaters(self):
         queued = []
         app = SimpleNamespace(after=lambda delay, callback: queued.append((delay, callback)),
-                              _update_market_api_status=Mock(),
+                              _update_footer_indicator=Mock(),
                               ring_finder=SimpleNamespace(_update_spansh_status=Mock()))
         queue = self.load_method('app/main.py', '_queue_search_service_status')
-        queue(app, 'market', 'offline')
+        queue(app, 'eddata', 'offline')
         queue(app, 'spansh', 'online')
-        app._update_market_api_status.assert_not_called()
+        app._update_footer_indicator.assert_not_called()
         app.ring_finder._update_spansh_status.assert_not_called()
         for delay, callback in queued:
             self.assertEqual(delay, 0)
             callback()
-        app._update_market_api_status.assert_called_once_with('offline')
+        app._update_footer_indicator.assert_called_once_with('eddata', 'offline')
         app.ring_finder._update_spansh_status.assert_called_once_with('online')
 
     def test_shutdown_does_not_break_requests(self):
         queue = self.load_method('app/main.py', '_queue_search_service_status')
         for error in (RuntimeError(), tk.TclError()):
             app = SimpleNamespace(after=Mock(side_effect=error))
-            queue(app, 'market', 'online')
+            queue(app, 'ardent', 'online')
 
     def test_eddn_timeout_reaches_one_shot_callback_as_offline(self):
         check = self.load_method('app/ring_finder.py', '_check_eddn_status')
@@ -226,21 +212,22 @@ class ServiceStatusChecks(unittest.TestCase):
     def test_ardent_one_shot_does_not_start_a_periodic_timer(self):
         check = self.load_method('app/main.py', '_check_market_api_status')
         publish = Mock()
-        app = SimpleNamespace(after=Mock(), _update_market_api_status=publish,
+        app = SimpleNamespace(after=Mock(), _update_footer_indicator=publish,
                               _check_market_api_status=Mock())
         with patch('requests.get', return_value=self.response()), \
                 patch.object(threading, 'Thread', side_effect=lambda target, daemon: SimpleNamespace(start=target)):
-            check(app, self.callback)
+            check(app, 'ardent', self.callback)
             self.assertEqual([call.args[0] for call in app.after.call_args_list], [0])
             app.after.call_args.args[1]()
             self.callback.assert_called_once_with('online')
             publish.assert_not_called()
 
             app.after.reset_mock()
-            check(app)
+            check(app, 'ardent')
             self.assertEqual([call.args[0] for call in app.after.call_args_list], [0, 300_000])
+            self.assertEqual(app.after.call_args.args[2], 'ardent')
             app.after.call_args_list[0].args[1]()
-            publish.assert_called_once_with('online')
+            publish.assert_called_once_with('ardent', 'online')
 
     def test_footer_placement_and_status_in_both_languages_and_all_themes(self):
         source = (ROOT / 'app/main.py').read_text(encoding='utf-8-sig')
@@ -249,10 +236,11 @@ class ServiceStatusChecks(unittest.TestCase):
         block = '\n'.join(line[8:] for line in source[start:end].splitlines())
         trees = (ast.parse(source),
                  ast.parse((ROOT / 'app/theme_language.py').read_text(encoding='utf-8-sig')))
-        names = ('_update_market_api_status', '_update_footer_indicator')
+        names = ('_update_footer_indicator',)
         methods = [n for tree in trees for n in ast.walk(tree)
                    if isinstance(n, ast.FunctionDef) and n.name in names]
         from ui.theme import get_theme_colors
+        from theme_language import ThemeLanguageMixin
 
         class Tip:
             def __init__(self, widget, text, **kwargs):
@@ -271,9 +259,11 @@ class ServiceStatusChecks(unittest.TestCase):
                     with self.subTest(language=language, theme=theme):
                         actions = tk.Frame(root)
                         app = SimpleNamespace(_scaled_font=lambda size: ('Segoe UI', size), current_theme=theme,
-                                              _show_service_status=Mock())
+                                              _show_service_status=Mock(),
+                                              _SERVICE_COLORS=ThemeLanguageMixin._SERVICE_COLORS)
                         scope = dict(self=app, actions=actions, _info_bg='#14171B', tk=tk, t=translate,
-                                     ToolTip=Tip, get_theme_colors=get_theme_colors)
+                                     ToolTip=Tip, get_theme_colors=get_theme_colors,
+                                     MARKET_SERVICES=service_status.MARKET_SERVICES)
                         exec(compile(ast.Module(body=methods, type_ignores=[]), 'app/main.py', 'exec'), scope)
                         app._update_footer_indicator = lambda *args: scope['_update_footer_indicator'](app, *args)
                         exec(block, scope)
@@ -285,17 +275,21 @@ class ServiceStatusChecks(unittest.TestCase):
                         dot = "● " if theme in ('modern', 'modern_slate', 'modern_orange') else ""
                         self.assertEqual(label.cget('text'), dot + translate('status_bar.services_checking'))
                         market = translate('status_bar.market_api')
-                        for statuses, overall, color in (
-                                (('online', 'online', 'online'), 'online', '#4FB87A'),
-                                (('online', 'online', 'offline'), 'partial', '#D9A441'),
-                                (('offline', 'offline', 'offline'), 'offline', '#C06060')):
-                            app._update_footer_indicator('eddn', statuses[0])
-                            app._update_footer_indicator('spansh', statuses[1])
-                            scope['_update_market_api_status'](app, statuses[2])
+                        online, partial_, offline = (('online', '#4FB87A'), ('partial', '#D9A441'), ('offline', '#C06060'))
+                        for statuses, (overall, color) in (
+                                (('online', 'online', 'online', 'online'), online),
+                                (('online', 'online', 'offline', 'online'), online),
+                                (('online', 'online', 'online', 'offline'), online),
+                                (('online', 'online', 'offline', 'checking'), ('checking', '#888888')),
+                                (('online', 'online', 'offline', 'offline'), partial_),
+                                (('offline', 'offline', 'offline', 'offline'), offline)):
+                            for kind, value in zip(('eddn', 'spansh', 'ardent', 'eddata'), statuses):
+                                app._update_footer_indicator(kind, value)
                             self.assertEqual(label.cget('text'), dot + translate('status_bar.services_' + overall))
                             self.assertEqual(label.cget('fg'), color)
-                            self.assertEqual(app._footer_services_tip.text.splitlines()[-1],
-                                             translate('system_finder.service_' + statuses[2]).format(service=market))
+                            self.assertEqual(app._footer_services_tip.text.splitlines()[2:], [
+                                translate('system_finder.service_' + value).format(service=f'{market} ({name})')
+                                for name, value in zip(('Ardent', 'EDData'), statuses[2:])])
                         actions.destroy()
         finally:
             root.destroy()

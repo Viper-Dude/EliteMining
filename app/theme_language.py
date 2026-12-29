@@ -139,27 +139,33 @@ class ThemeLanguageMixin:
         text = t(key)
         return text.strip(" |:") + " " if self.current_theme in ("modern", "modern_slate", "modern_orange") else text
 
+    _SERVICE_COLORS = {'checking': '#888888', 'online': '#4FB87A', 'offline': '#C06060', 'partial': '#D9A441'}
+
     def _update_footer_indicator(self, kind: str, status: str) -> None:
         if not hasattr(self, '_footer_services_label'):
             return
         self._footer_service_statuses[kind] = status
-        statuses = self._footer_service_statuses.values()
+        current = self._footer_service_statuses
+        # Market searches work as long as one of the market services answers
+        market = next((s for s in ('online', 'checking') if s in (current['ardent'], current['eddata'])), 'offline')
+        statuses = (current['eddn'], current['spansh'], market)
         if 'checking' in statuses:
-            overall, color = 'checking', '#888888'
+            overall = 'checking'
         elif all(value == 'online' for value in statuses):
-            overall, color = 'online', '#4FB87A'
+            overall = 'online'
         elif all(value == 'offline' for value in statuses):
-            overall, color = 'offline', '#C06060'
+            overall = 'offline'
         else:
-            overall, color = 'partial', '#D9A441'
+            overall = 'partial'
         text = t('status_bar.services_' + overall)
         if self.current_theme in ("modern", "modern_slate", "modern_orange"):
             text = "\u25cf " + text
-        self._footer_services_label.config(text=text, fg=color)
+        self._footer_services_label.config(text=text, fg=self._SERVICE_COLORS[overall])
         self._footer_services_tip.text = '\n'.join(
             t('system_finder.service_' + value).format(service=service)
             for key, service in (('eddn', 'EDDN'), ('spansh', 'Spansh'),
-                                 ('market', t('status_bar.market_api')))
+                                 ('ardent', f"{t('status_bar.market_api')} (Ardent)"),
+                                 ('eddata', f"{t('status_bar.market_api')} (EDData)"))
             for value in (self._footer_service_statuses[key],))
         window = self._footer_services_tip.tooltip_window
         if window is not None:
@@ -168,7 +174,11 @@ class ThemeLanguageMixin:
 
     def _show_service_status(self, event=None) -> None:
         self._footer_services_tip.on_leave()
-        centered_info_dialog(self, t('status_bar.service_status'), self._footer_services_tip.text)
+        colors = None
+        if self.current_theme in ("modern", "modern_slate", "modern_orange"):
+            colors = [self._SERVICE_COLORS[self._footer_service_statuses[key]]
+                      for key in ('eddn', 'spansh', 'ardent', 'eddata')]
+        centered_info_dialog(self, t('status_bar.service_status'), self._footer_services_tip.text, value_colors=colors)
 
     _THEME_STR_KEYS = {"elite_orange": "orange_theme", "dark_gray": "dark_theme", "modern": "modern_theme", "modern_slate": "modern_slate_theme", "modern_orange": "modern_orange_theme"}
 

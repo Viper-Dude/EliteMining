@@ -14,7 +14,7 @@ EDData, the community market service by gOOvER, has returned, and price searches
 
 If one service is down, searches still show prices from the others. EDData has just restarted, so its coverage is still growing.
 
-Hover over the time in the **Updated** column to see where a price came from.
+Hover over the time in the **Updated** column to see where a price came from. **Services** in the bottom bar shows Ardent and EDData separately.
 
 A huge thank you to **gOOvER | CMDR Shyvin** for bringing EDData back and for the quick improvements along the way!
 

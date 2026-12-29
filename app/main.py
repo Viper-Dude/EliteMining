@@ -25,6 +25,7 @@ import os
 import sys
 import logging
 import faulthandler
+from functools import partial
 
 if sys.platform != "win32" and getattr(sys, "frozen", False):
     # PyInstaller points this at its bundled libraries, which can break the browser and other
@@ -217,7 +218,7 @@ from va_bridge import VoiceAttackBridgeMixin
 from system_tracking import SystemTrackingMixin
 from journal_catchup import JournalCatchupMixin
 from app_startup import AppStartupMixin
-from service_status import ServiceWakeChecks
+from service_status import MARKET_SERVICES, ServiceWakeChecks
 from windows_resume import watch_windows_resume
 
 class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMarketTabMixin, DistanceCalculatorTabMixin, StarSystemsTabMixin,
@@ -1247,7 +1248,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
             padx=_gap if _modern_bar else 0, inner_padx=self._scaled_px(6) if _modern_bar else 0)
         _ind_frame = tk.Frame(actions, bg=_info_bg)
         _ind_frame.grid(row=0, column=1, sticky="e", padx=(0, 12))
-        self._footer_service_statuses = dict.fromkeys(('eddn', 'spansh', 'market'), 'checking')
+        self._footer_service_statuses = dict.fromkeys(('eddn', 'spansh', *MARKET_SERVICES), 'checking')
         self._journal_scan_label = tk.Label(_ind_frame, text='', fg="#888888", bg=_info_bg, font=self._scaled_font(8))
         self._journal_scan_label.pack(side="left", padx=(0, 10))
         self._footer_services_label = tk.Label(
@@ -1260,7 +1261,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
             _tip_colors = (_tip_theme["panel"], _tip_theme["fg"], _tip_theme["border"])
         self._footer_services_tip = ToolTip(self._footer_services_label, '', anchor_above=True, colors=_tip_colors)
         self._footer_services_label.bind('<Button-1>', self._show_service_status)
-        self._update_footer_indicator('market', 'checking')
+        self._update_footer_indicator('eddn', 'checking')
         
         # Load CMDR name in background
         self.after(500, self._update_cmdr_system_display)
@@ -1862,8 +1863,8 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
 
     def _queue_search_service_status(self, service: str, status: str):
         def update():
-            if service == 'market':
-                self._update_market_api_status(status)
+            if service in MARKET_SERVICES:
+                self._update_footer_indicator(service, status)
             elif service == 'spansh':
                 self.ring_finder._update_spansh_status(status)
         try:
@@ -1877,42 +1878,35 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         wake_checks = ServiceWakeChecks(self.after, (
             (self.ring_finder._check_spansh_status, self.ring_finder._update_spansh_status),
             (self.ring_finder._check_eddn_status, self.ring_finder._update_eddn_status),
-            (self._check_market_api_status, self._update_market_api_status),
+            *((partial(self._check_market_api_status, service), partial(self._update_footer_indicator, service))
+              for service in MARKET_SERVICES),
         ))
         self._service_wake_hook = watch_windows_resume(self, wake_checks.resume, wake_checks.suspend)
 
-    def _check_market_api_status(self, on_result=None):
-        """Check market API status, with an optional callback for a one-shot check."""
-        publish = on_result or self._update_market_api_status
+    def _check_market_api_status(self, service, on_result=None):
+        """Check one of MARKET_SERVICES, with an optional callback for a one-shot check."""
+        publish = on_result or partial(self._update_footer_indicator, service)
         def _background_check():
             import requests
-            def _schedule(status):
-                try:
-                    self.after(0, lambda: publish(status))
-                except (RuntimeError, tk.TclError):
-                    pass  # Tkinter loop already stopped — app is shutting down
+            from marketplace_api import MarketplaceAPI
+            status = "offline"
             try:
-                from marketplace_api import MarketplaceAPI
-                # Online if either source answers
-                for source, base_url in (("Ardent", MarketplaceAPI.ARDENT_URL), ("EDData", MarketplaceAPI.EDDATA_URL)):
-                    try:
-                        response = requests.get(f"{base_url}/system/name/Sol/commodity/name/platinum/nearby/imports?minVolume=1&maxDaysAgo=2&maxDistance=50", timeout=5)
-                        print(f"[MARKET API] {source} status code: {response.status_code}")
-                        if response.status_code == 200:
-                            _schedule("online")
-                            return
-                    except Exception as e:
-                        log.error(f"[MARKET API] {source} exception: {e}")
-                _schedule("offline")
-            except Exception:
-                _schedule("offline")
-        
+                base_url = MarketplaceAPI.ARDENT_URL if service == 'ardent' else MarketplaceAPI.EDDATA_URL
+                response = requests.get(f"{base_url}/system/name/Sol/commodity/name/platinum/nearby/imports?minVolume=1&maxDaysAgo=2&maxDistance=50", timeout=5)
+                if response.status_code in (200, 429):  # a rate limit is an answer too
+                    status = "online"
+                else:
+                    log.warning(f"[MARKET API] {service} status code: {response.status_code}")
+            except Exception as e:
+                log.error(f"[MARKET API] {service} exception: {e}")
+            try:
+                self.after(0, lambda: publish(status))
+            except (RuntimeError, tk.TclError):
+                pass  # Tkinter loop already stopped — app is shutting down
+
         threading.Thread(target=_background_check, daemon=True).start()
         if on_result is None:
-            self.after(300000, self._check_market_api_status)
-    
-    def _update_market_api_status(self, status: str):
-        self._update_footer_indicator('market', status)
+            self.after(300000, self._check_market_api_status, service)
 
     def _start_exit_watchdog(self) -> None:
         """Force the process to end if shutdown hangs, logging what every thread was doing.

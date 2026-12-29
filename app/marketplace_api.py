@@ -985,8 +985,8 @@ class MarketplaceAPI:
         if is_cancelled and is_cancelled():
             return []
         try:
-            r = tracked_request('market', requests.get, f"{MarketplaceAPI.ARDENT_URL}{path}",
-                                source='Ardent', params=params, timeout=timeout)
+            r = tracked_request('ardent', requests.get, f"{MarketplaceAPI.ARDENT_URL}{path}",
+                                params=params, timeout=timeout)
             r.raise_for_status()
             return MarketplaceAPI._market_rows(r.json(), "Ardent")
         except Exception as e:
@@ -1018,8 +1018,8 @@ class MarketplaceAPI:
             return None
         pause = MarketplaceAPI.EDDATA_PAUSE_SECONDS
         try:
-            r = tracked_request('market', requests.get, f"{MarketplaceAPI.EDDATA_URL}{path}",
-                                source='EDData', params=params, timeout=5)
+            r = tracked_request('eddata', requests.get, f"{MarketplaceAPI.EDDATA_URL}{path}",
+                                params=params, timeout=5)
             if r.status_code == 404:  # system it hasn't seen yet
                 return []
             if r.status_code == 429:
@@ -1028,7 +1028,7 @@ class MarketplaceAPI:
             r.raise_for_status()
             return MarketplaceAPI._market_rows(r.json(), "EDData")
         except Exception as e:
-            print(f"[EDDATA] {MarketplaceAPI.EDDATA_URL} failed, skipped for {pause}s: {e}")
+            logging.warning("[EDDATA] Request failed, skipped for %ss: %s", pause, e)
             MarketplaceAPI._eddata_paused_until = max(MarketplaceAPI._eddata_paused_until, _time_mod.monotonic() + pause)
             return None
 

@@ -147,7 +147,7 @@ Development data lives in `app/`. Installed data lives in the `app` folder under
 | Discord | Sharing a mining card | Only when the player clicks Share: copies the card image and opens the channel in the Discord app, or the browser without it. The app sends nothing and holds no webhook |
 
 - **Market searches** query Ardent, EDData, Spansh and the local EDDN cache in parallel, keep the newest price per station, and save results back to the cache. If one source fails, the others are still used. EDData runs in its own thread pool, and a search waits at most 1 s for it after the others are done.
-- **Market API status** in the footer is offline only when neither Ardent nor EDData answers.
+- **Service status** in the footer lists Ardent and EDData separately, but market data counts as offline only when neither answers.
 - **PowerPlay** merges the app's own records with the EDSM file; the newest wins.
 - `api_uploader.py` is off by default, and nothing currently sends new sessions through it.
 

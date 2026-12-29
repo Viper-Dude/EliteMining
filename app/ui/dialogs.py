@@ -140,8 +140,9 @@ def centered_yesno_dialog(parent, title, message, allow_cancel=False):
     return result['value']
 
 
-def centered_info_dialog(parent, title, message):
-    """Show an Info dialog centered over parent window with theme-aware colors. Returns when OK pressed."""
+def centered_info_dialog(parent, title, message, value_colors=None):
+    """Show an Info dialog centered over parent window with theme-aware colors. Returns when OK pressed.
+    value_colors: one colour per message line, for the part after ": "."""
     from config import load_theme, scaled_font
 
     # Get theme colors
@@ -183,10 +184,20 @@ def centered_info_dialog(parent, title, message):
     # dialog.transient(parent)
     
     # Message label
-    label = tk.Label(dialog, text=message, padx=20, pady=20,
-                    bg=bg_color, fg=fg_color, font=scaled_font(10),
-                    justify="left", wraplength=500)
-    label.pack()
+    if value_colors:
+        rows = tk.Frame(dialog, bg=bg_color, padx=20, pady=20)
+        rows.pack(anchor="w")
+        for line, color in zip(message.splitlines(), value_colors):
+            name, separator, value = line.partition(": ")
+            row = tk.Frame(rows, bg=bg_color)
+            row.pack(anchor="w")
+            for part, part_color in ((name + separator, fg_color), (value, color)):
+                tk.Label(row, text=part, bg=bg_color, fg=part_color, font=scaled_font(10), padx=0).pack(side="left")
+    else:
+        label = tk.Label(dialog, text=message, padx=20, pady=20,
+                        bg=bg_color, fg=fg_color, font=scaled_font(10),
+                        justify="left", wraplength=500)
+        label.pack()
     
     # Button frame
     btn_frame = tk.Frame(dialog, bg=bg_color)

@@ -1,42 +1,25 @@
 """Report service availability from requests already needed by searches."""
 
-import threading
-
 import requests
 
 
 status_callback = None
 
-_market_sources = {'Ardent': None, 'EDData': None}  # last result per source, None until asked
-_market_lock = threading.Lock()
+MARKET_SERVICES = ('ardent', 'eddata')
 
 
-def _report(service, online, source):
-    if source is None:
-        status_callback(service, 'online' if online else 'offline')
-        return
-    # The market service is offline only when none of its sources answers. The lock keeps a
-    # slower thread from publishing an outdated result last.
-    with _market_lock:
-        _market_sources[source] = online
-        if online:
-            status_callback(service, 'online')
-        elif all(result is False for result in _market_sources.values()):
-            status_callback(service, 'offline')
-
-
-def tracked_request(service, request, *args, source=None, **kwargs):
-    """source names one of the 'market' sources, which share a single status."""
+def tracked_request(service, request, *args, **kwargs):
     try:
         response = request(*args, **kwargs)
     except requests.exceptions.RequestException:
         if status_callback is not None:
-            _report(service, False, source)
+            status_callback(service, 'offline')
         raise
     if status_callback is not None:
-        # A market source that doesn't know a system or limits us is still up
-        answered = 200 <= response.status_code < 300 or (source is not None and response.status_code in (404, 429))
-        _report(service, answered, source)
+        # A market service that doesn't know a system or limits us is still up
+        answered = 200 <= response.status_code < 300 or (
+            service in MARKET_SERVICES and response.status_code in (404, 429))
+        status_callback(service, 'online' if answered else 'offline')
     return response
 
 

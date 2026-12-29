@@ -105,8 +105,10 @@ class CommodityMarketTabMixin:
                                                    bg=_mkt_cb_bg, fg="gray", font=self._scaled_font(8))
             self.marketplace_total_label.pack(side="right", padx=(0, 5))
 
-        # Start market API status check
-        self.after(1000, self._check_market_api_status)
+        # Start market API status checks
+        from service_status import MARKET_SERVICES
+        for service in MARKET_SERVICES:
+            self.after(1000, self._check_market_api_status, service)
 
         rb1 = ThemedRadiobutton(row0_frame, text=t('marketplace.near_system'), variable=self.marketplace_search_mode,
                       value="near_system", bg=_mkt_cb_bg, fg="#ffffff", selectcolor=_mkt_cb_select,
