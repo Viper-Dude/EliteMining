@@ -5,6 +5,7 @@
 | this folder | Current reference: rules, architecture, guides |
 | [patchnotes/](patchnotes/) | One `PATCHNOTES_v*.md` per release, and the template |
 | [plans/](plans/) | Open or deferred work |
+| [audits/](audits/) | Audit reports: findings and recommendations |
 | [archive/](archive/) | Finished handoffs and old plans; may be out of date |
 | [data/](data/) | Spreadsheets, CSV files and third-party reference files |
 
