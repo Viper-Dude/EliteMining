@@ -7,6 +7,7 @@ Status: done 29 December 2026 (v5.9.3). Outcome:
 - Empty reference-system lists (404 for unknown systems) are kept for 5 minutes, so searches over many minerals ask once.
 - Market status is offline only when both sources fail; 404 and 429 count as an answer.
 - Both open questions were settled as recommended: credit in the About dialog and one patch note line.
+- Added 31 December 2026 (v5.9.4): EDData requests, including the footer's online check, send `EliteMining/<version>` as User-Agent (`MarketplaceAPI.EDDATA_HEADERS`). v5.9.3 still sends `python-requests`. gOOvER added bot protection and a limit of 120 requests per 10 s per IP; 20 searches at 8 at a time passed without a 403, 429 or challenge, and gOOvER is keeping the API open.
 
 ## Goal
 
