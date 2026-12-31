@@ -7,6 +7,7 @@ record with the newer updatedAt timestamp so the freshest price always wins.
 import logging
 import requests
 from service_status import tracked_request
+from version import __version__
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import List, Dict, Optional
 
@@ -57,6 +58,7 @@ class MarketplaceAPI:
 
     ARDENT_URL  = "https://api.ardent-insight.com/v2"
     EDDATA_URL  = "https://api.eddata.app/v2"
+    EDDATA_HEADERS = {"User-Agent": f"EliteMining/{__version__} (+https://github.com/Viper-Dude/EliteMining)"}
     SPANSH_URL  = "https://spansh.co.uk"
 
     # Set by main.py on boot when EDDN listener is started
@@ -1019,7 +1021,7 @@ class MarketplaceAPI:
         pause = MarketplaceAPI.EDDATA_PAUSE_SECONDS
         try:
             r = tracked_request('eddata', requests.get, f"{MarketplaceAPI.EDDATA_URL}{path}",
-                                params=params, timeout=5)
+                                params=params, headers=MarketplaceAPI.EDDATA_HEADERS, timeout=5)
             if r.status_code == 404:  # system it hasn't seen yet
                 return []
             if r.status_code == 429:

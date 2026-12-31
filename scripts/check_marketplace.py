@@ -281,7 +281,7 @@ class EDDataTests(unittest.TestCase):
         self.backfill = stack.enter_context(patch.object(MarketplaceAPI, '_backfill_eddn_cache'))
         stack.enter_context(patch('marketplace_api.requests.get', side_effect=self.get))
 
-    def get(self, url, params=None, timeout=None):
+    def get(self, url, params=None, headers=None, timeout=None):
         source = 'eddata' if url.startswith(MarketplaceAPI.EDDATA_URL) else 'ardent'
         self.calls.append((source, url, params))
         reply = self.replies[source]

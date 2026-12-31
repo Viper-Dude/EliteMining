@@ -1910,7 +1910,8 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
             status = "offline"
             try:
                 base_url = MarketplaceAPI.ARDENT_URL if service == 'ardent' else MarketplaceAPI.EDDATA_URL
-                response = requests.get(f"{base_url}/system/name/Sol/commodity/name/platinum/nearby/imports?minVolume=1&maxDaysAgo=2&maxDistance=50", timeout=5)
+                headers = MarketplaceAPI.EDDATA_HEADERS if service == 'eddata' else None
+                response = requests.get(f"{base_url}/system/name/Sol/commodity/name/platinum/nearby/imports?minVolume=1&maxDaysAgo=2&maxDistance=50", headers=headers, timeout=5)
                 if response.status_code in (200, 429):  # a rate limit is an answer too
                     status = "online"
                 else:
