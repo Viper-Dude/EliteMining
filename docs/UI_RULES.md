@@ -12,11 +12,11 @@ Every `tk.Toplevel` dialog must follow this order exactly to avoid blinking or f
 4. Set icon via `get_app_icon_path()` (`app_utils.py`) in a try/except
 5. Add all widgets while dialog is hidden
 6. `dialog.update_idletasks()`
-7. `center_window(dialog, self.parent.winfo_toplevel())` from `ui/dialogs.py`
+7. `center_window(dialog, self.parent.winfo_toplevel())` from `ui/dialogs.py`, after all widgets are added. Never clamp the position with `winfo_screenwidth()`/`winfo_screenheight()`; that puts dialogs on the wrong monitor
 8. `dialog.deiconify()`
 9. `dialog.attributes('-topmost', True)` → `dialog.lift()` → `dialog.focus_force()`
 10. `grab_set()` in a try/except
-11. `keep_on_top()` loop — reschedules every 100ms via `dialog.after`
+11. `keep_on_top()` loop — reschedules every 100ms via `dialog.after`. A modal dialog hidden behind the main window freezes the app: it holds the grab, and the player can't see it to close it
 
 **Exception for dialogs with child popups** (autocomplete list, right-click menu, combobox dropdown, "please wait" `Toplevel`): the loop re-lifts the dialog above its own children and buries them. Either `lift()` once on open instead of looping, or skip `lift()` while any child is open (track an open flag, check `SystemAutocomplete._listbox_toplevel is None`, or `winfo_exists()` on the wait dialog). A non-modal popup without the loop still needs `-topmost` set once at open, because the main window can be always-on-top.
 

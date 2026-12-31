@@ -2083,7 +2083,7 @@ class CargoMonitor:
         This is useful when the game's Cargo.json gets out of sync during
         fast-paced mining (rapid limpet launches + material collection).
         
-        Follows DIALOG_GUIDELINES.md for proper centering and theming.
+        Follows UI_RULES.md for proper centering and theming.
         """
         try:
             from config import load_theme
@@ -2098,7 +2098,7 @@ class CargoMonitor:
             else:
                 parent = None
             
-            # Theme colors (per DIALOG_GUIDELINES.md)
+            # Theme colors (per UI_RULES.md)
             theme = load_theme()
             if theme == "elite_orange":
                 bg_color = "#000000"
@@ -2193,7 +2193,7 @@ class CargoMonitor:
             entry.bind('<Return>', lambda e: on_ok())
             dialog.bind('<Escape>', lambda e: on_cancel())
             
-            # Center dialog on parent (per DIALOG_GUIDELINES.md)
+            # Center dialog on parent (per UI_RULES.md)
             dialog.update_idletasks()
             if hasattr(self, 'main_app_ref') and hasattr(self.main_app_ref, '_center_dialog_on_parent'):
                 self.main_app_ref._center_dialog_on_parent(dialog)

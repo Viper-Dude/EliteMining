@@ -7,7 +7,7 @@ Current explicit user instructions take precedence over saved rules. Treat saved
 **Linked guidance — read the matching file before working in that area:**
 - [docs/FEATURE_RULES.md](docs/FEATURE_RULES.md) — Mining Sessions/Reports and Commodity Market behavior
 - [docs/BUILD_RELEASE.md](docs/BUILD_RELEASE.md) — build, splash and packaging workflow (the user builds; agents don't)
-- [docs/VOICEATTACK_UPDATE_HANDOFF.md](docs/VOICEATTACK_UPDATE_HANDOFF.md) — VoiceAttack profile update flow
+- [docs/VOICEATTACK_UPDATE.md](docs/VOICEATTACK_UPDATE.md) — VoiceAttack profile update flow
 
 ## Chat Rules
 
@@ -237,7 +237,7 @@ Report applicable checks that could not be run; do not claim visual verification
 - After profile edits, remind the user to re-import the updated `.vap` into VoiceAttack to apply the changes.
 - VoiceAttack silently ignores command elements that are out of its export order. Any code that adds elements to a `.vap` must insert them in `COMMAND_ELEMENT_ORDER` (`app/va_keybind_applier.py`), and checks must test the order, because reading the file back in Python does not reveal the problem.
 - Renaming an existing player command in the profile requires an entry in `COMMAND_RENAMES` (`app/va_command_renames.py`), or players lose that command's shortcut on update.
-- The profile update flow runs only in the installed app, not in `python app/main.py`; test it with a built installer and `va_profile_state.json` set to an older version. See [VOICEATTACK_UPDATE_HANDOFF.md](docs/VOICEATTACK_UPDATE_HANDOFF.md).
+- The profile update flow runs only in the installed app, not in `python app/main.py`; test it with a built installer and `va_profile_state.json` set to an older version. See [VOICEATTACK_UPDATE.md](docs/VOICEATTACK_UPDATE.md).
 - Variables in `Variables/*.txt` use NATO phonetic (A→Alpha, C→Charlie). Case-sensitive. `NATO_REVERSE` maps back ("ALPHA" → "A").
 - Use `_atomic_write_text()` for all variable writes (VoiceAttack polls continuously). `VA_VARS` in `main.py` maps tools to variable files.
 - Distribution must include `LICENSE.txt` with MIT attribution for EliteVA plugin.

@@ -103,9 +103,9 @@ Measured on 22 Nov 2026 (Painite near Sol, 500 LY):
 
 ## Step 1 — Move Commodity Market Code out of main.py (move only)
 
-**Why:** [MAIN_SPLIT_HANDOFF.md](../MAIN_SPLIT_HANDOFF.md) requires a tab in `main.py` to be moved to its own module, in a separate commit, before it is changed.
+**Why:** [MAIN_SPLIT.md](../MAIN_SPLIT.md) requires a tab in `main.py` to be moved to its own module, in a separate commit, before it is changed.
 
-- Follow MAIN_SPLIT_HANDOFF's rules exactly. Use a mixin `CommodityMarketTabMixin` in `app/commodity_market_tab.py`, add it to `App`'s bases and keep the method bodies unchanged.
+- Follow MAIN_SPLIT's rules exactly. Use a mixin `CommodityMarketTabMixin` in `app/commodity_market_tab.py`, add it to `App`'s bases and keep the method bodies unchanged.
 - Move the Commodity Market methods listed in the code map: 11280–11902, and 13084–14912 except the Star Systems methods. `_check_market_api_status` (7010) stays where it is.
 - Do a scope-aware `symtable` scan for names the moved code takes from `main.py` (`t`, `log`, `ToolTip`, `ThemedRadiobutton`, `ThemedCheckbutton`, `create_action_button`, `StripedTreeview`, `SearchControl`, `MarketplaceAPI`, `displayed_column`, `modern_color`, `get_material`, `get_station_types`, `get_sort_options`, `get_age_options`, `_load_cfg`, `threading`, and so on).
 - Point `scripts/check_marketplace.py` (`load_methods('app/main.py', 'App', …)` around line 345) and `scripts/check_search_stop.py` (lines 227 and 238, plus the file list at 490) to the new module.

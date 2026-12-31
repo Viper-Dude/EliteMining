@@ -1,5 +1,7 @@
 # Dialog and Popup Window Guidelines
 
+**Archived 31 Dec 2026, replaced by [UI_RULES.md](../UI_RULES.md).** Do not copy the complete example: it uses `transient()`, which can freeze the app.
+
 ## Overview
 All popup dialogs and windows in EliteMining must be centered on the main application window for a consistent user experience.
 

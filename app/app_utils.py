@@ -306,14 +306,14 @@ def centered_message(parent: Optional[tk.Widget], title: str, message: str, icon
     except ImportError:
         t = lambda key, **kw: key
     
-    # Get theme from config (following DIALOG_GUIDELINES.md)
+    # Get theme from config (following UI_RULES.md)
     try:
         from config import load_theme
         theme = load_theme()
     except:
         theme = "elite_orange"
     
-    # Set colors based on theme (following DIALOG_GUIDELINES.md)
+    # Set colors based on theme (following UI_RULES.md)
     if theme == "elite_orange":
         bg_color = "#000000"  # Black for elite_orange
         fg_color = "#ff8c00"  # Orange text
@@ -338,7 +338,7 @@ def centered_message(parent: Optional[tk.Widget], title: str, message: str, icon
     # Don't use transient - it can cause dialog to hide behind parent
     # dialog.transient(parent)
     
-    # Set icon (following DIALOG_GUIDELINES.md)
+    # Set icon (following UI_RULES.md)
     try:
         icon_path = get_app_icon_path()
         if icon_path and icon_path.endswith('.ico'):
@@ -371,7 +371,7 @@ def centered_message(parent: Optional[tk.Widget], title: str, message: str, icon
     dialog.bind("<Return>", lambda e: on_ok())
     dialog.bind("<Escape>", lambda e: on_ok())
     
-    # Center on parent window (following DIALOG_GUIDELINES.md)
+    # Center on parent window (following UI_RULES.md)
     dialog.update_idletasks()
     
     # Use _center_dialog_on_parent if available

@@ -138,7 +138,7 @@ Write the answers into this document (replace the "Step 0 confirms" notes) befor
 
 ### Step 3 — Route tab UI, new module `app/route_tab.py` (Sol 6.2, high effort)
 
-Read docs/UI_RULES.md and docs/MAIN_SPLIT_HANDOFF.md first. `main.py` only adds the notebook line.
+Read docs/UI_RULES.md and docs/MAIN_SPLIT.md first. `main.py` only adds the notebook line.
 
 - Inserting Route at position 3 breaks `main_app.notebook.select(3)` in `app/ring_finder.py:3874` (meant for Systems). Change that call to select the Systems tab frame instead of an index. Calls to positions 0–2 (`commodity_market_tab.py:1007`, `main.py:11447`, `mining_missions_tab.py:674/685`, `ring_finder.py:4085/4133`) are unaffected.
 

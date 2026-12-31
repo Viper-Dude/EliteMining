@@ -1,6 +1,6 @@
 # Docs cleanup: handoff
 
-Agreed 31 Dec 2026, not started. **Start only after the VR window is committed**, so the two stay in separate commits. Check with `git log` that `app/vr_window.py` is committed.
+**Finished 31 Dec 2026.** The names below are the old ones.
 
 Recommended: Sonnet, medium effort. Plan mode isn't needed. The user has approved the three steps, so don't ask again before starting. Ask before committing and pushing.
 

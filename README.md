@@ -9,6 +9,8 @@
 
 **EliteMining** is a mining companion for Elite Dangerous. Find hotspots, compare sell prices, track mining sessions, and receive mineral announcements without VoiceAttack. Optional VoiceAttack integration adds voice commands, hotkeys, and automated mining sequences.
 
+**VR (new, beta):** a separate window for showing your mining data in your headset, not yet tested by VR players. See [Using EliteMining in VR](#using-elitemining-in-vr-beta).
+
 **Linux:** an experimental beta is available. See [Installation on Linux](#installation-on-linux-experimental-beta).
 
 💡 **Tip:** Most tables throughout the app support right-click for additional options — copying data, opening systems in Inara/EDSM/Spansh, saving to your local database, exporting results, and more context-specific actions. Sorted columns show an up/down arrow, and hovering a comment or note shows its full text.

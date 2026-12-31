@@ -363,7 +363,7 @@ class SessionLifecycleMixin:
         # Handle dialog close (X button) - same as No
         dialog.protocol("WM_DELETE_WINDOW", on_no)
         
-        # Center dialog on parent window (CRITICAL per DIALOG_GUIDELINES.md)
+        # Center dialog on parent window (CRITICAL per UI_RULES.md)
         dialog.update_idletasks()
         if self.main_app and hasattr(self.main_app, '_center_dialog_on_parent'):
             self.main_app._center_dialog_on_parent(dialog)

@@ -1,6 +1,6 @@
 # EliteMining — VoiceAttack Rules
 
-Details moved out of [AGENTS.md](../AGENTS.md). The critical profile-editing rules stay there; the update flow itself is in [VOICEATTACK_UPDATE_HANDOFF.md](VOICEATTACK_UPDATE_HANDOFF.md).
+Details moved out of [AGENTS.md](../AGENTS.md). The critical profile-editing rules stay there; the update flow itself is in [VOICEATTACK_UPDATE.md](VOICEATTACK_UPDATE.md).
 
 - **Profile update testing**: the profile update flow runs only in the installed app, not in `python app/main.py`; test it with a built installer and `va_profile_state.json` set to an older version.
 - **Variables**: values in `Variables/*.txt` use NATO phonetic (A→Alpha, C→Charlie) and are case-sensitive. `NATO_REVERSE` maps back ("ALPHA" → "A"). `VA_VARS` in `main.py` maps tools to variable files. Use `_atomic_write_text()` for all variable writes because VoiceAttack polls continuously.

@@ -32,7 +32,7 @@ Dropped after review:
 
 ## Rules for this work
 
-- One step per commit. Never move code and change behaviour in the same commit (see [MAIN_SPLIT_HANDOFF.md](../MAIN_SPLIT_HANDOFF.md)).
+- One step per commit. Never move code and change behaviour in the same commit (see [MAIN_SPLIT.md](../MAIN_SPLIT.md)).
 - Most `app/` files are CRLF. Patch with a script outside the repo: normalize to `\n`, assert one match each, restore CRLF, then `py_compile`.
 - Another chat may be editing the checkout. Re-read the target range right before patching.
 - Start each step by giving the user the one-line model and effort suggestion from the table, and say whether Plan mode helps.

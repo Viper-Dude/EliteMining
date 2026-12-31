@@ -20,12 +20,11 @@
 | [BUILD_RELEASE.md](BUILD_RELEASE.md) | Build and release steps |
 | [FEATURE_RULES.md](FEATURE_RULES.md) | Behaviour rules for Mining Sessions, Reports and Commodity Market |
 | [UI_RULES.md](UI_RULES.md) | Dialogs, themed widgets, overlays, tables |
-| [DIALOG_GUIDELINES.md](DIALOG_GUIDELINES.md) | Centring popup windows |
 | [ICON_STANDARDS.md](ICON_STANDARDS.md) | Window icons |
 | [OVERLAY_TECHNICAL_NOTES.md](OVERLAY_TECHNICAL_NOTES.md) | Text and cargo overlays |
 | [VOICEATTACK_RULES.md](VOICEATTACK_RULES.md) | Variables, sounds, profile rules |
-| [VOICEATTACK_UPDATE_HANDOFF.md](VOICEATTACK_UPDATE_HANDOFF.md) | Profile updates and player key bindings |
-| [MAIN_SPLIT_HANDOFF.md](MAIN_SPLIT_HANDOFF.md) | Moving code out of the large modules |
+| [VOICEATTACK_UPDATE.md](VOICEATTACK_UPDATE.md) | Profile updates and player key bindings |
+| [MAIN_SPLIT.md](MAIN_SPLIT.md) | Moving code out of the large modules |
 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Known problems not yet fixed |
 | [TRANSLATION_GUIDE.md](TRANSLATION_GUIDE.md) | Adding a language |
 | [elite_dangerous_german_ranks.md](elite_dangerous_german_ranks.md) | German rank names |

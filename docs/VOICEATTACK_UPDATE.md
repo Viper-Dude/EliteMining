@@ -219,4 +219,4 @@ Start a new chat for each phase. Keep the default permission mode so file writes
 
 **Prompt for a future chat**
 
-> Read `docs/VOICEATTACK_UPDATE_HANDOFF.md` and compare the findings with the current checkout. Follow its model prompts: tell me which model and effort Phase 0 needs and wait for me to confirm the switch. Then start Phase 0 of the implementation plan: test, on a copy of a VoiceAttack backup only, whether the EliteMining profile's commands and bindings can be read from `VoiceAttack.dat`. Report the go/no-go result before changing any app code.
+> Read `docs/VOICEATTACK_UPDATE.md` and compare the findings with the current checkout. Follow its model prompts: tell me which model and effort Phase 0 needs and wait for me to confirm the switch. Then start Phase 0 of the implementation plan: test, on a copy of a VoiceAttack backup only, whether the EliteMining profile's commands and bindings can be read from `VoiceAttack.dat`. Report the go/no-go result before changing any app code.

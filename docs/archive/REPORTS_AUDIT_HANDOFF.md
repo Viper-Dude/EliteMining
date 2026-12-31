@@ -1,12 +1,12 @@
 # Reports Tab Audit Fixes — Handoff
 
-Start a new session with: "Read docs/plans/REPORTS_AUDIT_HANDOFF.md and do the fixes in order."
+**Finished.** All steps are done; see "Progress".
 
 ## Context
 
 The audit was done on 29 Nov 2026 (read-only) and covered Mining > Reports: `app/reports_tab.py`, `app/report_details_view.py`, `app/report_analysis.py`, `app/mineral_prices_dialog.py`, the Reports strings, `scripts/check_report_details.py`, and the Reports code still in `app/prospector_panel.py`. The audit changed no code. Line numbers below are from that date, so search by function name, because the files have changed since.
 
-Read first: `AGENTS.md`, `docs/FEATURE_RULES.md` (Mining Sessions and Reports), `docs/UI_RULES.md` (Dialogs, Tables), `docs/MAIN_SPLIT_HANDOFF.md`.
+Read first: `AGENTS.md`, `docs/FEATURE_RULES.md` (Mining Sessions and Reports), `docs/UI_RULES.md` (Dialogs, Tables), `docs/MAIN_SPLIT.md`.
 
 The user's dev data has 441 reports in `app/Reports/Mining Session/`. Every timestamp is naive local time, there are no duplicate timestamps, and the CSV header is the 17 `CSV_FIELDS` with no extra columns. Treat this data as read-only. Checks must use temp folders and never write `app/config.json`.
 
@@ -19,7 +19,7 @@ The user's dev data has 441 reports in `app/Reports/Mining Session/`. Every time
 
 ## Step 0 — Move first (no behaviour change)
 
-Per `docs/MAIN_SPLIT_HANDOFF.md`, first move the Reports-only methods that steps 2, 10 and 11 change from `prospector_panel.py` into `ReportsTabMixin` in `reports_tab.py`, unchanged: `_rebuild_csv_from_files_tab`, `_force_rebuild_and_refresh`, `_export_csv`. Leave `_update_csv_with_session` (session stop) and `_auto_rebuild_csv_on_startup` in `prospector_panel.py`. Then run `py_compile`, a scope-aware undefined-name scan (`symtable`) of `reports_tab.py`, and `check_report_details.py`. Add a progress row "4e" to the handoff table. Don't make a separate commit.
+Per `docs/MAIN_SPLIT.md`, first move the Reports-only methods that steps 2, 10 and 11 change from `prospector_panel.py` into `ReportsTabMixin` in `reports_tab.py`, unchanged: `_rebuild_csv_from_files_tab`, `_force_rebuild_and_refresh`, `_export_csv`. Leave `_update_csv_with_session` (session stop) and `_auto_rebuild_csv_on_startup` in `prospector_panel.py`. Then run `py_compile`, a scope-aware undefined-name scan (`symtable`) of `reports_tab.py`, and `check_report_details.py`. Add a progress row "4e" to the handoff table. Don't make a separate commit.
 
 ## Fixes, in order
 

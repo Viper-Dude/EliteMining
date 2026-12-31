@@ -62,7 +62,7 @@ EliteMining is a comprehensive Python/Tkinter application for Elite Dangerous mi
 - **Data Binding**: All UI uses `StringVar`/`IntVar` with automatic persistence via config system. Scrollable frames (`ttk.Scrollbar`) required for all tabs to handle content overflow.
 - **Dark Theme**: Consistent styling via `ttk.Style` configuration in main.py initialization with custom button/label colors.
 
-### Dialog / Popup Window Rules (see `docs/DIALOG_GUIDELINES.md`)
+### Dialog / Popup Window Rules (see `docs/UI_RULES.md`)
 Every `tk.Toplevel` dialog **must** follow this order exactly — failure causes blinking on the wrong monitor or app freeze on multi-monitor setups:
 
 1. `dialog.withdraw()` — call **immediately** after `tk.Toplevel()`, before any other setup
