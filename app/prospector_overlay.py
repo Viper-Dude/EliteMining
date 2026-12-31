@@ -36,6 +36,14 @@ class ProspectorOverlayMixin:
         log.debug(f"[OVERLAY] prospector overlay request: mode={overlay_mode}, show_all={show_all}, "
                  f"overlay_enabled={getattr(self.text_overlay, 'overlay_enabled', None)}")
 
+        # The VR window shows every result, whatever the overlay mode and even with the overlays off
+        vr_window = getattr(self.main_app, 'vr_window', None)
+        if vr_window is not None:
+            try:
+                vr_window.show_prospector(self._enhanced_overlay_text(show_all, panel_summary, materials_txt, content_txt, core_material))
+            except Exception:
+                log.exception("[OVERLAY] prospector result for the VR window failed")
+
         try:
             self._dispatch_prospector_overlay(overlay_mode, show_all, standard_msg, panel_summary, materials_txt, content_txt, core_material)
         except Exception:
@@ -44,19 +52,19 @@ class ProspectorOverlayMixin:
     def _dispatch_prospector_overlay(self, overlay_mode, show_all, standard_msg, panel_summary, materials_txt, content_txt, core_material):
         if overlay_mode == "enhanced":
             # ENHANCED MODE: Always show overlay with game-style format
-            # Pass materials and content separately to formatter
-            if show_all:
-                # Show ALL materials (unfiltered)
-                enhanced_msg = self._format_enhanced_overlay_ex(materials_txt, content_txt, core_material)
-            else:
-                # Show only materials above threshold (filtered) - use panel_summary
-                enhanced_msg = self._format_enhanced_overlay(panel_summary, core_material)
-            
-            self.text_overlay.show_message(enhanced_msg)
+            self.text_overlay.show_message(
+                self._enhanced_overlay_text(show_all, panel_summary, materials_txt, content_txt, core_material))
         else:
             # STANDARD MODE: Only show when TTS triggered
             if standard_msg:
                 self.text_overlay.show_message(standard_msg)
+
+    def _enhanced_overlay_text(self, show_all, panel_summary, materials_txt, content_txt, core_material) -> str:
+        if show_all:
+            # Show ALL materials (unfiltered)
+            return self._format_enhanced_overlay_ex(materials_txt, content_txt, core_material)
+        # Show only materials above threshold (filtered) - use panel_summary
+        return self._format_enhanced_overlay(panel_summary, core_material)
 
     def _format_enhanced_overlay(self, panel_summary: str, core_material: str = "") -> str:
         """

@@ -1,6 +1,6 @@
 # EliteMining — Architecture
 
-How the application is built today, taken from the source code. Verified against revision `c1f1c41` (v5.9.1); Linux build, fonts and update check added on `linux-beta` after `9e4585f`; Discord sharing and the release steps updated after `5b6449c`; **Plot in game** added after `c540134`; EDData market source added after `40523dc`.
+How the application is built today, taken from the source code. Verified against revision `c1f1c41` (v5.9.1); Linux build, fonts and update check added on `linux-beta` after `9e4585f`; Discord sharing and the release steps updated after `5b6449c`; **Plot in game** added after `c540134`; EDData market source added after `40523dc`; VR window added after `e23474f`.
 
 This file covers structure and data flow. Rules live in [AGENTS.md](../AGENTS.md), PowerPlay lookup details in [ARCHITECTURE_NOTES.md](ARCHITECTURE_NOTES.md), VoiceAttack rules in [VOICEATTACK_RULES.md](VOICEATTACK_RULES.md) and the release workflow in [BUILD_RELEASE.md](BUILD_RELEASE.md).
 
@@ -44,7 +44,7 @@ flowchart LR
 3. `CargoMonitor`, which opens the user database and attaches to the current journal.
 4. EDDN sender and listener, EDSM PowerPlay refresh, market handler.
 5. `_build_ui()` creates every tab, then the file watcher starts.
-6. Delayed work through `after()`: update check (4 s), journal catch-up (5 s), VoiceAttack profile check (12 s, packaged builds).
+6. Delayed work through `after()`: update check (4 s), journal catch-up (5 s), VoiceAttack profile check (12 s, packaged builds). The optional VR window opens 0.7 s after the main window's position is restored.
 
 The order matters: later steps use objects created by earlier ones.
 
@@ -72,7 +72,7 @@ Three large classes are assembled from mixins, one file per feature. A mixin sha
 | Fleet carrier and commander | `fleet_carrier_*.py`, `carrier_names.py`, `commander_tab.py`, `commander_data.py` |
 | VoiceAttack | `va_bridge.py`, `va_variables.py`, `voiceattack_controls_tab.py`, `ship_presets.py`, `announcements_tab.py`, `announcer.py`, `va_profile_update.py` |
 | Storage | `config.py`, `user_database.py`, `eddn_listener.py`, `local_database.py`, `backup_restore.py` |
-| Shared UI | `ui/` (theme, dialogs, themed widgets, table sorting), `overlays.py`, `column_visibility_helper.py`, `localization/` |
+| Shared UI | `ui/` (theme, dialogs, themed widgets, table sorting), `overlays.py`, `vr_window.py`, `column_visibility_helper.py`, `localization/` |
 | App support | `app_startup.py`, `app_utils.py`, `logging_setup.py`, `update_checker.py`, `theme_language.py` |
 
 ## Internal Communication

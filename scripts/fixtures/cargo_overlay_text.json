@@ -1,0 +1,16 @@
+{
+ "en/empty": "CARGO STATUS  0/512t  (0%)\nEmpty",
+ "en/no_capacity": "CARGO STATUS  0/0t  (0%)\nEmpty",
+ "en/total_only": "CARGO STATUS  37/200t  (18%)\n37t total",
+ "en/mining": "CARGO STATUS  332/512t  (65%)\nTotal            413 t/hr    \nCargo full in     23 min     \nCargo value     34.6 M cr    \nLimpet            64 t       \nOsmium           140 t       \nPlatinum         120 t       \nLTD                8 t       ",
+ "en/value_off": "CARGO STATUS  312/720t  (43%)\nTotal             88 t/hr    \nCargo full in      3 min     \nLimpet           300 t       \nPainite           12 t       ",
+ "en/long_names": "CARGO STATUS  1029/1200t  (86%)\nCargo value    1250.0 M cr     \nLiquid Oxygen   1024 t         \nMethanol Monohydrate Crystals     5 t",
+ "en/materials": "CARGO STATUS  3/512t  (1%)\nTotal             10 t/hr \nCargo value      0.9 M cr \nPlatinum           3 t    \n\nENGINEERING MATERIALS     \nIron (G1)          9      \nSelen (G4)         3      \nUnknownium         1      ",
+ "de/empty": "CARGO STATUS  0/512t  (0%)\nEmpty",
+ "de/no_capacity": "CARGO STATUS  0/0t  (0%)\nEmpty",
+ "de/total_only": "CARGO STATUS  37/200t  (18%)\n37t total",
+ "de/mining": "CARGO STATUS  332/512t  (65%)\nGesamt           413 t/Std   \nFracht voll in    23 min     \nFrachtwert      34.6 Mio. cr \nLimpet            64 t       \nOsmium           140 t       \nPlatinum         120 t       \nLTD                8 t       ",
+ "de/value_off": "CARGO STATUS  312/720t  (43%)\nGesamt            88 t/Std   \nFracht voll in     3 min     \nLimpet           300 t       \nPainite           12 t       ",
+ "de/long_names": "CARGO STATUS  1029/1200t  (86%)\nFrachtwert     1250.0 Mio. cr  \nLiquid Oxygen   1024 t         \nMethanol Monohydrate Crystals     5 t",
+ "de/materials": "CARGO STATUS  3/512t  (1%)\nGesamt            10 t/Std\nFrachtwert       0.9 Mio. cr\nPlatinum           3 t    \n\nENGINEERING MATERIALS     \nIron (G1)          9      \nSelen (G4)         3      \nUnknownium         1      "
+}

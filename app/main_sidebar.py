@@ -731,6 +731,8 @@ class MainSidebarMixin:
         except Exception:
             pass
         self.after(50, lambda: self.state("zoomed") if zoomed else None)
+        # After the main window has settled, including its "Stay on top"
+        self.after(700, self.vr_window.apply)
 
     def _constrain_sidebar_width(self, position=None):
         if len(self.main_paned.panes()) < 2:

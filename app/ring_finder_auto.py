@@ -57,6 +57,12 @@ class RingFinderAutoMixin:
                 except Exception:
                     log.exception("[OVERLAY] hiding the Auto Prices overlay failed")
 
+        # Also before the return below: the VR window drops the previous system's results on every arrival
+        if event_type in ("FSDJump", "CarrierJump", "Location"):
+            vr_window = getattr(getattr(getattr(self, 'prospector_panel', None), 'main_app', None), 'vr_window', None)
+            if vr_window is not None:
+                vr_window.set_system(event.get("StarSystem"), jumped=event_type != "Location")
+
         if not self.auto_search_var.get() and not self.prefetch_prices_var.get():
             return
 
@@ -403,6 +409,10 @@ class RingFinderAutoMixin:
             _atomic_write_text(prefetch_file, "1" if self.prefetch_prices_var.get() else "0")
         except Exception:
             log.exception("Saving prefetch prices state failed")
+        if not self.prefetch_prices_var.get():
+            vr_window = getattr(getattr(getattr(self, 'prospector_panel', None), 'main_app', None), 'vr_window', None)
+            if vr_window is not None:
+                vr_window.clear_prices()
 
     def _load_auto_switch_tabs_state(self):
         """Load auto-switch tabs state from main app config"""

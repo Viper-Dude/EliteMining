@@ -38,12 +38,9 @@ def ToolTip(*args, **kwargs):
 
 
 class BestMineralsMixin:
-    def _build_prices_overlay_text(self, system_name: str, results: list) -> str:
-        """All minerals by best sell price, one line each, honouring the in-system-only setting"""
-        from config import load_pp_mode
-        in_system_only = load_pp_mode()
-        header_key = 'ring_finder.prices_overlay_header_in_system' if in_system_only else 'ring_finder.prices_overlay_header'
-        lines = [t(header_key).format(system=system_name.upper())]
+    @staticmethod
+    def _rank_overlay_prices(system_name: str, results: list, in_system_only: bool) -> list:
+        """(mineral, best buyer) pairs, highest price first"""
         ranked = []
         for mat, best, priced_rows in results:
             if in_system_only:
@@ -52,6 +49,32 @@ class BestMineralsMixin:
             if best and best.get('sellPrice', 0) > 0:
                 ranked.append((mat, best))
         ranked.sort(key=lambda item: item[1].get('sellPrice', 0), reverse=True)
+        return ranked
+
+    def vr_price_rows(self, system_name: str, results: list, in_system_only: bool, limit: int):
+        """Heading and rows for the VR window. Each row is (mineral and price, station, system), so a long
+        station name can be shortened without losing the system."""
+        header_key = 'ring_finder.prices_overlay_header_in_system' if in_system_only else 'ring_finder.prices_overlay_header'
+        heading = t(header_key).format(system=system_name.upper())
+        ranked = [(self._format_material_for_display(mat).upper(), row)
+                  for mat, row in self._rank_overlay_prices(system_name, results, in_system_only)[:limit]]
+        if not ranked:
+            return heading, [t('ring_finder.no_data_in_system') if in_system_only else t('ring_finder.no_data')]
+        name_width = max(len(name) for name, _row in ranked)
+        rows = []
+        for name, row in ranked:
+            system = row.get('systemName', '')
+            rows.append((f"{name:<{name_width}}  {row['sellPrice']:>9,} CR  ", station_display_name(row),
+                         f" ({system})" if system != system_name else ""))
+        return heading, rows
+
+    def _build_prices_overlay_text(self, system_name: str, results: list) -> str:
+        """All minerals by best sell price, one line each, honouring the in-system-only setting"""
+        from config import load_pp_mode
+        in_system_only = load_pp_mode()
+        header_key = 'ring_finder.prices_overlay_header_in_system' if in_system_only else 'ring_finder.prices_overlay_header'
+        lines = [t(header_key).format(system=system_name.upper())]
+        ranked = self._rank_overlay_prices(system_name, results, in_system_only)
         for mat, row in ranked:
             station = station_display_name(row)
             if row.get('systemName', '') != system_name:
@@ -1208,6 +1231,9 @@ class BestMineralsMixin:
         self._show_best_prices(system_name, results, extra_candidates, mineral_ring_types, scope='system', req=req)
 
         main_app = getattr(getattr(self, 'prospector_panel', None), 'main_app', None)
+        vr_window = getattr(main_app, 'vr_window', None)
+        if vr_window is not None:
+            vr_window.show_prices(system_name, results)
         duration_var = getattr(main_app, 'auto_prices_overlay_duration', None)
         duration_ms = int(duration_var.get() if duration_var is not None else 20) * 1000
         self._schedule_auto_return(req, duration_ms)

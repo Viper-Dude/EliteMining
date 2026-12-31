@@ -610,6 +610,27 @@ class PreferencesMixin:
         }
         update_config_values(updates)
 
+    def _load_vr_window_preference(self) -> None:
+        cfg = _load_cfg()
+        self.vr_window_enabled.set(bool(cfg.get("vr_window_enabled", False)))
+        self.vr_window_text_size.set(cfg.get("vr_window_text_size", "Normal"))
+
+    def _save_vr_window_preference(self) -> None:
+        from config import update_config_values
+        update_config_values({
+            "vr_window_enabled": bool(self.vr_window_enabled.get()),
+            "vr_window_text_size": str(self.vr_window_text_size.get()),
+        })
+
+    def _on_vr_window_toggle(self, *args) -> None:
+        self._save_vr_window_preference()
+        self.vr_window.apply()
+        self._apply_overlay_enabled_state()
+
+    def _on_vr_window_text_size_change(self, *args) -> None:
+        self._save_vr_window_preference()
+        self.vr_window.set_text_size()
+
     def _refresh_auto_prices_settings(self) -> None:
         """Show the Ring Finder's Auto Prices values; Auto Prices needs Auto-Search."""
         ring_finder = getattr(self, 'ring_finder', None)
@@ -638,7 +659,10 @@ class PreferencesMixin:
         if hasattr(self, '_auto_prices_overlay_cb'):
             self._auto_prices_overlay_cb.config(state=state, fg=fg)
         if hasattr(self, '_auto_prices_in_system_cb'):
-            self._auto_prices_in_system_cb.config(state=state, fg=fg)
+            # The VR window follows this option too, and works with the text overlay off
+            in_system = enabled or bool(self.vr_window_enabled.get())
+            self._auto_prices_in_system_cb.config(state="normal" if in_system else "disabled",
+                                                  fg="#ffffff" if in_system else "#666666")
 
         if hasattr(self, '_sc_checkbox'):
             if not enabled:
@@ -658,8 +682,9 @@ class PreferencesMixin:
             self.size_combo.config(state="normal" if enabled else "disabled")
 
     def _apply_cargo_line_state(self) -> None:
-        """The cargo overlay line options need both the text overlay and the cargo overlay."""
-        enabled = bool(self.text_overlay_enabled.get()) and bool(self.cargo_show_in_overlay.get())
+        """The cargo line options need the VR window, or both the text overlay and the cargo overlay."""
+        enabled = bool(self.vr_window_enabled.get()) or (
+            bool(self.text_overlay_enabled.get()) and bool(self.cargo_show_in_overlay.get()))
         for widget in getattr(self, '_cargo_line_widgets', []):
             widget.config(state="normal" if enabled else "disabled", fg="#ffffff" if enabled else "#666666")
 

@@ -33,6 +33,7 @@
   - [Themes](#themes)
   - [Customize Table Columns](#customize-table-columns)
   - [Text Overlay](#text-overlay)
+  - [Using EliteMining in VR](#using-elitemining-in-vr-beta)
 - [Hotspot Finder](#hotspot-finder)
 - [PowerPlay Merit Mining](#powerplay-merit-mining)
 - [Commodity Market](#commodity-market)
@@ -859,7 +860,7 @@ Right-click a location to copy its system, open Inara/EDSM/Spansh, view its repo
 
 #### Settings Tab
 
-Open **Settings** and choose **Announcements** for mineral alerts and presets, **Interface** for themes, UI scale and language, **Overlay** for the text overlay, **Mining** for automation, the limpet warning and the respawn timer, or **Data & Files** for journals, EDDN, screenshots and backup/restore. Hover over controls for individual explanations. See [Themes](#themes), [Session Options](#session-options), and [Text Overlay](#text-overlay) for details.
+Open **Settings** and choose **Announcements** for mineral alerts and presets, **Interface** for themes, UI scale and language, **Overlay** for the text overlay and the VR window, **Mining** for automation, the limpet warning and the respawn timer, or **Data & Files** for journals, EDDN, screenshots and backup/restore. Hover over controls for individual explanations. See [Themes](#themes), [Session Options](#session-options), and [Text Overlay](#text-overlay) for details.
 
 <img src="https://github.com/Viper-Dude/EliteMining/blob/main/Screenshot/settings.png" width="900"><br>
 *UI and announcement preferences.*  
@@ -914,6 +915,41 @@ Open **Settings → Announcements** to choose which minerals trigger alerts and 
 
 <img src="Screenshot/text_overlay_settings.png" width="900"><br>
 *Text overlay settings in the Overlay tab.*
+
+[Back to Top](#top)
+
+---
+
+### Using EliteMining in VR (beta)
+Spoken announcements and VoiceAttack commands should work in VR, but the text overlays show only on your monitor. To see your mining data in the headset, show an EliteMining window there with one of the tools below.
+
+> **Not confirmed yet:** No VR player has tested any of these setups. If you play in VR, please tell us on [Discord](https://discord.gg/5dsF3UshRR) what works and what doesn't, with your headset and the tool you used.
+
+**Try this first:** With SteamVR, use its own window tools to pin the normal EliteMining window in your cockpit. You need no extra program and no beta feature.
+
+**The VR window (Windows, v5.9.4+):** If the normal window is too large or hard to read, open **Settings → Overlay** and tick **Show the VR window**. It is a separate window called **VR Mining Panel** with large text, showing:
+
+- The last prospector result
+- Your cargo
+- **Auto Prices**: the best sell prices for the minerals in the system you jumped to (needs **Auto-Search** and **Auto Prices**)
+
+It also works with **Enable Text Overlay** off. You can resize it and choose the text size.
+
+The VR window is always visible while it is turned on. The options that hide the text overlays, such as in supercruise or outside a mining session, don't affect it, because a hidden window would disappear from your headset. The prospector result and Auto Prices clear when you jump to another system.
+
+**Which tool to use:**
+
+| How you run Elite in VR | What to try |
+|---|---|
+| SteamVR | SteamVR's own window tools, or [Desktop+](https://github.com/elvissteinjr/DesktopPlus) for more control over the placement |
+| OpenComposite | [ED Overlay Board](https://github.com/Reddisch/ED-Overlay-Board). It installs a component that loads into OpenXR games. |
+| Elite's Oculus mode | The tools above don't work here. Your headset's own option to pin a window may work. |
+
+**Tips:**
+
+- Don't minimize the VR window, or it disappears from the headset. It can stay behind the game.
+- If your tool lets you choose how it finds the window, match the exact window title. Otherwise it may show the main EliteMining window after a restart.
+- Tick **Auto-start** and **Auto-end** and turn off **Prompt when full** under [Session Options](#session-options). Saying "End mining" opens questions that you have to answer with the mouse.
 
 [Back to Top](#top)
 
@@ -1092,7 +1128,7 @@ A native Linux version is being tested. Some features of the Windows app are mis
 
 - No VoiceAttack or voice commands
 - No speech or sound announcements
-- No in-game overlay
+- No in-game overlay or VR window
 - Some small icons show as empty boxes, and colour emoji are left out
 - Opening a screenshot's location opens its folder without selecting the file
 - **Share to Discord** copies the mining card only if `wl-clipboard` (Wayland) or `xclip` is installed; otherwise the card's folder opens

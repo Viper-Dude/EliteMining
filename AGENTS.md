@@ -15,6 +15,7 @@
 - Patch notes (`docs/patchnotes/PATCHNOTES_v*.md`): Write one short, direct sentence per player-visible change. Say what players can now do, see, or rely on. Use the exact tab or control name when it helps them find the change. Keep conditions and limits only when they affect the player. Use plain player language and leave out implementation details and developer terms (EDDN, API, cache, database, function names). Combine closely related changes. Use "New Features & Improvements" and "Bug Fixes" from `docs/patchnotes/PATCHNOTES_TEMPLATE.md`, and put beta reminders and other notices under "Important Notes". Example: "Where to Mine shows the landing pad size at each selling station."
 - At the start of each new task (not follow-ups), recommend a model and effort in one line: lighter for small work, strongest with high effort for threading, DB writes, VoiceAttack contracts or multi-component work. Say whether Plan mode helps. Then wait for the user to confirm before editing any code; reading and searching are fine.
 - When a task is agreed, don't start it in the same chat: write `docs/plans/<TASK>_HANDOFF.md` (goal, settled decisions, findings with file locations, open questions, checks, recommended model), then give the user a one-line prompt to start it in a new session. Keep the file updated while working.
+- On long tasks, starting a fresh chat between stages is mandatory (`/clear` in Claude Code, `/new` in Codex): stop at a suitable point (code compiles, nothing half-edited), update the task's handoff file, and give a one-line prompt to paste afterwards. Small follow-ups that fit in the current chat need no stop.
 - When the chat ends, save lasting decisions and open issues to memory or docs, without duplicates and only in authorized files.
 
 ## Validation
@@ -47,7 +48,7 @@
 - There is no status bar; `_set_status()` only logs. Show transient feedback beside the controls with `_show_notice(label, msg)`.
 - UI wording: plain player language with no jargon (rank, query, scope) and no slash labels like "Mine/Sell".
 - When you change a label, header or button (its text or what it shows), check its existing tooltip in both languages and update it to match. Don't add tooltips where none exist.
-- "Enable Text Overlay" is the master switch for every overlay, including Auto Prices. Never resize a live TextOverlay with `geometry()`; rebuild it via `show_message()`/`reinstate()`.
+- "Enable Text Overlay" is the master switch for every overlay, including Auto Prices. Exception: the VR window (`vr_window.py`) works with it off, ignores the hide rules, and must stay an ordinary window that never takes focus. Never resize a live TextOverlay with `geometry()`; rebuild it via `show_message()`/`reinstate()`.
 - Tables: left-align by default, use `stretch=False` on data columns, set the minimum width to the translated header width, and hide columns via `displaycolumns` (not `width=0`). Resolve columns with `displayed_column()`, and persist widths through `config.py`. Every table gets a Columns button (`ColumnVisibilityMixin`, `_cv_add_columns_button`, `allow_reorder=True`) and sorts when a header is clicked (`ui/table_sort.py`), except tables whose row order is the meaning, such as routes.
 
 ## Build & Packaging

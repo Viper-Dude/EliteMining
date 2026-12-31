@@ -164,7 +164,9 @@ Common issues and solutions for EliteMining users.
 ## FAQ
 
 ### Does EliteMining work with VR?
-Yes, EliteMining fully supports VR mode. Text overlays position correctly and VoiceAttack commands work normally.
+Partly. Spoken announcements and VoiceAttack commands should work in VR, but the text overlays show only on your monitor, not in the headset.
+
+From v5.9.4, EliteMining has a separate VR window (beta) that you can show in your headset with a tool such as Desktop+. See [Using EliteMining in VR](https://github.com/Viper-Dude/EliteMining/blob/main/README.md#using-elitemining-in-vr-beta).
 
 ### Can I use EliteMining without VoiceAttack?
 Absolutely. All core features work in standalone mode including announcements, reports, and hotspot finding.

@@ -1,6 +1,6 @@
 # VR audit
 
-31 December 2026, v5.9.3 code. Research only; nothing was changed. Brief: [VR_AUDIT_HANDOFF.md](../plans/VR_AUDIT_HANDOFF.md).
+31 December 2026, v5.9.3 code. Research only; nothing was changed. Brief: [VR_AUDIT_HANDOFF.md](../archive/VR_AUDIT_HANDOFF.md).
 
 **Evidence marks**
 

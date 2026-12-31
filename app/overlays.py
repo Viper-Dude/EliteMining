@@ -661,6 +661,63 @@ class TextOverlay:
             self._outline_items = []
 
 
+def cargo_text_lines(cargo, tph=None, eta=None, value=0, labels=None):
+    """Cargo status as (status lines, hold and material lines). labels replaces the desktop overlay's
+    fixed English words, for the VR window."""
+    labels = labels or {'status': "CARGO STATUS", 'limpet': "Limpet", 'total': "total", 'empty': "Empty",
+                        'materials': "ENGINEERING MATERIALS"}
+    head, body = [], []
+    pct = (cargo.current_cargo / cargo.max_cargo * 100) if cargo.max_cargo > 0 else 0
+
+    header = f"{labels['status']}  {cargo.current_cargo}/{cargo.max_cargo}t  ({pct:.0f}%)"
+    header_len = len(header)
+    head.append(header)
+
+    def row(label, value, unit=""):
+        # Every number ends in the same column, with its unit after it
+        label = label if len(label) < 15 else label + " "
+        return (f"{label:<15}{value:>5}" + (f" {unit}" if unit else "")).ljust(header_len)
+
+    if tph and tph > 0:
+        tph_prefix, tph_suffix = t('settings.overlay_tph_line').split('{tph}')
+        head.append(row(tph_prefix.strip(), f"{tph:.0f}", tph_suffix.strip()))
+    if eta:
+        eta_label = t('settings.overlay_eta_line').split('{eta}')[0].strip()
+        eta_value, _, eta_unit = eta.partition(' ')
+        head.append(row(eta_label, eta_value, eta_unit))
+    if value and value > 0:
+        # Always millions so the number fits the 5-character column
+        value_unit = t('report_details.est_value_millions').split('{value}')[1].strip()
+        head.append(row(t('mining_session.cargo_value'), f"{value / 1e6:.1f}", value_unit))
+
+    if cargo.cargo_items:
+        sorted_items = sorted(cargo.cargo_items.items(),
+                              key=lambda x: (x[0].lower() != 'limpet', -x[1]))
+        for name, qty in sorted_items:
+            display = name.replace('_', ' ').replace('$', '').title()
+            is_limpet = "limpet" in name.lower()
+            if is_limpet:
+                display = labels['limpet']
+            if display in ('Low Temp. Diamonds', 'Low Temperature Diamonds'):
+                display = 'LTD'
+            body.append(row(display, str(qty), "t"))
+    else:
+        if cargo.current_cargo > 0:
+            body.append(f"{cargo.current_cargo}t {labels['total']}")
+        else:
+            body.append(labels['empty'])
+
+    if cargo.materials_collected:
+        body.append("")
+        body.append(labels['materials'].ljust(header_len))
+        sorted_mats = sorted(cargo.materials_collected.items(), key=lambda x: x[0])
+        for mat_name, qty in sorted_mats:
+            grade = cargo.MATERIAL_GRADES.get(mat_name, 0)
+            display = cargo.materials_localized_names.get(mat_name, mat_name)
+            body.append(row(f"{display} (G{grade})" if grade else display, str(qty)))
+    return head, body
+
+
 class CargoTextOverlay:
     """Persistent cargo monitor overlay on the right side of the screen.
     Shares font/color settings with the announcement TextOverlay."""
@@ -819,59 +876,8 @@ class CargoTextOverlay:
             self._placed_rect = game_rect
             logging.info(f"[OVERLAY] cargo overlay created, game rect={game_rect}")
 
-        lines = []
-        cargo = cargo_monitor
-        pct = (cargo.current_cargo / cargo.max_cargo * 100) if cargo.max_cargo > 0 else 0
-
-        header = f"CARGO STATUS  {cargo.current_cargo}/{cargo.max_cargo}t  ({pct:.0f}%)"
-        header_len = len(header)
-        lines.append(header)
-
-        def row(label, value, unit=""):
-            # Every number ends in the same column, with its unit after it
-            label = label if len(label) < 15 else label + " "
-            return (f"{label:<15}{value:>5}" + (f" {unit}" if unit else "")).ljust(header_len)
-
-        if tph and tph > 0:
-            tph_prefix, tph_suffix = t('settings.overlay_tph_line').split('{tph}')
-            lines.append(row(tph_prefix.strip(), f"{tph:.0f}", tph_suffix.strip()))
-        if eta:
-            eta_label = t('settings.overlay_eta_line').split('{eta}')[0].strip()
-            eta_value, _, eta_unit = eta.partition(' ')
-            lines.append(row(eta_label, eta_value, eta_unit))
-        if value and value > 0:
-            # Always millions so the number fits the 5-character column
-            value_unit = t('report_details.est_value_millions').split('{value}')[1].strip()
-            lines.append(row(t('mining_session.cargo_value'), f"{value / 1e6:.1f}", value_unit))
-
-        if cargo.cargo_items:
-            sorted_items = sorted(cargo.cargo_items.items(),
-                                  key=lambda x: (x[0].lower() != 'limpet', -x[1]))
-            for name, qty in sorted_items:
-                display = name.replace('_', ' ').replace('$', '').title()
-                is_limpet = "limpet" in name.lower()
-                if is_limpet:
-                    display = "Limpet"
-                if display in ('Low Temp. Diamonds', 'Low Temperature Diamonds'):
-                    display = 'LTD'
-                lines.append(row(display, str(qty), "t"))
-        else:
-            if cargo.current_cargo > 0:
-                lines.append(f"{cargo.current_cargo}t total")
-            else:
-                lines.append("Empty")
-
-        if cargo.materials_collected:
-            lines.append("")
-            lines.append("ENGINEERING MATERIALS".ljust(header_len))
-            sorted_mats = sorted(cargo.materials_collected.items(), key=lambda x: x[0])
-            for mat_name, qty in sorted_mats:
-                grade = cargo.MATERIAL_GRADES.get(mat_name, 0)
-                display = cargo.materials_localized_names.get(mat_name, mat_name)
-                lines.append(row(f"{display} (G{grade})" if grade else display, str(qty)))
-
-        message = "\n".join(lines)
-        self._draw_text(message)
+        head, body = cargo_text_lines(cargo_monitor, tph, eta, value)
+        self._draw_text("\n".join(head + body))
         self.overlay_window.wm_attributes("-alpha", 1)
 
     def destroy(self):

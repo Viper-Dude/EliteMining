@@ -361,6 +361,23 @@ class GeneralSettingsTabMixin:
             tk.Label(scrollable_frame, text=text, wraplength=760, justify="left", fg="gray", bg=_gs_bg,
                      font=self._scaled_font(8, "italic")).grid(row=row, column=0, sticky="w", pady=(0, 6))
 
+        # ----- VR window: independent of the text overlay switch -----
+        if sys.platform == "win32":
+            _sub_heading(r, t('settings.overlay_group_vr'))
+            r += 1
+            ThemedCheckbutton(scrollable_frame, text=t('settings.vr_window_enable'), variable=self.vr_window_enabled,
+                              **_cb_kw).grid(row=r, column=0, sticky="w")
+            r += 1
+            SegmentedSelector(
+                _labelled_row(r, t('settings.text_size')),
+                [("Small", t('settings.text_size_small')), ("Normal", t('settings.text_size_normal')),
+                 ("Large", t('settings.text_size_large'))],
+                self.vr_window_text_size, bg=_gs_bg, accent=slider_colors(_gs_theme)["accent"],
+                font=self._scaled_font(8), scale=self._scaled_px(100) / 100).pack(side="left")
+            r += 1
+            _desc(r, t('settings.vr_window_desc'))
+            r += 1
+
         # ----- General: applies to every overlay -----
         _sub_heading(r, t('settings.overlay_group_general'))
         r += 1

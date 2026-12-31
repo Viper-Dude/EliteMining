@@ -130,7 +130,7 @@ from overlays import (
 
 
 APP_TITLE = "EliteMining"
-APP_VERSION = "v5.9.3"
+APP_VERSION = "v5.9.4"
 PRESET_INDENT = "   "  # spaces used to indent preset names
 
 LOG_FILE = os.path.join(os.path.expanduser("~"), "EliteMining.log")
@@ -213,6 +213,7 @@ from announcements_tab import AnnouncementsTabMixin
 from theme_language import ThemeLanguageMixin
 from app_preferences import PreferencesMixin
 from main_sidebar import MainSidebarMixin
+from vr_window import VrWindow
 from va_profile_update import VaProfileUpdateMixin
 from va_bridge import VoiceAttackBridgeMixin
 from system_tracking import SystemTrackingMixin
@@ -744,6 +745,9 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         # Initialize text overlay for TTS announcements (before loading preferences)
         self.text_overlay = TextOverlay()
         self.cargo_text_overlay = CargoTextOverlay()
+        self.vr_window_enabled = tk.BooleanVar(value=False)
+        self.vr_window_text_size = tk.StringVar(value="Normal")
+        self.vr_window = VrWindow(self)
         
         # Setup keyboard shortcuts
         self._setup_keyboard_shortcuts()
@@ -770,6 +774,9 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
 
         self._load_text_overlay_preference()
         self.text_overlay_enabled.trace('w', self._on_text_overlay_toggle)
+        self._load_vr_window_preference()
+        self.vr_window_enabled.trace('w', self._on_vr_window_toggle)
+        self.vr_window_text_size.trace('w', self._on_vr_window_text_size_change)
         self.text_overlay_transparency.trace('w', self._on_transparency_change)
         self.text_overlay_color.trace('w', self._on_color_change)
         self.text_overlay_size.trace('w', self._on_size_change)
@@ -1679,18 +1686,29 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         # Update cargo text overlay data (respects _game_hidden — won't deiconify if hidden)
         try:
             if hasattr(self, 'cargo_text_overlay') and self.cargo_text_overlay.overlay_enabled and self.text_overlay_enabled.get():
-                tph = None
-                if self.prospector_panel and self.prospector_panel.session_active:
-                    tph = getattr(self.prospector_panel, 'live_tph', 0.0)
-                eta = getattr(self.prospector_panel, 'cargo_full_eta_text', None) if self.cargo_overlay_show_eta.get() else None
-                value = getattr(self.prospector_panel, 'cargo_value_credits', 0) if self.cargo_overlay_show_value.get() else 0
-                self.cargo_text_overlay.update_cargo(self.cargo_monitor, tph, eta, value)
+                self.cargo_text_overlay.update_cargo(self.cargo_monitor, *self._cargo_overlay_figures())
         except Exception:
             self._log_overlay_error_once("cargo overlay update")
+
+        # The VR window ignores every hide rule above and the text overlay switch
+        try:
+            if self.vr_window.window is not None:
+                self.vr_window.update_cargo(self.cargo_monitor, *self._cargo_overlay_figures())
+        except Exception:
+            self._log_overlay_error_once("VR window cargo")
 
         # Schedule next update
         self.after(2000, self._periodic_integrated_cargo_update)  # Every 2 seconds
     
+    def _cargo_overlay_figures(self):
+        """T/hr, time to full and cargo value for the cargo overlay and the VR window, as their options allow."""
+        tph = None
+        if self.prospector_panel and self.prospector_panel.session_active:
+            tph = getattr(self.prospector_panel, 'live_tph', 0.0)
+        eta = getattr(self.prospector_panel, 'cargo_full_eta_text', None) if self.cargo_overlay_show_eta.get() else None
+        value = getattr(self.prospector_panel, 'cargo_value_credits', 0) if self.cargo_overlay_show_value.get() else 0
+        return tph, eta, value
+
     def _on_cargo_changed(self, event_type=None, count=0):
         """Callback when cargo monitor data changes - update integrated display
         
@@ -1975,6 +1993,9 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
         # Clean up cargo text overlay
         if hasattr(self, 'cargo_text_overlay'):
             self.cargo_text_overlay.destroy()
+
+        if hasattr(self, 'vr_window'):
+            self.vr_window.close()
             
         # Clean up cargo monitor with enhanced resource management
         if hasattr(self, 'cargo_monitor'):

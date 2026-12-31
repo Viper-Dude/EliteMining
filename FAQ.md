@@ -15,6 +15,14 @@ Yes. All features work in standalone mode except automated mining sequence contr
 </details>
 
 <details>
+<summary><b>Does EliteMining work with VR?</b></summary>
+
+Partly. Spoken announcements and VoiceAttack commands should work in VR, but the text overlays show only on your monitor, not in the headset.
+
+From v5.9.4, EliteMining has a separate VR window (beta) that you can show in your headset with a tool such as Desktop+. See [Using EliteMining in VR](README.md#using-elitemining-in-vr-beta).
+</details>
+
+<details>
 <summary><b>How do I import the VoiceAttack profile?</b></summary>
 
 Open VoiceAttack → Profile → Import Profile. Select EliteMining-Profile.vap from the install folder.

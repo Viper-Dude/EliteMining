@@ -1,8 +1,6 @@
 # VR window: handoff
 
-Start a new session with: "Read docs/plans/VR_WINDOW_HANDOFF.md and start with step 1, the OBS test."
-
-Recommended model: Opus, high effort. Plan mode isn't needed.
+**Finished 31 Dec 2026.** Built, checked, tested by the user and committed for v5.9.4. Still a beta until VR players have confirmed it.
 
 ## Goal
 
@@ -15,17 +13,42 @@ Read first: `AGENTS.md`, `docs/UI_RULES.md`.
 ## Settled
 
 - The user agreed to build the VR window. A native SteamVR overlay is not part of this.
-- **The OBS test comes first.** If it fails, stop and report; don't build the window.
+- The OBS test passed on 31 Dec 2026, so the window can be built.
+- The VR window works when "Enable Text Overlay" is off (agreed 31 Dec 2026). See step 3 for what that includes.
+- The window title is "VR Mining Panel" (agreed 31 Dec 2026).
+- The user confirmed the model (Opus, high effort) and the start of the build, so don't ask again.
+- The background stays solid, and the window ignores the app's UI Scale: it has its own text size (agreed 31 Dec 2026).
 - The existing text and cargo overlays keep their look and behavior.
 - No new dependency. Windows only.
 - The user has no headset and knows no VR player yet. They will ask for testers when there is a beta, so the window stays marked as beta until VR players have confirmed it.
 
 ## Order of work
 
-1. OBS test with a throwaway window. Wait for the user's result.
-2. Correct the VR answer in the FAQ. This can be done whatever the test shows.
-3. Ask the two questions below.
-4. Build the window, then the check script and documentation.
+1. **Done 31 Dec 2026, passed.** OBS test with a throwaway window.
+2. **Done 31 Dec 2026.** Correct the VR answer in the FAQ.
+3. **Done 31 Dec 2026.** The user answered yes to both questions below.
+4. **Done 31 Dec 2026, not committed.** Window built and connected. See "Step 4: what was built".
+5. **Done 31 Dec 2026, not committed.** `scripts/check_vr_window.py` (23 checks, real windows, temporary settings) and the documentation. The checks were confirmed to fail on eight deliberate faults in a copy of the code.
+6. **Done 31 Dec 2026.** The user tested on a flat screen. Then move this file and `VR_AUDIT_HANDOFF.md` to `docs/archive/`, correct the links to them in the audit and its review, and commit once.
+
+## Step 4: what was built
+
+- **`app/vr_window.py`:** `VrWindow` (`app.vr_window`) plus the pure functions `fit_blocks`, `fit_text` and `prospector_block`. Every public method is wrapped by `_isolated`, which logs through `app._log_overlay_error_once` and carries on.
+- **Settings:** `vr_window_enabled`, `vr_window_text_size` and `vr_window_geometry`. Handlers are in `app_preferences.py`, the controls at the top of the Overlay page (Windows only).
+- **Shared code:** `cargo_text_lines()` in `overlays.py`, `_cargo_overlay_figures()` in `main.py`, `_enhanced_overlay_text()` in `prospector_overlay.py`, `_rank_overlay_prices()` and `vr_price_rows()` in `best_minerals_view.py`.
+- **Opening:** `_restore_window_geometry` calls `vr_window.apply` after 700 ms. `SetWindowPos` shows the window without activating it, behind the game when the game has focus.
+- **Clearing:** `set_system()` runs on `FSDJump`, `CarrierJump` and `Location`. A `Location` in the same system, or the first one after the start, clears nothing.
+- **Cargo block:** left out only until the game has reported any cargo. After that an empty hold shows as empty, as on the overlay.
+- **Too little room:** minerals, cargo rows and prices become "+3 more", longest block first. Headings, remaining share, content and core stay. A long station name is shortened before its system.
+
+**Tried so far, with isolated settings:**
+
+- The desktop cargo overlay text is the same as before for 7 holds in both languages. `scripts/fixtures/cargo_overlay_text.json` holds the text saved from the old code and `cargo_overlay_holds.py` the holds; use both in the check script.
+- Same window after content and text size changes; no tool window, layered or topmost style; geometry saved and restored; X turns the setting off, closing does not; late prices ignored; a jump clears old data.
+- `smoke_startup.py` passes with the window off and on. **Focus at app start:** the splash screen and main window take it from another program with the VR window off too. The VR window opened later and did not take it. Any lost focus at app start is therefore existing behavior and not part of this task.
+- `check_cargo_tracking.py` and `check_best_prices_view.py` pass. `check_settings.py` has 1 error (`_start_exit_watchdog` missing in a test stub) that also occurs in the committed code.
+
+**Not tried:** anything with the real game or a capture tool, the settings page on screen, and the 2-second refresh with real mining data.
 
 ## Step 1: OBS test
 
@@ -52,19 +75,26 @@ Tell the user before starting the script, because it opens windows on their scre
 | 5 fails | Continue, but tell players to pick the window again after a restart |
 | Any of 1 to 4 fails | Stop and report what failed |
 
+**Result, 31 Dec 2026 (Streamlabs Desktop 1.22.6, Windows 10 method):**
+
+- Steps 1 to 4 passed. As expected, the panel disappears from the capture while the panel itself is minimized, and returns when it is restored.
+- Step 5 passed only with **Window Match Priority** set to **Window title must match**. With the default, "Match title, otherwise find window of same type", Streamlabs switched to EliteMining's main window when the panel closed, and stayed there after the panel came back. Every Tk window has the same type (`TkTopLevel`), so the VR window and the main window will always be mixed up this way. Matching by executable should have the same problem, because both windows belong to `EliteMining.exe` (not tested).
+- The README section must therefore tell players to match by exact window title. How Desktop+, OpenKneeboard and ED Overlay Board match windows has not been checked.
+- **Focus, for step 4:** the test panel was created withdrawn and shown with `ShowWindow(hwnd, 4)`, yet it was the foreground window 3 seconds after the script started. The script had just opened its own main window, so this may not be caused by the call itself. Find out which before relying on that method.
+
 ## Step 2: FAQ
 
 - `wiki-content/Troubleshooting-&-FAQ.md:166-167` says "Yes, EliteMining fully supports VR mode. Text overlays position correctly and VoiceAttack commands work normally." Say instead that announcements and VoiceAttack should work in VR, but the text overlays show only on the monitor.
 - The README links to `FAQ.md` in the main folder, which says nothing about VR. Add the same answer there.
 - Mention the VR window only once it has been released.
 
-## Step 3: ask the user
+## Step 3: questions, both answered yes
 
-1. **Should the window work when "Enable Text Overlay" is off?** AGENTS.md makes that the master switch for every overlay. Recommended: yes, because VR players will want the desktop overlays off. A yes also means:
+1. **Should the window work when "Enable Text Overlay" is off?** AGENTS.md makes that the master switch for every overlay. **Yes**, because VR players will want the desktop overlays off. This also means:
    - Add the exception to that rule in AGENTS.md.
    - The voice commands that turn the text overlay on and off affect only the desktop overlays.
    - These options must stay usable while the VR window is on, even if the desktop overlays are off: cargo value, time to full, and in-system prices only. They are greyed out today (`_apply_overlay_enabled_state` and `_apply_cargo_line_state` in `app_preferences.py`).
-2. **Is "VR Mining Panel" fine as the window title?** Don't use "EliteMining" in it. The VoiceAttack profile sends commands to a target with that name, and a second window might receive them.
+2. **Is "VR Mining Panel" fine as the window title?** **Yes.** Don't use "EliteMining" in it. The VoiceAttack profile sends commands to a target with that name, and a second window might receive them.
 
 ## Window requirements
 
@@ -98,7 +128,7 @@ Three blocks, in this order. Leave out an empty block. When all are empty, show 
 2. **Cargo.** The same information as the cargo overlay, following its value and time-to-full options.
 3. **Auto Prices.** The system they were looked up for as a heading, then the top 5 minerals: mineral, price, station, and the station's system when it is a different one. Clear them on arrival in another system and when Auto Prices is turned off.
 
-## Where to connect it
+## Where it was connected (done)
 
 Line numbers are from v5.9.3, so search by name. Paths are in `app/`.
 
@@ -153,10 +183,11 @@ Also run `check_cargo_tracking.py`, `check_best_prices_view.py` and `check_setti
    - **Elite's Oculus mode:** the tools above don't work there. The headset's own option to pin a window may work, but is untested.
    - Say which setups are confirmed by players. At first that is none.
    - Do not minimize the VR window; it can sit behind the game.
+   - If the tool lets you choose how it finds the window, match the exact window title. Otherwise it may show EliteMining's main window after a restart.
    - Turn Auto-start and Auto-end on, and Prompt when full off. Saying "End mining" opens questions that need the mouse.
    - Ask VR players for feedback.
 2. **FAQ:** add the VR window to both answers.
-3. **Patch notes:** one sentence in the next version's file.
+3. **Patch notes:** one sentence in the next version's file. Done in `PATCHNOTES_v5.9.4.md`, which assumes the next version is 5.9.4. The release date there is still `[DATE]`: `update_version.py` doesn't fill it in when the file already exists.
 4. **ARCHITECTURE.md:** add the new module and update the verified revision.
 
 ## VR testers
