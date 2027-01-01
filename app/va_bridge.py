@@ -254,6 +254,14 @@ class VoiceAttackBridgeMixin:
                 if action == "BEST_MINING_SYSTEM":
                     self.switch_to_tab('hotspots_finder')
                     self.ring_finder._bm_show_view()
+                elif action == "NEAREST":
+                    # SEARCH:NEAREST:PLATINUM
+                    self.ring_finder._nearest_voice_search(parts[2])
+                elif action == "REPEAT":
+                    self.ring_finder._nearest_voice_repeat()
+                elif action in ("PLOT", "ROUTE"):
+                    # SEARCH:PLOT:2 plots in game, SEARCH:ROUTE:2 in the Route tab
+                    self.ring_finder._nearest_voice_plot(int(parts[2]), in_game=action == "PLOT")
 
             elif cmd_type == "BOOKMARK":
                 action = parts[1] if len(parts) > 1 else ""

@@ -440,9 +440,14 @@ class RouteTabChecks(unittest.TestCase):
                  patch("route_tab.is_game_focused", return_value=False), \
                  patch("route_tab.centered_info_dialog") as popup:
                 tab.plot_in_game("Paesia")
-            popup.assert_called_once_with(tab.app, t("context_menu.plot_in_game"), t(message))
-            self.assertEqual(focus.called, va_running)
-            worker.assert_not_called()
+                popup.assert_called_once_with(tab.app, t("context_menu.plot_in_game"), t(message))
+                self.assertEqual(focus.called, va_running)
+                worker.assert_not_called()
+                # A voice request gets the text instead of a popup over the game
+                notify = Mock()
+                tab.plot_in_game("Paesia", notify=notify)
+            notify.assert_called_once_with(t(message))
+            popup.assert_called_once()
 
     def test_plot_next_in_game_waits_for_game_focus(self):
         tab = ShipRouteTab.__new__(ShipRouteTab)

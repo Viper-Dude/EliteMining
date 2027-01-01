@@ -3,14 +3,20 @@
 
 ## New Features & Improvements
 
+- The new **Nearest** view on the Hotspots tab finds the nearest known hotspots for a mineral in Pristine rings.
+- Say "Find nearest Platinum", or any other hotspot mineral, to hear the nearest options and see them on the text overlay.
+- Say "Plot option two" to plot in the Galaxy Map, or "Plan route to option two" to use the Route tab.
 - Market price searches can finish a little faster.
 
 
-## Bug Fixes
+### Experimental Linux Support
+
+- The **Nearest** view works on Linux, but its voice commands, spoken answers, text overlay and **Plot in game** are not supported there.
 
 
+### Voiceattack Profile - update to v5.9.5
 
-### Voiceattack Profile
+- New commands: "Find nearest [mineral]", "Repeat results", "Plot option [1-5]" and "Plan route to option [1-5]".
 
 
 

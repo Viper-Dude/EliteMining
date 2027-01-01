@@ -1,11 +1,11 @@
 ============================================================
-  EliteMining v5.8.0 — VoiceAttack Profile Update
+  EliteMining v5.9.5 — VoiceAttack Profile Update
 ============================================================
 
-This release includes an updated VoiceAttack profile (v5.8.0).
+This release includes an updated VoiceAttack profile (v5.9.5).
 
 What's changed:
-
+- New commands: "Find nearest [mineral]", "Repeat results", "Plot option [1-5]" and "Plan route to option [1-5]".
 
 Keep the VoiceAttack profile option ticked on the next page to install the updated
 profile. Follow the app's profile update instructions to import it into VoiceAttack.

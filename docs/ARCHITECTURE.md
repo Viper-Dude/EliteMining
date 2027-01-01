@@ -1,6 +1,6 @@
 # EliteMining — Architecture
 
-How the application is built today, taken from the source code. Verified against revision `c1f1c41` (v5.9.1); Linux build, fonts and update check added on `linux-beta` after `9e4585f`; Discord sharing and the release steps updated after `5b6449c`; **Plot in game** added after `c540134`; EDData market source added after `40523dc`; VR window added after `e23474f`; EDData shared session added after `74b8e75`.
+How the application is built today, taken from the source code. Verified against revision `c1f1c41` (v5.9.1); Linux build, fonts and update check added on `linux-beta` after `9e4585f`; Discord sharing and the release steps updated after `5b6449c`; **Plot in game** added after `c540134`; EDData market source added after `40523dc`; VR window added after `e23474f`; EDData shared session added after `74b8e75`; Nearest view and its voice commands added after `2afa007`.
 
 This file covers structure and data flow. Rules live in [AGENTS.md](../AGENTS.md), PowerPlay lookup details in [ARCHITECTURE_NOTES.md](ARCHITECTURE_NOTES.md), VoiceAttack rules in [VOICEATTACK_RULES.md](VOICEATTACK_RULES.md) and the release workflow in [BUILD_RELEASE.md](BUILD_RELEASE.md).
 
@@ -66,7 +66,7 @@ Three large classes are assembled from mixins, one file per feature. A mixin sha
 |---|---|
 | Game files | `cargo_monitor.py`, `journal_reader.py`, `journal_parser.py`, `journal_catchup.py`, `file_watcher.py`, `market_handler.py` |
 | Sessions and reports | `session_lifecycle.py`, `session_reports.py`, `mining_statistics.py`, `asteroid_log.py`, `reports_tab.py`, `report_details_view.py`, `report_analysis.py`, `mining_charts.py`, `mining_card_*.py`, `mining_missions*.py` |
-| Hotspots Finder | `ring_finder_*.py`, `best_minerals_view.py` (Best Prices), `best_mining_view.py` (Where to Mine), `acquisition_view.py`, `merit_miner_view.py`, `surface_mining_view.py` |
+| Hotspots Finder | `ring_finder_*.py`, `best_minerals_view.py` (Best Prices), `best_mining_view.py` (Where to Mine), `acquisition_view.py`, `merit_miner_view.py`, `surface_mining_view.py`, `nearest_view.py` (Nearest, and its voice replies), `nearest_search.py` (its search order and result list) |
 | Market | `marketplace_api.py`, `commodity_market_tab.py`, `multi_mineral_tab.py`, `cargo_sell_planner.py`, `commodity_catalog.py` |
 | Systems and routes | `system_finder_api.py`, `star_systems_tab.py`, `system_tracking.py`, `system_info_cache.py`, `route_planner.py`, `route_tab.py`, `distance_calculator_tab.py`, `edsm_*.py` |
 | Fleet carrier and commander | `fleet_carrier_*.py`, `carrier_names.py`, `commander_tab.py`, `commander_data.py` |
@@ -104,7 +104,7 @@ Three large classes are assembled from mixins, one file per feature. A mixin sha
 Communication uses text files in `Variables/`:
 
 - **App → VoiceAttack:** settings, fire groups, route values, session summary and `soundPath_<event>`.
-- **VoiceAttack → app:** `eliteMiningCommand.txt` (checked every 250 ms, then cleared), `soundTrigger.txt` (every 300 ms), and changed settings files (every 500 ms).
+- **VoiceAttack → app:** `eliteMiningCommand.txt` (checked every 250 ms, then cleared), `soundTrigger.txt` (every 300 ms), and changed settings files (every 500 ms). The `SEARCH:NEAREST`, `REPEAT`, `PLOT` and `ROUTE` commands are answered with speech and on the text overlay from `nearest_view.py`.
 - The app can also run `VoiceAttack.exe -command "Plot next waypoint"`, passing the file that holds the system: `routeNextSystem.txt` from the Route tab, `routePlotSystem.txt` from **Plot in game** in the table menus.
 
 **Profile updates:** `va_profile_update.py` reads the player's bindings through `va_profile_reader.exe`, merges them into the shipped `.vap`, and the player imports the result in VoiceAttack.

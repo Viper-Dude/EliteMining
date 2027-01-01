@@ -125,7 +125,7 @@ Without the EliteAPI plugin enabled, game integration won't work.
 
 Check for overlapping bindings in Elite Dangerous. VoiceAttack uses your in-game keyboard bindings through EliteAPI. If two controls that are active at the same time share a key, a command can trigger the wrong action or stop partway through.
 
-For example, if **Plot next waypoint** opens the Galaxy Map and moves the camera without entering a system, check whether **UI Panel Up** and **UI Panel Right** share keys with **Galaxy Cam Translate Forward** and **Galaxy Cam Translate Right**. Keep your panel bindings and assign the camera controls unused keys under **Options → General Controls → Galaxy Map**, then try the command again. If your panel keys are **W** and **D**, **Shift+W** and **Shift+D** are possible alternatives for the camera controls.
+For example, if **Plot next waypoint**, **Plot option** or **Plot in game** opens the Galaxy Map and moves the camera without entering a system, check whether **UI Panel Up** and **UI Panel Right** share keys with **Galaxy Cam Translate Forward** and **Galaxy Cam Translate Right**. Keep your panel bindings and assign the camera controls unused keys under **Options → General Controls → Galaxy Map**, then try again. If your panel keys are **W** and **D**, **Shift+W** and **Shift+D** are possible alternatives for the camera controls.
 </details>
 
 <details>

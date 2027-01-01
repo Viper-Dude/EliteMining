@@ -47,6 +47,7 @@ from acquisition_view import AcquisitionMixin
 from merit_miner_view import MeritMinerMixin
 from best_mining_view import BestMiningMixin
 from surface_mining_view import SurfaceMiningMixin
+from nearest_view import NearestMixin
 from ring_edit_dialogs import RingEditDialogsMixin
 from ring_finder_actions import RingFinderActionsMixin
 from ring_finder_ui import RingFinderUiMixin
@@ -127,7 +128,7 @@ class ToolTip:
 from column_visibility_helper import ColumnVisibilityMixin
 
 
-class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, MeritMinerMixin, BestMiningMixin, SurfaceMiningMixin, RingEditDialogsMixin, RingFinderActionsMixin, RingFinderUiMixin, RingFinderAutoMixin, RingFinderSaveMixin,
+class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, MeritMinerMixin, BestMiningMixin, SurfaceMiningMixin, NearestMixin, RingEditDialogsMixin, RingFinderActionsMixin, RingFinderUiMixin, RingFinderAutoMixin, RingFinderSaveMixin,
                  ColumnVisibilityMixin):
     """Mining hotspot finder with EDDB API integration"""
     
@@ -1906,7 +1907,8 @@ class RingFinder(RingFinderSearchMixin, BestMineralsMixin, AcquisitionMixin, Mer
         for name, frame, search in (('best_mining', '_bm_frame', '_bm_on_search'),
                                     ('acquisition', '_acq_frame', '_acq_on_search'),
                                     ('merit_miner', '_mm_frame', '_mm_on_search'),
-                                    ('surface_mining', '_sm_frame', '_sm_on_search')):
+                                    ('surface_mining', '_sm_frame', '_sm_on_search'),
+                                    ('nearest', '_nearest_frame', '_nearest_on_search')):
             if view == name and getattr(self, frame, None) is not None:
                 getattr(self, search)()
                 return

@@ -618,9 +618,10 @@ class RingFinderUiMixin:
              ('best_mining', t('ring_finder.view_where_to_mine')),
              ('acquisition', t('ring_finder.view_acquisition')),
              ('merit_miner', t('ring_finder.view_merit_miner')),
-             ('surface_mining', t('ring_finder.view_surface_mining'))],
+             ('surface_mining', t('ring_finder.view_surface_mining')),
+             ('nearest', t('ring_finder.view_nearest'))],
             self._results_view_var, bg=_cb_bg, **view_switch_style(_cb_theme, scaled_font, scaled_px),
-            scale=scaled_px(100) / 100, gap=scaled_px(4))
+            scale=scaled_px(100) / 100, gap=scaled_px(4), fit_labels=True)
         results_view_switch.pack(side="left")
         results_info.pack(side="left", padx=(8, 0))
         ToolTip(results_info, t('ring_finder.right_click_help'))
@@ -631,7 +632,8 @@ class RingFinderUiMixin:
             'best_mining': t('ring_finder.view_where_to_mine_tooltip'),
             'acquisition': t('ring_finder.view_acquisition_tooltip'),
             'merit_miner': t('ring_finder.view_merit_miner_tooltip'),
-            'surface_mining': t('ring_finder.view_surface_mining_tooltip')})
+            'surface_mining': t('ring_finder.view_surface_mining_tooltip'),
+            'nearest': t('ring_finder.view_nearest_tooltip')})
         # Runs after the switch's own click handler has set the view
         results_view_switch.bind('<Button-1>', lambda e: self._on_results_view_click(), add='+')
         self._results_header = results_header
@@ -963,6 +965,7 @@ class RingFinderUiMixin:
         self._build_merit_miner_view(results_frame, _cb_bg, tree_bg, tree_fg)
         self._build_best_mining_view(results_frame, _cb_bg, _cb_select, tree_bg, tree_fg)
         self._build_surface_mining_view(results_frame, _cb_bg, _cb_select, tree_bg, tree_fg)
+        self._build_nearest_view(results_frame, _cb_bg, tree_bg, tree_fg)
         self._results_view_var.trace_add('write', lambda *_: self._apply_results_view())
         
         # Configure style for the treeview to allow tag colors

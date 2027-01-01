@@ -793,7 +793,7 @@ class RingFinderSearchMixin:
             log.error(f"[SPANSH] System name resolution failed: {e}")
             return None
     
-    def _search_spansh_with_filters(self, reference_system: str, material_filter: str | tuple[str, ...], specific_material: str, max_distance: float, max_results: int, reference_coords, ring_type_only: bool = False, is_cancelled=None, stop_at_limit: bool = False) -> List[Dict]:
+    def _search_spansh_with_filters(self, reference_system: str, material_filter: str | tuple[str, ...], specific_material: str, max_distance: float, max_results: int, reference_coords, ring_type_only: bool = False, is_cancelled=None, stop_at_limit: bool = False, on_error=None, timeout: float = 30, reserve_level: str = None) -> List[Dict]:
         """Search Spansh API with proper filters for hotspot fallback (EDMC approach)
 
         Args:
@@ -809,6 +809,9 @@ class RingFinderSearchMixin:
                 current page instead of waiting for the whole sweep to finish.
             stop_at_limit: If True, stop paging once max_results rings are collected. Results are
                 sorted by distance, so these are the closest ones.
+            on_error: optional callable given the exception when a request fails. The caller
+                then reports progress and failures itself: the Hotspots result line is left alone.
+            timeout: seconds to wait for each page
 
         Returns:
             List of hotspot-format dicts compatible with _update_results
@@ -817,8 +820,9 @@ class RingFinderSearchMixin:
         import time
         
         # Update status to show Spansh search is starting
-        self.parent.after(0, lambda: self.status_var.set(t('ring_finder.spansh_querying'))
-                          if self.parent.winfo_exists() and not (is_cancelled and is_cancelled()) else None)
+        if on_error is None:
+            self.parent.after(0, lambda: self.status_var.set(t('ring_finder.spansh_querying'))
+                              if self.parent.winfo_exists() and not (is_cancelled and is_cancelled()) else None)
         
         # Rows from pages already fetched are kept if a later page fails
         hotspots = []
@@ -868,6 +872,8 @@ class RingFinderSearchMixin:
             # Add ring type filter (both modes) - only if specific type selected
             if ring_types:
                 filters['rings'] = [{'type': list(ring_types)}]
+            if reserve_level:
+                filters['reserve_level'] = {'value': [reserve_level]}
             
             # Every search pages until Max Distance (or enough rings): one page of a specific
             # mineral in one ring type can end far short of the radius in dense regions.
@@ -896,7 +902,7 @@ class RingFinderSearchMixin:
                     break
 
                 # Update status message for pagination (especially for "All Minerals" searches)
-                if page_num > 0:
+                if page_num > 0 and on_error is None:
                     progress_msg = t('ring_finder.spansh_fetching_page').format(page=page_num + 1, total=max_pages)
                     self.parent.after(0, lambda msg=progress_msg: self.status_var.set(msg)
                                       if self.parent.winfo_exists() and not (is_cancelled and is_cancelled()) else None)
@@ -916,7 +922,7 @@ class RingFinderSearchMixin:
                     'https://spansh.co.uk/api/bodies/search',
                     json=payload,
                     headers=headers,
-                    timeout=30
+                    timeout=timeout
                 )
                 response.raise_for_status()
                 data = response.json()
@@ -956,17 +962,23 @@ class RingFinderSearchMixin:
             
             return hotspots
             
-        except requests.exceptions.Timeout:
+        except requests.exceptions.Timeout as e:
             print("[SPANSH] Request timed out")
-            self.parent.after(0, lambda: self.status_var.set(t('ring_finder.spansh_timeout'))
-                              if not (is_cancelled and is_cancelled()) else None)
+            if on_error is None:
+                self.parent.after(0, lambda: self.status_var.set(t('ring_finder.spansh_timeout'))
+                                  if not (is_cancelled and is_cancelled()) else None)
+            else:
+                on_error(e)
             # Update status: Spansh is offline/timing out
             self.parent.after(0, lambda: self._update_spansh_status("offline"))
             return hotspots
         except requests.exceptions.RequestException as e:
             log.error(f"[SPANSH] API error: {e}")
-            self.parent.after(0, lambda: self.status_var.set(t('ring_finder.spansh_error'))
-                              if not (is_cancelled and is_cancelled()) else None)
+            if on_error is None:
+                self.parent.after(0, lambda: self.status_var.set(t('ring_finder.spansh_error'))
+                                  if not (is_cancelled and is_cancelled()) else None)
+            else:
+                on_error(e)
             # Update status: Spansh has errors
             self.parent.after(0, lambda: self._update_spansh_status("offline"))
             return hotspots
@@ -974,6 +986,8 @@ class RingFinderSearchMixin:
             log.error(f"[SPANSH] Unexpected error: {e}")
             import traceback
             traceback.print_exc()
+            if on_error is not None:
+                on_error(e)
             return hotspots
     
     def _spansh_bodies_to_hotspots(self, results, ring_type_english, ring_type_only, specific_material, reference_coords):
@@ -1275,11 +1289,11 @@ class RingFinderSearchMixin:
             
             return combined_results
     
-    def _search_user_database_first(self, reference_system: str, material_filter: str | tuple[str, ...], specific_material: str, max_distance: float, max_results: int = None, is_cancelled=None, reference_coords=None) -> List[Dict]:
+    def _search_user_database_first(self, reference_system: str, material_filter: str | tuple[str, ...], specific_material: str, max_distance: float, max_results: int = None, is_cancelled=None, reference_coords=None, ignore_search_filters: bool = False) -> List[Dict]:
         """Search user database first for confirmed hotspots, return results in _update_results compatible format"""
         try:
             # Get user database hotspots
-            user_hotspots = self._get_user_database_hotspots(reference_system, material_filter, specific_material, max_distance, is_cancelled=is_cancelled, reference_coords=reference_coords)
+            user_hotspots = self._get_user_database_hotspots(reference_system, material_filter, specific_material, max_distance, is_cancelled=is_cancelled, reference_coords=reference_coords, ignore_search_filters=ignore_search_filters)
             
             if not user_hotspots:
                 return []
@@ -1500,8 +1514,12 @@ class RingFinderSearchMixin:
             log.error(f"Error cleaning ring name: {e}")
             return full_ring_name
 
-    def _get_user_database_hotspots(self, reference_system: str, material_filter: str | tuple[str, ...], specific_material: str, max_distance: float, is_cancelled=None, reference_coords=None) -> List[Dict]:
-        """Search user database for hotspots - pure user database approach without EDSM"""
+    def _get_user_database_hotspots(self, reference_system: str, material_filter: str | tuple[str, ...], specific_material: str, max_distance: float, is_cancelled=None, reference_coords=None, ignore_search_filters: bool = False) -> List[Dict]:
+        """Search user database for hotspots - pure user database approach without EDSM
+
+        ignore_search_filters: search all systems, whatever the last Hotspots search had
+        ticked (Favourites Only, Mined Only).
+        """
         ring_types = self._ring_filter_values(material_filter)
         try:
             import sqlite3
@@ -1567,7 +1585,7 @@ class RingFinderSearchMixin:
                 
                 # Get systems within range for optimization if we have reference coordinates
                 systems_in_range = None
-                favourites_search = getattr(self, '_favourites_search', False)
+                favourites_search = not ignore_search_filters and getattr(self, '_favourites_search', False)
                 if reference_coords and max_distance < 1000 and not favourites_search:
                     # coord_cache receives coordinates looked up for rows that have none, so the
                     # per-row loop below uses (and saves) them without further lookups.
@@ -1580,7 +1598,7 @@ class RingFinderSearchMixin:
                     systems_in_range = [row[0] for row in cursor.fetchall()]
                     if not systems_in_range:
                         return []
-                mined_systems = getattr(self, '_mined_search_systems', None)
+                mined_systems = None if ignore_search_filters else getattr(self, '_mined_search_systems', None)
                 if mined_systems is not None:
                     mined_set = set(mined_systems)
                     systems_in_range = ([s for s in systems_in_range if s in mined_set]

@@ -1,22 +1,10 @@
-﻿What's new in EliteMining v5.9.4
+﻿What's new in EliteMining v5.9.5
 
 New Features & Improvements
-
-New: VR Window (Beta)
-The new VR window is made for showing your mining data inside your VR headset. It has your last prospector result, cargo and Auto Prices in large text, and you place it in your cockpit with a tool such as Desktop+.
-- Turn it on with Show the VR window in Settings > Overlay (Windows only).
-- Prices appear only when Auto-Search and Auto Prices are turned on.
-- You can resize the window and choose its text size.
-- It works with Enable Text Overlay off, and always stays visible: the options that hide the text overlays don't affect it.
-- Don't minimize it, or it disappears from the headset.
-- The setup guide is under Using EliteMining in VR in the README.
-No VR player has tested it yet. If you play in VR, please tell us on Discord what works and what doesn't, with your headset and the tool you used.
+- The new Nearest view on the Hotspots tab finds the nearest known hotspots for a mineral in Pristine rings.
+- Say "Find nearest Platinum", or any other hotspot mineral, to hear the nearest options and see them on the text overlay.
+- Say "Plot option two" to plot in the Galaxy Map, or "Plan route to option two" to use the Route tab.
+- Market price searches can finish a little faster.
 
 Experimental Linux Support
-EliteMining is still available on Linux as an experimental beta. It has been developed and tested using WSL, but has not yet been tested on a native Linux desktop alongside Elite Dangerous.
-Current limitations:
-- No VoiceAttack support.
-- Sound and voice announcements are unavailable.
-- In-game overlays and the VR window are unavailable.
-I'm relying on feedback from Linux users to improve compatibility. Please report issues in the existing Discord beta channel using the [LINUX] prefix, including your Linux distribution and how you run Elite Dangerous.
-The Windows version remains a regular release.
+- The Nearest view works on Linux, but its voice commands, spoken answers, text overlay and Plot in game are not supported there.

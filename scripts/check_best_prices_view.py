@@ -170,7 +170,8 @@ class ViewSwitchTests(unittest.TestCase):
         cls = load_methods('app/ring_finder.py', 'RingFinder', {'_search_active_view'})
         for view, frame, search in (('best_mining', '_bm_frame', '_bm_on_search'),
                                     ('acquisition', '_acq_frame', '_acq_on_search'),
-                                    ('merit_miner', '_mm_frame', '_mm_on_search')):
+                                    ('merit_miner', '_mm_frame', '_mm_on_search'),
+                                    ('nearest', '_nearest_frame', '_nearest_on_search')):
             finder = cls()
             finder._results_view_var = Var(view)
             setattr(finder, frame, object())

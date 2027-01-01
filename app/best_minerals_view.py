@@ -1096,21 +1096,24 @@ class BestMineralsMixin:
 
     def _apply_results_view(self):
         """Show the hotspot table, the Best Prices, Where to Mine, Acquisition, Merit
-        Miner or Surface Mining view, each with its own Columns button."""
+        Miner, Surface Mining or Nearest view, each with its own Columns button."""
         from config import scaled_px
         view = self._results_view_var.get()
         acq_frame = getattr(self, '_acq_frame', None)
         mm_frame = getattr(self, '_mm_frame', None)
         bm_frame = getattr(self, '_bm_frame', None)
         sm_frame = getattr(self, '_sm_frame', None)
+        nearest_frame = getattr(self, '_nearest_frame', None)
         if ((view == 'acquisition' and acq_frame is None) or (view == 'merit_miner' and mm_frame is None)
-                or (view == 'best_mining' and bm_frame is None) or (view == 'surface_mining' and sm_frame is None)):
+                or (view == 'best_mining' and bm_frame is None) or (view == 'surface_mining' and sm_frame is None)
+                or (view == 'nearest' and nearest_frame is None)):
             view = 'hotspots'
         # Only the shown view's Columns button and result line are packed
         columns = {name: getattr(self, attr, None) for name, attr in (
             ('hotspots', '_columns_btn'), ('best_prices', '_bp_columns_btn'),
             ('best_mining', '_bm_columns_btn'), ('acquisition', '_acq_columns_btn'),
-            ('merit_miner', '_mm_columns_btn'), ('surface_mining', '_sm_columns_btn'))}
+            ('merit_miner', '_mm_columns_btn'), ('surface_mining', '_sm_columns_btn'),
+            ('nearest', '_nearest_columns_btn'))}
         for button in columns.values():
             if button is not None:
                 button.pack_forget()
@@ -1121,13 +1124,15 @@ class BestMineralsMixin:
             status.pack_forget()
         if view != 'best_prices':
             self._bp_close_extra_picker()
-        for frame in (self._hotspots_tree_frame, self._bp_frame, acq_frame, mm_frame, bm_frame, sm_frame):
+        for frame in (self._hotspots_tree_frame, self._bp_frame, acq_frame, mm_frame, bm_frame, sm_frame, nearest_frame):
             if frame is not None:
                 frame.pack_forget()
         if view == 'best_prices':
             self._bp_frame.pack(fill="both", expand=True)
         elif view == 'surface_mining':
             sm_frame.pack(fill="both", expand=True)
+        elif view == 'nearest':
+            nearest_frame.pack(fill="both", expand=True)
         elif view == 'acquisition':
             acq_frame.pack(fill="both", expand=True)
         elif view == 'merit_miner':
@@ -1139,10 +1144,11 @@ class BestMineralsMixin:
                 status.pack(side="bottom", anchor="w", padx=5, pady=(0, 2))
             self._hotspots_tree_frame.pack(fill="both", expand=True, padx=5, pady=(5, 2))
         if getattr(self, '_rf_search_frame', None) is not None:
-            self._lock_hotspot_filters(view in ('best_mining', 'acquisition', 'merit_miner', 'surface_mining'))
+            self._lock_hotspot_filters(view in ('best_mining', 'acquisition', 'merit_miner', 'surface_mining',
+                                                'nearest'))
 
     def _lock_hotspot_filters(self, locked: bool):
-        """Where to Mine, Acquisition, Merit Miner and Surface Mining use only the Reference
+        """Where to Mine, Acquisition, Merit Miner, Surface Mining and Nearest use only the Reference
         System, so the other Hotspots filters are greyed out while one of them is shown.
         Each gets back the exact state it had, because rules such as Mined Only or Ring
         Search keep some of them greyed."""

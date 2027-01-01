@@ -9,7 +9,7 @@ import tkinter as tk
 import types
 import unittest
 import xml.etree.ElementTree as ET
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,6 +99,13 @@ class VoiceAttackProfileChecks(unittest.TestCase):
             self.assertEqual(actions[indices[-1]].findtext('ActionType'), 'ConditionEnd')
             self.assertEqual([int(actions[index].findtext('ConditionPairing')) for index in indices],
                              indices[1:] + indices[:1])
+
+    def test_nearest_profile_phrase_lists_every_mineral(self):
+        from nearest_view import SPOKEN_MINERALS
+        profile = ET.parse(next((ROOT / 'Voiceattack Profile').glob('EliteMining v*-Profile.vap')))
+        phrase = next(text for text in profile.iterfind('.//CommandString') if text.text.startswith('Find nearest ['))
+        spoken = phrase.text.removeprefix('Find nearest [').removesuffix(']').upper().split(';')
+        self.assertEqual(sorted(spoken), sorted(SPOKEN_MINERALS))
 
 
 class VoiceAttackChecks(unittest.TestCase):
@@ -231,6 +238,21 @@ class VoiceAttackChecks(unittest.TestCase):
         self.app._execute_va_command('BOOKMARK:ADD')
         self.assertEqual(calls, ['bookmarks', {'system': 'Sol', 'body': 'Sol A 1 A Ring'}])
 
+    def test_nearest_commands_call_the_ring_finder(self):
+        finder = self.app.ring_finder = Mock()
+        self.app.switch_to_tab = Mock()
+        for command, expected in (
+            ('SEARCH:NEAREST:Low Temperature Diamonds', call._nearest_voice_search('LOW TEMPERATURE DIAMONDS')),
+            ('SEARCH:REPEAT', call._nearest_voice_repeat()),
+            ('SEARCH:PLOT:2', call._nearest_voice_plot(2, in_game=True)),
+            ('SEARCH:ROUTE:5', call._nearest_voice_plot(5, in_game=False)),
+        ):
+            with self.subTest(command=command):
+                finder.reset_mock()
+                self.app._execute_va_command(command)
+                self.assertEqual(finder.mock_calls, [expected])
+        self.app.switch_to_tab.assert_not_called()
+
     def test_app_profile_commands_write_matching_actions(self):
         profiles = list((ROOT / 'Voiceattack Profile').glob('EliteMining v*-Profile.vap'))
         self.assertEqual(len(profiles), 1, profiles)
@@ -241,6 +263,8 @@ class VoiceAttackChecks(unittest.TestCase):
             'TAB:STATISTICS': 'Show mining statistics', 'TAB:MISSIONS': 'Show mining missions',
             'SEARCH:BEST_MINING_SYSTEM': 'Find best mining system',
             'BOOKMARK:ADD': 'Bookmark this location',
+            'SEARCH:REPEAT': 'Repeat results', 'SEARCH:PLOT:{CMDSEGMENT:1}': 'Plot option [1..5]',
+            'SEARCH:ROUTE:{CMDSEGMENT:1}': 'Plan route to option [1..5]',
         }
         for action, phrase in phrases.items():
             commands = [command for command in profile.findall('.//Command')
@@ -249,6 +273,8 @@ class VoiceAttackChecks(unittest.TestCase):
             command = commands[0]
             self.assertIn(phrase, [part.strip() for part in command.findtext('CommandString').split(';')])
             self.assertEqual(command.findtext('Category'), 'EliteMining App Commands')
+            tags = [element.tag for element in command]
+            self.assertEqual(tags, [tag for tag in COMMAND_ELEMENT_ORDER if tag in tags])
             if action not in ('SIDEBAR:HIDE', 'SIDEBAR:SHOW'):
                 self.assertEqual(command.findtext('keyValue'), '0')
             self.assertEqual(command.findtext('UseSpokenPhrase'), 'true')

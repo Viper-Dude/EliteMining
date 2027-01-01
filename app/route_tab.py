@@ -65,8 +65,8 @@ class RouteTab(ttk.Frame):
         self.sub_notebook.select(self.ship)
         self.ship.plot_to_system(destination, source_view=source_view, second=second, sold_first=sold_first)
 
-    def plot_in_game(self, system):
-        self.ship.plot_in_game(system)
+    def plot_in_game(self, system, notify=None):
+        self.ship.plot_in_game(system, notify)
 
 
 class ShipRouteTab(ttk.Frame, RouteTableMixin):
@@ -489,17 +489,19 @@ class ShipRouteTab(ttk.Frame, RouteTableMixin):
             self._publish_route_progress()
             self._focus_game_and_plot("routeNextSystem", self._show_plot_warning)
 
-    def plot_in_game(self, system):
-        """Plot to system in the Galaxy Map from another tab, without touching the active route."""
+    def plot_in_game(self, system, notify=None):
+        """Plot to system in the Galaxy Map from another tab, without touching the active route.
+        notify gets the text when it can't; without it, a popup shows it."""
         if not system:
             return
+        notify = notify or self._show_plot_popup
         # Checked before switching to the game, so the popup doesn't open on top of it.
         if not VAProcessManager.is_running():
-            self._show_plot_popup(t("route.voiceattack_required"))
+            notify(t("route.voiceattack_required"))
             return
         # Own file, so the next waypoint of a route being followed stays as it is.
         self.app._write_var_text("routePlotSystem", system)
-        self._focus_game_and_plot("routePlotSystem", self._show_plot_popup)
+        self._focus_game_and_plot("routePlotSystem", notify)
 
     def _show_plot_popup(self, text):
         centered_info_dialog(self.app, t("context_menu.plot_in_game"), text)

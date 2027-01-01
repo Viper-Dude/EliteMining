@@ -6,6 +6,7 @@ Add one row per review. Count a finding as real only after confirming it in the 
 
 | Date | Task | Real findings (worst one) | False positives | Review tokens | Missed bugs found later |
 |------|------|---------------------------|-----------------|---------------|-------------------------|
+| 1 Jan 2027 | Nearest search stage 2 (threading, VoiceAttack commands) | 1 (searching text said "nearest" instead of "nearest known") | 0; 3 more were already fixed, known or unaffected | 189k | |
 
 ## Result
 

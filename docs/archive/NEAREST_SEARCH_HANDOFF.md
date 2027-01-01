@@ -1,8 +1,8 @@
 # Nearest mining location search — handoff
 
-Status: scope and all decisions approved 1 January 2027. Nothing implemented. Stage 0 (user test) comes first.
+Status: finished on 1 January 2027 for v5.9.5, not committed yet. The user tested the installed build in game: all tests passed, including "Plot option two". Plotting first failed because W and D were shared between the UI Panel and Galaxy Map camera keys; separate camera keys fixed it (see FAQ.md). Follow-up: [SELL_CARGO_VOICE_HANDOFF.md](../plans/SELL_CARGO_VOICE_HANDOFF.md), also for v5.9.5.
 
-Target release: confirm with the user (v5.9.5 is dated 1 January 2027).
+Target release: v5.9.5 (confirmed by the user).
 
 Recommended model: stage 1 Sonnet, high effort (well specified, no UI or threading). Stage 2 Opus, high effort (threading, VoiceAttack contract, several components). No Plan mode: this file is the plan. Start a fresh chat between stages.
 
@@ -35,6 +35,8 @@ If stage 0 fails, fix plotting before stage 2. Stage 1 can go ahead either way.
 ### Search
 
 - One ring per system: the one with the most hotspots of the mineral. List the systems nearest first.
+- Pristine rings only, for every mineral (user, 1 January 2027). Spansh filters on it too; a ring whose reserve neither source knows is left out.
+- Platinum: Metallic rings only, never Metal Rich (user, 1 January 2027; `RING_TYPE_FOR_MINERAL`). Other minerals search every ring type. No spoken ring type for now.
 - Three results by default: one constant, passed to the search as an argument.
 - Search both sources in this order:
   1. Search local data and reduce it to one ring per system.
@@ -55,9 +57,9 @@ If stage 0 fails, fix plotting before stage 2. Stage 1 can go ahead either way.
 
 - A seventh view in the Hotspots view buttons, always visible. This replaces the earlier idea of showing it only once there are results, because players without VoiceAttack need it to start a search.
 - It has a mineral dropdown, a Find button, the table and a result line with the mineral, the start system and whether only local data was used.
-- Columns: option number, system, distance, ring, hotspots, reserve, LS. The option number stays with its row when the table is sorted.
+- Columns: option number, system, distance, ring, ring type, hotspots, reserve, LS. The option number stays with its row when the table is sorted.
 - Right-click: **Plot in game** and **Plot in Route tab**, as in the other views.
-- Voice results appear here too. A voice search doesn't switch tabs or views and doesn't change Hotspots filters or results.
+- Voice results appear here too. A voice search opens the Hotspots tab and this view, and doesn't change Hotspots filters or results. A help line under the table lists the voice commands.
 
 ### Voice commands
 
@@ -74,7 +76,7 @@ If stage 0 fails, fix plotting before stage 2. Stage 1 can go ahead either way.
 ### Replies
 
 - Only voice requests are spoken and shown on the overlay. A search started in the app shows its results in the view only.
-- Speech leaves out system names: "Option one, 32 light years, three hotspots." The overlay lists the names.
+- Speech leaves out system names: "Option one, 32 light years, metallic ring, three hotspots." An unknown ring type is left out. The overlay lists the names.
 - Each of these gets a short reply: searching, no results in range, local data only, current system unknown, no results yet, still searching, option not in the list, plotting failed.
 - Example for a missing option: "There is no option four. Choose one to three."
 
@@ -83,6 +85,50 @@ If stage 0 fails, fix plotting before stage 2. Stage 1 can go ahead either way.
 - Speech uses the player's voice and volume through `announcer.say()`. There is no general on/off switch for the app's speech.
 - **Voice Feedback** (VoiceAttack tab, `toggle_vars["Voice Feedback"]`) also controls these replies: when it is off they are not spoken, and the overlay still shows them. Check it only where these replies are spoken, not in `announcer.say()`, so prospector announcements and all other sounds stay as they are.
 - Overlay: "Enable Text Overlay" controls it. It also follows the normal display time and the "hide in supercruise" and session rules, with no exemption like Auto Prices has.
+
+## Done: open the Nearest view on a voice search
+
+Agreed and built on 1 January 2027, in `_nearest_voice_search()`. Script-checked only.
+
+- "Find nearest ..." opens the Hotspots tab and its Nearest view, like "Find best mining system" does (`SEARCH:BEST_MINING_SYSTEM` branch in `app/va_bridge.py`: `switch_to_tab('hotspots_finder')`, then `_bm_show_view()`). Hotspots filters and results stay unchanged.
+- Only for the search command. "Repeat results" and "Plot option" were not discussed: leave them.
+- A mineral that isn't recognised should not switch anything.
+- The user rebuilds; the patch notes must not be edited while the build runs.
+
+## Stage 1 result
+
+- `app/nearest_search.py`: `find_nearest(finder, mineral, system, count, is_cancelled)` returns `(rows, local_only)`. `NearestResults` holds the list: `start()`, `is_newest()`, `finish()`, and `option(n)`, which gives `'searching'`, `'no_results'` or `'not_listed'`.
+- `ring_finder_search.py`: `on_error` and `timeout` on the Spansh search, `ignore_search_filters` on the local search. Defaults behave as before.
+- Spansh timed live on 1 January 2027: 0.7–0.8 s. Nearest reads one page only, with a 10 s timeout.
+- `scripts/check_nearest_search.py` passes (15), as do the ring finder, search stop, view, route planner and VoiceAttack checks.
+
+For stage 2:
+
+- `mineral` is the English database name ("Void Opals", "Low Temperature Diamonds").
+- Rows are the normal search rows: `distance` is text, Spansh `ring` names include the system name, and an unknown `reserve` is `''` or `'-'`.
+- Pass `is_cancelled=lambda: not results.is_newest(number)`, and wait for `db_ready` in the worker as `_search_worker()` does.
+- The Voice Feedback check from the list under Checks is still to write.
+- `EliteMining v5.8.0-Profile.vap` was replaced on 1 January 2027 and checked against the committed one: same 309 commands, but it has joystick bindings (28 commands), keyboard shortcuts (19) and a changed Reset Headtracker command (Left Alt+F12 to TrackIR instead of a mouse click). Other action changes are editor numbering and captions. Settled with the user: build stage 2 on this file. The Reset Headtracker change is intentional (their own command and a TrackIR example), and `scripts/VA Profile/clear_keybinds.py` removes the bindings when a new profile version ships.
+
+## Stage 2 result
+
+- `app/nearest_view.py` has the view, the worker, and the spoken and overlay replies. The `SEARCH` branch in `va_bridge.py` only calls it. `plot_in_game()` takes a `notify` function.
+- `find_nearest()` got an optional `coords`, so a voice search uses the journal's position when no database knows the system.
+- The seventh button made the view row too wide: it clipped the Columns button. `SegmentedSelector` got `fit_labels`, used only by this switch, so each button is as wide as its own text.
+- The four commands were added to the v5.8.0 profile, after "Find best mining system". The file has no BOM, and neither does the committed one.
+- Patch notes are in v5.9.5.
+- The profile is now `EliteMining v5.9.5-Profile.vap` (checked: 313 commands, the four new ones included), and `VA_PROFILE_VERSION` is set to 5.9.5.
+
+Checked with scripts, and in an isolated copy of the app with the network blocked: the commands reach the view, and Hotspots stays unchanged (before the voice search opened the view). Not checked: VoiceAttack itself, speech, the overlay over the game, and plotting.
+
+### Stage 2 test (user)
+
+1. Re-import the profile. Say "Find nearest Platinum". If nothing happens, look in the app log for "unknown mineral": then `{CMDSEGMENT:1}` is not filled in by the Write Text action.
+2. Say "Find nearest LTD" and "Find nearest Low Temperature Diamonds".
+3. Say "Plot option two", then "Plan route to option one".
+4. Say "Plot option five" with three results: it should name the valid options.
+5. Say "Find hotspots" and "Find best mining system": both must still do their own job.
+6. Turn Voice Feedback off and repeat step 1: overlay only.
 
 ## Findings
 
@@ -142,7 +188,7 @@ Local searches took 0.05–0.3 s at 50–200 LY around Sol (measured November 20
 4. Repeat while following a route from the Route tab. Its next stop must stay the same.
 5. Repeat while docked.
 
-Result: not tested yet.
+Result: passed on 1 January 2027, as part of the stage 2 test.
 
 ## Checks
 

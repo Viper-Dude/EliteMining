@@ -320,7 +320,7 @@ All FSD Jump Sequence settings above are saved as part of ship presets.
 
 ### Voice Feedback
 
-Plays a sound or spoken voice for mining events, such as starting or resetting the mining sequence. Pick a sound set and a female or male voice per event, or use a computer voice instead.
+Plays a sound or spoken voice for mining events, such as starting or resetting the mining sequence. Pick a sound set and a female or male voice per event, or use a computer voice instead. Turning Voice Feedback off also silences the spoken answers to "Find nearest"; the text overlay still shows them.
 
 <img src="https://github.com/Viper-Dude/EliteMining/blob/main/Screenshot/voice_feedback.png" width="900"><br>
 
@@ -356,6 +356,7 @@ The Hotspots tab is an advanced mining search tool. Search saved hotspots and Sp
 - **Best Minerals to Mine** — Right-click a ring or system and choose **Show Best Prices** to compare sell prices for its hotspot minerals. The prices appear in the **Best Prices** view of the search results; switch back with **Hotspots**. Use **+ Add Minerals** to include minerals without hotspots, such as Osmium.
 - **Auto Prices** — With Auto-Search enabled, fetch prices after arriving in a system with known hotspots and switch the results to **Best Prices**. They switch back to Hotspots after the Auto Prices display time unless you use the app (turn this off with **Return to Hotspots**). Use **Auto Options > Auto Prices Options** to choose in-system prices or [overlay results](#text-overlay).
 - **Where to Mine** — Click the **Where to Mine** view of the search results to list the nearest mining systems around the Reference System, nearest first, with the best sell price for their hotspot minerals. **Sell Within** sets how far from each mining system the buyer may be.
+- **Nearest** — Pick a mineral in the **Nearest** view and click **Find** to list the three nearest systems with known hotspots for it, measured from the Reference System, with the best ring in each and its ring type. Only Pristine rings are listed, and Platinum only in Metallic rings. It always searches local data and Spansh, up to 200 LY. With VoiceAttack, say "Find nearest Platinum" to open this view and search from your current system, then "Plot option two". See [App Control](#app-control).
 - **Find Acquisition Systems** — Right-click a Fortified/Stronghold system and choose **Show Acquisition Systems**, or select one and click **Acquisition**, to list nearby Unoccupied systems buying the minerals mined there in the **Acquisition** view of the search results. Pick one mineral in the view to check only that one. The view says when the system belongs to another power. See [PowerPlay Merit Mining](#powerplay-merit-mining).
 - **Merit Miner** — Pick your power and a mineral, then click **Search** in the **Merit Miner** view. It lists the nearest Fortified or Stronghold systems of your power with hotspots for that mineral, measured from the Reference System, and the best-paying Unoccupied system within 20 ly (Fortified) or 30 ly (Stronghold) to sell it for merits, with station, pad, demand and price. Your power is read from your game journal each time you log in; you can also pick it in the view. Right-click a result and choose **Show All Buyers** to see every buyer near that system in the **Acquisition** view.
 - **Inara check** — Double-click a system in any search results view to open it on Inara. If Inara has newer PowerPlay information, the app saves it and shows it; Merit Miner and Acquisition mark results that no longer earn merits.
@@ -1013,6 +1014,10 @@ Configure how many times the laser mining extra sequence runs:
 | Show sidebar | Show Ship Presets and Cargo Monitor |
 | Swap sidebar panels | Swap Ship Presets and Cargo Monitor while the sidebar is visible |
 | Find best mining system | Show the Where to Mine view on the Hotspots tab |
+| Find nearest [mineral] | Open the Nearest view, find the nearest known hotspots in Pristine rings from your current system and hear up to three numbered options with distance, ring type and hotspots; the [text overlay](#text-overlay) also shows their names. Works with all 13 hotspot minerals; "LTD" also works |
+| Repeat results | Hear and see the options again |
+| Plot option [1–5] | Plot to that option in the Galaxy Map |
+| Plan route to option [1–5] | Plot to that option in the Route tab |
 | Bookmark this location | Open the bookmark dialog with the current system and body filled in |
 | Plot next waypoint | Plot the next system of your planned route in the Galaxy Map |
 
