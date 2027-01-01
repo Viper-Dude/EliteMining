@@ -5,7 +5,7 @@
 This release includes an updated VoiceAttack profile (v5.9.5).
 
 What's changed:
-- New commands: "Find nearest [mineral]", "Where can I sell my cargo", "Repeat results", "Plot option [1-5]" and "Plan route to option [1-5]".
+- New commands: "Find nearest [mineral]", "Where can I sell my cargo", "Repeat results", "Plot option [1-3]" and "Plan route to option [1-3]".
 
 Keep the VoiceAttack profile option ticked on the next page to install the updated
 profile. Follow the app's profile update instructions to import it into VoiceAttack.

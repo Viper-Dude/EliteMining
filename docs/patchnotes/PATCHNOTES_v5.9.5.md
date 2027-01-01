@@ -22,7 +22,7 @@
 
 ### Voiceattack Profile - update to v5.9.5
 
-- New commands: "Find nearest [mineral]", "Where can I sell my cargo", "Repeat results", "Plot option [1-5]" and "Plan route to option [1-5]".
+- New commands: "Find nearest [mineral]", "Where can I sell my cargo", "Repeat results", "Plot option [1-3]" and "Plan route to option [1-3]".
 
 
 

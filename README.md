@@ -1019,8 +1019,8 @@ Configure how many times the laser mining extra sequence runs:
 | Find nearest [mineral] | Open the Nearest view, find the nearest known hotspots in Pristine rings from your current system and hear up to three numbered options with distance, ring type and hotspots; the [text overlay](#text-overlay) also shows their names. Works with all 13 hotspot minerals; "LTD" also works |
 | Where can I sell my cargo | Open [Sell My Hold](#sell-my-hold), search from your current system and hear up to three numbered options with the estimated payout and distance; the [text overlay](#text-overlay) also shows stations and price age. "Sell my cargo" also works |
 | Repeat results | Hear and see the options from the last search again, hotspots or buyers |
-| Plot option [1–5] | Plot to that option from the last search in the Galaxy Map; with two stops, to the first one |
-| Plan route to option [1–5] | Plot to that option from the last search in the Route tab, through both stops if it has two |
+| Plot option [1–3] | Plot to that option from the last search in the Galaxy Map; with two stops, to the first one |
+| Plan route to option [1–3] | Plot to that option from the last search in the Route tab, through both stops if it has two |
 | Bookmark this location | Open the bookmark dialog with the current system and body filled in |
 | Plot next waypoint | Plot the next system of your planned route in the Galaxy Map |
 
