@@ -514,6 +514,11 @@ class ShipRouteTab(ttk.Frame, RouteTableMixin):
         self.app._show_notice(self.notice, text, fg=self.colors["warning"])
 
     def _focus_game_and_plot(self, command, notify, on_sent=None):
+        # The VoiceAttack command does nothing, without saying so, unless it starts from the cockpit view.
+        # Checked before switching to the game, so the player sees the message.
+        if self.cargo.is_game_panel_open():
+            notify(t("route.close_game_panel"))
+            return
         focus_game_window()
         # Windows may finish activating the game after the foreground request returns.
         self.after(150, lambda: self._dispatch_plot_command(command, notify, on_sent))

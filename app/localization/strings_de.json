@@ -109,6 +109,7 @@
     "copy_next": "Nächstes System kopieren",
     "plot_in_game": "Im Spiel ansteuern",
     "game_focus_required": "Öffne Elite Dangerous und bringe das Spiel in den Vordergrund.",
+    "close_game_panel": "Schließe im Spiel zuerst die Karte, das Panel oder das Stationsmenü.",
     "voiceattack_required": "Starte VoiceAttack mit aktiviertem EliteAPI-Plugin.",
     "copy_after_jump": "Nächstes System automatisch kopieren",
     "clear": "Löschen",

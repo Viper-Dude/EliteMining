@@ -804,6 +804,14 @@ class CargoMonitor:
         except Exception:
             log.exception("Status.json check failed")
     
+    def is_game_panel_open(self):
+        """Whether the game shows a map, side panel or station menu. False when Status.json can't tell."""
+        try:
+            with open(self.status_json_path, 'r') as f:
+                return bool(json.load(f).get("GuiFocus"))
+        except (OSError, ValueError):
+            return False
+
     def read_status_json_cargo(self):
         """Read current cargo weight from Status.json (real-time data)"""
         try:

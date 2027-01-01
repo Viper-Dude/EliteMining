@@ -374,6 +374,7 @@ class RouteTabChecks(unittest.TestCase):
     def test_plot_next_in_game_uses_the_current_waypoint_file(self):
         tab = ShipRouteTab.__new__(ShipRouteTab)
         tab.app = Mock(vars_dir=str(Path("Development copy") / "Variables"))
+        tab.cargo = Mock(**{"is_game_panel_open.return_value": False})
         tab.planner = Mock(active_route={"stops": STOPS, "current_index": 0, "off_route": False})
         tab.after = Mock()
         with patch("route_tab.threading.Thread") as worker, \
@@ -402,6 +403,7 @@ class RouteTabChecks(unittest.TestCase):
             tab = ShipRouteTab.__new__(ShipRouteTab)
             tab.app = Mock(vars_dir=folder)
             tab.app._write_var_text = lambda name, text: (Path(folder) / f"{name}.txt").write_text(text)
+            tab.cargo = Mock(**{"is_game_panel_open.return_value": False})
             tab.copy_after_jump = Mock(**{"get.return_value": True})
             tab.planner = Mock(active_route={"stops": STOPS, "current_index": 0, "off_route": False})
             tab.after = lambda delay, callback: callback()
@@ -432,6 +434,7 @@ class RouteTabChecks(unittest.TestCase):
     def test_plot_in_game_shows_a_popup_when_it_cannot_plot(self):
         tab = ShipRouteTab.__new__(ShipRouteTab)
         tab.app = Mock(vars_dir="Variables")
+        tab.cargo = Mock(**{"is_game_panel_open.return_value": False})
         tab.after = lambda delay, callback: callback()
         for va_running, message in ((False, "route.voiceattack_required"), (True, "route.game_focus_required")):
             with patch.object(VAProcessManager, "is_running", return_value=va_running), \
@@ -448,6 +451,26 @@ class RouteTabChecks(unittest.TestCase):
             notify.assert_called_once_with(t(message))
             on_sent.assert_not_called()
             popup.assert_called_once()
+
+    def test_plotting_is_refused_while_a_game_panel_is_open(self):
+        tab = ShipRouteTab.__new__(ShipRouteTab)
+        tab.cargo = CargoMonitor.__new__(CargoMonitor)
+        tab.after = lambda delay, callback: callback()
+        with tempfile.TemporaryDirectory() as folder, patch("route_tab.is_game_focused", return_value=True):
+            status = Path(folder) / "Status.json"
+            tab.cargo.status_json_path = str(status)
+            # No file, no GuiFocus (main menu) and a half-written file must not block plotting
+            for content, refused in ((None, False), ('{"GuiFocus":0}', False), ('{"Flags":0}', False),
+                                     ('{"GuiFo', False), ('{"GuiFocus":6}', True), ('{"GuiFocus":5}', True)):
+                if content is not None:
+                    status.write_text(content)
+                notify, on_sent = Mock(), Mock()
+                with self.subTest(content=content), patch("route_tab.threading.Thread") as worker, \
+                     patch("route_tab.focus_game_window") as focus:
+                    tab._focus_game_and_plot("((Plot selected system))", notify, on_sent)
+                    self.assertEqual((focus.called, worker.called), (not refused, not refused))
+                    self.assertEqual(notify.call_args_list, [call(t("route.close_game_panel"))] if refused else [])
+                    on_sent.assert_not_called()
 
     def test_plot_next_in_game_waits_for_game_focus(self):
         tab = ShipRouteTab.__new__(ShipRouteTab)

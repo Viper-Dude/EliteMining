@@ -109,6 +109,7 @@
     "copy_next": "Copy next system",
     "plot_in_game": "Plot next system in game",
     "game_focus_required": "Open Elite Dangerous and bring it to the foreground.",
+    "close_game_panel": "Close the map, panel or station menu in the game first.",
     "voiceattack_required": "Start VoiceAttack with EliteAPI enabled.",
     "copy_after_jump": "Copy next system automatically",
     "clear": "Clear",
