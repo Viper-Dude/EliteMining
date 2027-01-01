@@ -18,6 +18,14 @@
 - On long tasks, starting a fresh chat between stages is mandatory (`/clear` in Claude Code, `/new` in Codex): stop at a suitable point (code compiles, nothing half-edited), update the task's handoff file, and give a one-line prompt to paste afterwards. Small follow-ups that fit in the current chat need no stop.
 - When the chat ends, save lasting decisions and open issues to memory or docs, without duplicates and only in authorized files.
 
+## Subagents
+
+- Implement directly by default.
+- High-risk changes (threading, DB writes, shared config, VoiceAttack contracts): by default, one independent, read-only agent reviews the diff before you report done. Skip it only for trivial edits such as a log message or comment. Log each review in [docs/plans/SUBAGENT_REVIEW_TRIAL.md](docs/plans/SUBAGENT_REVIEW_TRIAL.md); after about five, give the user a keep, change or drop recommendation.
+- Optional, without asking, when the benefit outweighs the extra usage: a read-only search agent for broad investigations, or an implementation agent for well-isolated work with few dependencies on existing code. Give it its scope, its files and the project rules that apply.
+- Never let agents, or you and an agent, edit overlapping files at the same time.
+- You stay responsible: read delegated diffs, confirm findings in the code and run the checks yourself.
+
 ## Validation
 
 - Scale checks to risk, not patch size: `py_compile` for small changes, the matching check scripts for fixes, and failure-path checks for DB, threading or shared config changes.

@@ -1,6 +1,6 @@
 # EliteMining — Architecture
 
-How the application is built today, taken from the source code. Verified against revision `c1f1c41` (v5.9.1); Linux build, fonts and update check added on `linux-beta` after `9e4585f`; Discord sharing and the release steps updated after `5b6449c`; **Plot in game** added after `c540134`; EDData market source added after `40523dc`; VR window added after `e23474f`.
+How the application is built today, taken from the source code. Verified against revision `c1f1c41` (v5.9.1); Linux build, fonts and update check added on `linux-beta` after `9e4585f`; Discord sharing and the release steps updated after `5b6449c`; **Plot in game** added after `c540134`; EDData market source added after `40523dc`; VR window added after `e23474f`; EDData shared session added after `74b8e75`.
 
 This file covers structure and data flow. Rules live in [AGENTS.md](../AGENTS.md), PowerPlay lookup details in [ARCHITECTURE_NOTES.md](ARCHITECTURE_NOTES.md), VoiceAttack rules in [VOICEATTACK_RULES.md](VOICEATTACK_RULES.md) and the release workflow in [BUILD_RELEASE.md](BUILD_RELEASE.md).
 
@@ -146,7 +146,7 @@ Development data lives in `app/`. Installed data lives in the `app` folder under
 | GitHub | Update check at startup | Opens the browser; the app does not download or run installers. Linux looks for the newest release, pre-releases included, that holds a Linux archive |
 | Discord | Sharing a mining card | Only when the player clicks Share: copies the card image and opens the channel in the Discord app, or the browser without it. The app sends nothing and holds no webhook |
 
-- **Market searches** query Ardent, EDData, Spansh and the local EDDN cache in parallel, keep the newest price per station, and save results back to the cache. If one source fails, the others are still used. EDData runs in its own thread pool, and a search waits at most 1 s for it after the others are done.
+- **Market searches** query Ardent, EDData, Spansh and the local EDDN cache in parallel, keep the newest price per station, and save results back to the cache. If one source fails, the others are still used. EDData runs in its own thread pool over a shared session that keeps connections open (a dropped one is retried once), and a search waits at most 1 s for it after the others are done.
 - **Service status** in the footer lists Ardent and EDData separately, but market data counts as offline only when neither answers.
 - **PowerPlay** merges the app's own records with the EDSM file; the newest wins.
 - `api_uploader.py` is off by default, and nothing currently sends new sessions through it.

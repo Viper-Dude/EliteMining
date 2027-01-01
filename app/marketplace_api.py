@@ -10,6 +10,7 @@ from service_status import tracked_request
 from version import __version__
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import List, Dict, Optional
+from urllib3.exceptions import ReadTimeoutError
 
 _system_coords_cache: Dict[str, object] = {}  # module-level coord cache, keyed by casefolded name
 _source_column_ready: set = set()  # cache paths already checked for the source column
@@ -28,6 +29,22 @@ _short_cache_key_locks: Dict[tuple, object] = {}
 
 # EDData requests run here instead of in each search's own pool, so a search can leave a slow one behind
 _eddata_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="eddata")
+_eddata_session = requests.Session()  # keeps connections open between requests
+_eddata_session.mount("https://", requests.adapters.HTTPAdapter(pool_maxsize=8))
+
+
+def _eddata_get(url, **kwargs):
+    """GET over a kept-open connection. The server may have closed it since the last
+    request, so a dropped connection is tried once more; a timeout is not."""
+    try:
+        return _eddata_session.get(url, **kwargs)
+    except requests.ConnectTimeout:
+        raise
+    except requests.ConnectionError as e:
+        # requests reports a timeout while reading the body as a ConnectionError
+        if e.args and isinstance(e.args[0], ReadTimeoutError):
+            raise
+        return _eddata_session.get(url, **kwargs)
 
 
 def _short_cached(key: tuple, fetch, is_cancelled=None, cache_empty=False):
@@ -781,7 +798,7 @@ class MarketplaceAPI:
                 import urllib.parse
                 url = "https://www.edsm.net/api-v1/system?systemName={}&showCoordinates=1".format(
                     urllib.parse.quote(system_name))
-                r = requests.get(url, timeout=15, headers={"User-Agent": "EliteMining/5.1.3"})
+                r = requests.get(url, timeout=15, headers={"User-Agent": f"EliteMining/{__version__}"})
                 r.raise_for_status()
                 coords = r.json().get('coords', {})
                 if coords:
@@ -1020,7 +1037,7 @@ class MarketplaceAPI:
             return None
         pause = MarketplaceAPI.EDDATA_PAUSE_SECONDS
         try:
-            r = tracked_request('eddata', requests.get, f"{MarketplaceAPI.EDDATA_URL}{path}",
+            r = tracked_request('eddata', _eddata_get, f"{MarketplaceAPI.EDDATA_URL}{path}",
                                 params=params, headers=MarketplaceAPI.EDDATA_HEADERS, timeout=5)
             if r.status_code == 404:  # system it hasn't seen yet
                 return []
@@ -1695,7 +1712,7 @@ class MarketplaceAPI:
                         response = requests.get(
                             'https://www.edsm.net/api-v1/systems',
                             params=[('systemName[]', name) for name in names] + [('showCoordinates', 1)],
-                            headers={'User-Agent': 'EliteMining/5.1.3'}, timeout=15)
+                            headers={'User-Agent': f'EliteMining/{__version__}'}, timeout=15)
                         if response.status_code == 429:
                             retry_after = response.headers.get('Retry-After')
                             try:

@@ -91,16 +91,17 @@ class ServiceStatusChecks(unittest.TestCase):
             self.assertEqual(MarketplaceAPI._fetch_ardent('/test', {}), [])
 
     def test_each_market_service_reports_its_own_failure(self):
-        for service, fetch in (('ardent', MarketplaceAPI._fetch_ardent), ('eddata', MarketplaceAPI._fetch_eddata)):
+        for service, fetch, get in (('ardent', MarketplaceAPI._fetch_ardent, 'requests.get'),
+                                    ('eddata', MarketplaceAPI._fetch_eddata, '_eddata_session.get')):
             with self.subTest(service=service), \
-                    patch('marketplace_api.requests.get', side_effect=requests.Timeout()):
+                    patch('marketplace_api.' + get, side_effect=requests.Timeout()):
                 self.callback.reset_mock()
                 fetch('/test', {})
                 self.callback.assert_called_once_with(service, 'offline')
 
     def test_unknown_system_and_rate_limit_count_as_an_answer(self):
         for status in (404, 429):
-            with self.subTest(status=status), patch('marketplace_api.requests.get', return_value=self.response(status)):
+            with self.subTest(status=status), patch('marketplace_api._eddata_session.get', return_value=self.response(status)):
                 self.callback.reset_mock()
                 MarketplaceAPI._eddata_paused_until = 0.0
                 MarketplaceAPI._fetch_eddata('/test', {})

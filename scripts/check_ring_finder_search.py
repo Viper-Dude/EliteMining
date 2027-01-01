@@ -990,7 +990,7 @@ class SpanshNameLookupTests(unittest.TestCase):
                 raise self.answer
             return self.answer
         NameLookup._resolve_spansh_system_name.__globals__.update(
-            tracked_request=request, log=logging.getLogger('name-lookup-test'))
+            tracked_request=request, log=logging.getLogger('name-lookup-test'), __version__='test')
 
     def test_answer_is_reused_for_any_capitalization(self):
         self.assertEqual(self.finder._resolve_spansh_system_name('hip 21750'), 'HIP 21750')

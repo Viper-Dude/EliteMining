@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import requests
+from urllib3.exceptions import ReadTimeoutError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app'))
@@ -280,6 +281,8 @@ class EDDataTests(unittest.TestCase):
         self.coords = stack.enter_context(patch.object(MarketplaceAPI, '_get_system_coords', return_value=(1, 2, 3)))
         self.backfill = stack.enter_context(patch.object(MarketplaceAPI, '_backfill_eddn_cache'))
         stack.enter_context(patch('marketplace_api.requests.get', side_effect=self.get))
+        stack.enter_context(patch('marketplace_api._eddata_session.get', side_effect=self.get))
+        self.status = stack.enter_context(patch('service_status.status_callback'))
 
     def get(self, url, params=None, headers=None, timeout=None):
         source = 'eddata' if url.startswith(MarketplaceAPI.EDDATA_URL) else 'ardent'
@@ -382,6 +385,31 @@ class EDDataTests(unittest.TestCase):
                 self.assertAlmostEqual(MarketplaceAPI._eddata_paused_until - time.monotonic(), seconds, delta=2)
                 self.assertEqual([r['marketId'] for r in MarketplaceAPI.search_buyers('Platinum', 'Sol')], [1])
                 self.assertEqual(len(self.asked('eddata')), 1)
+
+    def test_dropped_connection_is_retried_once(self):
+        import time
+        dropped = requests.ConnectionError('closed')
+        for failures, asked, paused in (([dropped], 2, False), ([dropped, dropped], 2, True),
+                                        ([requests.ReadTimeout()], 1, True), ([requests.ConnectTimeout()], 1, True),
+                                        ([requests.ConnectionError(ReadTimeoutError(None, None, 'slow body'))], 1, True)):
+            with self.subTest(failures=failures):
+                self.calls.clear()
+                self.status.reset_mock()
+                MarketplaceAPI._eddata_paused_until = 0.0
+                left = list(failures)
+                def reply(url):
+                    if left:
+                        raise left.pop(0)
+                    return [market(1)]
+                self.replies['eddata'] = reply
+                rows = MarketplaceAPI._fetch_eddata('/x', {})
+                self.assertEqual(rows and [r['marketId'] for r in rows], None if paused else [1])
+                self.assertEqual(len(self.asked('eddata')), asked)
+                self.status.assert_called_once_with('eddata', 'offline' if paused else 'online')
+                if paused:
+                    self.assertAlmostEqual(MarketplaceAPI._eddata_paused_until - time.monotonic(), 60, delta=2)
+                else:
+                    self.assertEqual(MarketplaceAPI._eddata_paused_until, 0.0)
 
     def test_unknown_system_is_asked_for_once_and_does_not_pause(self):
         self.replies['eddata'] = lambda url: 404

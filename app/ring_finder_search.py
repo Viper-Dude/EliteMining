@@ -12,6 +12,7 @@ from typing import Dict, List, Optional
 
 import requests
 from service_status import tracked_request
+from version import __version__
 
 try:
     from localization import t
@@ -775,7 +776,7 @@ class RingFinderSearchMixin:
         try:
             url = 'https://spansh.co.uk/api/systems/field_values/system_names'
             params = {'q': candidate}
-            headers = {'User-Agent': 'EliteMining/4.79', 'Accept': 'application/json'}
+            headers = {'User-Agent': f'EliteMining/{__version__}', 'Accept': 'application/json'}
 
             response = tracked_request('spansh', requests.get, url, params=params, headers=headers, timeout=10)
             if response.status_code != 200:
@@ -2013,7 +2014,7 @@ class RingFinderSearchMixin:
             }
 
             response = tracked_request('edsm', requests.get, url, params=params, timeout=10,
-                                       headers={"User-Agent": "EliteMining/5.1.3"})
+                                       headers={"User-Agent": f"EliteMining/{__version__}"})
             
             if response.status_code == 200:
                 data = response.json()

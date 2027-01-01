@@ -150,7 +150,8 @@ class BackendStopTests(unittest.TestCase):
         _short_cache_key_locks.clear()
 
     def test_stopped_searches_do_not_start_requests(self):
-        with patch('requests.get') as get, patch('requests.post') as post:
+        with patch('requests.get') as get, patch('requests.post') as post, \
+                patch('marketplace_api._eddata_session.get') as eddata_get:
             for api in (MarketplaceAPI.search_buyers, MarketplaceAPI.search_sellers):
                 self.assertEqual(api('Platinum', 'Sol', is_cancelled=lambda: True), [])
             for api in (MarketplaceAPI.search_buyers_galaxy_wide, MarketplaceAPI.search_sellers_galaxy_wide):
@@ -159,6 +160,7 @@ class BackendStopTests(unittest.TestCase):
             self.assertEqual(SystemFinderAPI.search_material_traders('Sol', 'Raw', is_cancelled=lambda: True), [])
             get.assert_not_called()
             post.assert_not_called()
+            eddata_get.assert_not_called()
 
     def test_edsm_fill_sends_no_request_after_stop(self):
         from edsm_integration import EDSMIntegration

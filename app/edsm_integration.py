@@ -21,6 +21,8 @@ import sqlite3
 from typing import Dict, List, Optional, Tuple
 import urllib.parse
 
+from version import __version__
+
 
 class EDSMIntegration:
     """
@@ -71,7 +73,7 @@ class EDSMIntegration:
 
             print(f"[EDSM] Querying: {system_name}")
 
-            response = requests.get(url, timeout=self.TIMEOUT, headers={"User-Agent": "EliteMining/5.1.3 (+https://github.com/Viper-Dude/EliteMining)"})
+            response = requests.get(url, timeout=self.TIMEOUT, headers={"User-Agent": f"EliteMining/{__version__} (+https://github.com/Viper-Dude/EliteMining)"})
 
             if response.status_code == 200:
                 data = response.json()

@@ -14,10 +14,12 @@ from threading import Thread
 import sqlite3
 import os
 
+from version import __version__
+
 log = logging.getLogger("EliteMining.MarketplaceFinder")
 
 # EDSM's Cloudflare blocks default python-requests UA with 403
-EDSM_HEADERS = {"User-Agent": "EliteMining/5.1.3 (+https://github.com/Viper-Dude/EliteMining)"}
+EDSM_HEADERS = {"User-Agent": f"EliteMining/{__version__} (+https://github.com/Viper-Dude/EliteMining)"}
 
 from column_visibility_helper import ColumnVisibilityMixin
 
