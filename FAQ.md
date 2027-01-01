@@ -25,7 +25,7 @@ From v5.9.4, EliteMining has a separate VR window (beta) that you can show in yo
 <details>
 <summary><b>How do I import the VoiceAttack profile?</b></summary>
 
-Open VoiceAttack → Profile → Import Profile. Select EliteMining-Profile.vap from the install folder.
+In VoiceAttack, click the small arrow next to the profile buttons and choose **Import Profile**. Select EliteMining-Profile.vap from the install folder.
 
 **Note:** Starting with v4.75, the profile is in XML format. You'll need to reconfigure your keybinds one time after importing.
 </details>
@@ -42,7 +42,7 @@ EliteMining will automatically detect when a new VoiceAttack profile is availabl
 **Manual Method:**
 If you prefer to do it manually:
 1. Open VoiceAttack
-2. Right-click your EliteMining profile → Export Profile
+2. Select your EliteMining profile at the top, click the small arrow next to the profile buttons and choose **Export Profile**
 3. Save as type: **"VoiceAttack Profile Expanded as XML (*.vap)"**
 4. Save with a descriptive name (e.g., `EliteMining-Backup.vap`)
 5. Install the update

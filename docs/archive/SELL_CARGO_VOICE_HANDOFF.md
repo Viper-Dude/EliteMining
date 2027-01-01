@@ -1,12 +1,16 @@
 # "Where can I sell my cargo?" voice command and plotting replies — handoff
 
-Status: agreed on 1 January 2027, ready to start.
+Status: built and reviewed on 1 January 2027, all checks pass. The user tested the installed build in VoiceAttack and the game: all tests passed.
 
-The user finished testing the earlier v5.9.5 features on 1 January 2027 and all tests passed, so this can start. Background: [NEAREST_SEARCH_HANDOFF.md](../archive/NEAREST_SEARCH_HANDOFF.md).
+The user finished testing the earlier v5.9.5 features on 1 January 2027 and all tests passed, so this can start. Background: [NEAREST_SEARCH_HANDOFF.md](NEAREST_SEARCH_HANDOFF.md).
 
 Target release: v5.9.5 (settled by the user, not the next release).
 
 Recommended model: Opus, high effort (threading, VoiceAttack contract, several components). No Plan mode: this file is the plan.
+
+## Found in the user's test (1 January 2027)
+
+"Plot option one" after a cargo search plotted to the first jump of the route planned earlier. The app picked the right buyer, but the path sent with `-PassedText` arrived empty in VoiceAttack (2.2.0.9), so "Plot next waypoint" read `routeNextSystem.txt`. **Plot in game** had the same fault since v5.9.3. Fixed with the internal command `((Plot selected system))`, which reads `routePlotSystem.txt`. Tested this way: plan a route first, then plot a buyer, a hotspot and a right-click **Plot in game**; each must go to its own system.
 
 ## Goal
 
@@ -36,7 +40,9 @@ Example: "Option 1, about 45 million credits, 38 light years."
 - Same rules as the other replies: Voice Feedback off silences the speech, and the overlay follows its own settings.
 - Say it only when plotting really starts. If it can't start, only the reason is given, never both.
 
-## Proposals to confirm with the user at the start
+## Proposals
+
+All settled on 1 January 2027 as written. One stop and Quick sale share a number when they are the same plan, and the system name is shown but not spoken.
 
 1. **Phrase:** "Where can I sell my cargo", with "Sell my cargo" as a second phrase. Command text: `SEARCH:SELL`.
 2. **Reference system:** put the current system in the Sell My Hold field, as its **Use Current System** button does. The field is saved, so this replaces the system the player had typed. The table and the spoken answer then always match.
@@ -48,7 +54,7 @@ Example: "Option 1, about 45 million credits, 38 light years."
 
 ## Findings
 
-Line numbers are from the uncommitted working tree of 1 January 2027, on top of `2afa007`.
+Line numbers are from before the work started (`852e8de`).
 
 | What | Where |
 |---|---|

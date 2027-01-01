@@ -4,7 +4,6 @@ import logging
 import threading
 from datetime import datetime
 from itertools import chain
-from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
 
@@ -57,16 +56,17 @@ class RouteTab(ttk.Frame):
 
     def plot_sale_route(self, systems, sold_first):
         first, *remaining = systems
-        self.plot_to_system(first, source_view="sell_hold", second=remaining[0] if remaining else None,
-                            sold_first=sold_first)
+        return self.plot_to_system(first, source_view="sell_hold", second=remaining[0] if remaining else None,
+                                   sold_first=sold_first)
 
     def plot_to_system(self, destination, *, source_view, second=None, sold_first=0):
+        """Returns the reason when plotting can't start, else None."""
         self.app.notebook.select(self)
         self.sub_notebook.select(self.ship)
-        self.ship.plot_to_system(destination, source_view=source_view, second=second, sold_first=sold_first)
+        return self.ship.plot_to_system(destination, source_view=source_view, second=second, sold_first=sold_first)
 
-    def plot_in_game(self, system, notify=None):
-        self.ship.plot_in_game(system, notify)
+    def plot_in_game(self, system, notify=None, on_sent=None):
+        self.ship.plot_in_game(system, notify, on_sent)
 
 
 class ShipRouteTab(ttk.Frame, RouteTableMixin):
@@ -400,17 +400,21 @@ class ShipRouteTab(ttk.Frame, RouteTableMixin):
         self._plot(self.source.get().strip(), self.destination.get().strip(), cargo=self._route_cargo())
 
     def plot_to_system(self, destination, *, source_view, second=None, sold_first=0):
-        if not self.search.running:
-            self._plot(self._current_system().strip(), destination, second=second,
-                       sold_first=sold_first, source_view=source_view)
+        if self.search.running:
+            return t("route.plot_busy")
+        return self._plot(self._current_system().strip(), destination, second=second,
+                          sold_first=sold_first, source_view=source_view)
 
     def _plot(self, source, destination, *, cargo=None, second=None, sold_first=0, source_view="route"):
+        """Returns the reason when plotting can't start, else None."""
+        def refuse(text):
+            self.app._show_notice(self.notice, text, fg=self.colors["warning"])
+            return text
+
         if not source or not destination:
-            self.app._show_notice(self.notice, t("route.enter_systems"), fg=self.colors["warning"])
-            return
+            return refuse(t("route.enter_systems"))
         if self.planner.plot_running:
-            self.app._show_notice(self.notice, t("route.plot_busy"), fg=self.colors["warning"])
-            return
+            return refuse(t("route.plot_busy"))
         loadout = self.cargo.latest_loadout
         if cargo is None:
             cargo = self.cargo.current_cargo
@@ -428,8 +432,7 @@ class ShipRouteTab(ttk.Frame, RouteTableMixin):
             second_form = (build_route_form(loadout, destination, second, max(0, cargo - sold_first), **options)
                            if second else None)
         except (ValueError, KeyError):
-            self.app._show_notice(self.notice, t("route.ship_unavailable"), fg=self.colors["warning"])
-            return
+            return refuse(t("route.ship_unavailable"))
         for autocomplete in self._autocomplete:
             autocomplete.hide()
 
@@ -487,11 +490,12 @@ class ShipRouteTab(ttk.Frame, RouteTableMixin):
     def _plot_next_in_game(self):
         if self._next_system():
             self._publish_route_progress()
-            self._focus_game_and_plot("routeNextSystem", self._show_plot_warning)
+            self._focus_game_and_plot("Plot next waypoint", self._show_plot_warning)
 
-    def plot_in_game(self, system, notify=None):
+    def plot_in_game(self, system, notify=None, on_sent=None):
         """Plot to system in the Galaxy Map from another tab, without touching the active route.
-        notify gets the text when it can't; without it, a popup shows it."""
+        notify gets the text when it can't; without it, a popup shows it. on_sent runs once
+        VoiceAttack has the command."""
         if not system:
             return
         notify = notify or self._show_plot_popup
@@ -501,7 +505,7 @@ class ShipRouteTab(ttk.Frame, RouteTableMixin):
             return
         # Own file, so the next waypoint of a route being followed stays as it is.
         self.app._write_var_text("routePlotSystem", system)
-        self._focus_game_and_plot("routePlotSystem", notify)
+        self._focus_game_and_plot("((Plot selected system))", notify, on_sent)
 
     def _show_plot_popup(self, text):
         centered_info_dialog(self.app, t("context_menu.plot_in_game"), text)
@@ -509,21 +513,22 @@ class ShipRouteTab(ttk.Frame, RouteTableMixin):
     def _show_plot_warning(self, text):
         self.app._show_notice(self.notice, text, fg=self.colors["warning"])
 
-    def _focus_game_and_plot(self, variable, notify):
-        waypoint_file = Path(self.app.vars_dir) / f"{variable}.txt"
+    def _focus_game_and_plot(self, command, notify, on_sent=None):
         focus_game_window()
         # Windows may finish activating the game after the foreground request returns.
-        self.after(150, lambda: self._dispatch_plot_waypoint(waypoint_file, notify))
+        self.after(150, lambda: self._dispatch_plot_command(command, notify, on_sent))
 
-    def _dispatch_plot_waypoint(self, waypoint_file, notify):
+    def _dispatch_plot_command(self, command, notify, on_sent=None):
         if not is_game_focused():
             notify(t("route.game_focus_required"))
             return
-        threading.Thread(target=self._send_plot_waypoint, args=(waypoint_file, notify), daemon=True).start()
+        threading.Thread(target=self._send_plot_command, args=(command, notify, on_sent), daemon=True).start()
 
-    def _send_plot_waypoint(self, waypoint_file, notify):
-        if not VAProcessManager.send_command("Plot next waypoint", passed_text=str(waypoint_file)):
+    def _send_plot_command(self, command, notify, on_sent=None):
+        if not VAProcessManager.send_command(command):
             self.after(0, lambda: notify(t("route.voiceattack_required")))
+        elif on_sent:
+            self.after(0, on_sent)
 
     def _on_journal_events(self, events):
         # CargoMonitor delivers to the planner first, including when this tab is hidden.

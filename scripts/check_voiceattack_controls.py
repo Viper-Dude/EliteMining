@@ -100,6 +100,38 @@ class VoiceAttackProfileChecks(unittest.TestCase):
             self.assertEqual([int(actions[index].findtext('ConditionPairing')) for index in indices],
                              indices[1:] + indices[:1])
 
+    def test_plot_selected_system_is_plot_next_waypoint_with_its_own_file(self):
+        profile = ET.parse(next((ROOT / 'Voiceattack Profile').glob('EliteMining v*-Profile.vap')))
+        commands = {(c.findtext('CommandString') or '').split(';')[0]: c for c in profile.iter('Command')}
+        command = commands['((Plot selected system))']
+        tags = [element.tag for element in command]
+        self.assertEqual(tags, [tag for tag in COMMAND_ELEMENT_ORDER if tag in tags])
+        self.assertEqual((command.findtext('keyValue'), command.findtext('UseSpokenPhrase')), ('0', 'false'))
+        self.assertEqual(command.findtext('ProcessOverride'), 'EliteDangerous64.exe')
+        actions = command.findall('ActionSequence/CommandAction')
+        self.assertEqual(actions[1].findtext('ActionType'), 'TextSet')
+        self.assertEqual(actions[1].findtext('Context'), '~routeNextSystem')
+        self.assertEqual(actions[1].findtext('Context4'), r'{VA_APPS}\EliteMining\Variables\routePlotSystem.txt')
+        self.assertNotIn('passedText1', ''.join(command.itertext()))
+
+        # From there on the same steps, so a change to one command is not forgotten in the other
+        def steps(actions):
+            fields = ('ActionType', 'Duration', 'Context', 'Context2', 'Context4', 'X', 'Y', 'Z', 'InputMode',
+                      'ConditionStartNameFrom', 'ConditionStartOperator', 'ConditionStartValue', 'ConditionStartType')
+            return [[action.findtext(field) for field in fields] for action in actions]
+        waypoint = commands['Plot next waypoint'].findall('ActionSequence/CommandAction')
+        self.assertEqual(steps(actions[2:]), steps(waypoint[6:]))
+        groups = {}
+        for index, action in enumerate(actions):
+            if int(action.findtext('ConditionGroup')):
+                groups.setdefault(action.findtext('ConditionGroup'), []).append(index)
+        self.assertEqual(len(groups), 4)
+        for indices in groups.values():
+            self.assertEqual(actions[indices[0]].findtext('ActionType'), 'ConditionStart')
+            self.assertEqual(actions[indices[-1]].findtext('ActionType'), 'ConditionEnd')
+            self.assertEqual([int(actions[index].findtext('ConditionPairing')) for index in indices],
+                             indices[1:] + indices[:1])
+
     def test_nearest_profile_phrase_lists_every_mineral(self):
         from nearest_view import SPOKEN_MINERALS
         profile = ET.parse(next((ROOT / 'Voiceattack Profile').glob('EliteMining v*-Profile.vap')))
@@ -238,9 +270,11 @@ class VoiceAttackChecks(unittest.TestCase):
         self.app._execute_va_command('BOOKMARK:ADD')
         self.assertEqual(calls, ['bookmarks', {'system': 'Sol', 'body': 'Sol A 1 A Ring'}])
 
-    def test_nearest_commands_call_the_ring_finder(self):
+    def test_option_commands_call_the_view_searched_last(self):
         finder = self.app.ring_finder = Mock()
+        planner = self.app.cargo_sell_planner = Mock()
         self.app.switch_to_tab = Mock()
+        self.app.sell_options_latest = False
         for command, expected in (
             ('SEARCH:NEAREST:Low Temperature Diamonds', call._nearest_voice_search('LOW TEMPERATURE DIAMONDS')),
             ('SEARCH:REPEAT', call._nearest_voice_repeat()),
@@ -251,6 +285,20 @@ class VoiceAttackChecks(unittest.TestCase):
                 finder.reset_mock()
                 self.app._execute_va_command(command)
                 self.assertEqual(finder.mock_calls, [expected])
+        self.assertEqual(planner.mock_calls, [])
+
+        finder.reset_mock()
+        self.app.sell_options_latest = True
+        for command, expected in (
+            ('SEARCH:SELL', call.voice_search()), ('SEARCH:REPEAT', call.voice_repeat()),
+            ('SEARCH:PLOT:2', call.voice_plot(2, in_game=True)),
+            ('SEARCH:ROUTE:3', call.voice_plot(3, in_game=False)),
+        ):
+            with self.subTest(command=command):
+                planner.reset_mock()
+                self.app._execute_va_command(command)
+                self.assertEqual(planner.mock_calls, [expected])
+        self.assertEqual(finder.mock_calls, [])
         self.app.switch_to_tab.assert_not_called()
 
     def test_app_profile_commands_write_matching_actions(self):
@@ -263,7 +311,7 @@ class VoiceAttackChecks(unittest.TestCase):
             'TAB:STATISTICS': 'Show mining statistics', 'TAB:MISSIONS': 'Show mining missions',
             'SEARCH:BEST_MINING_SYSTEM': 'Find best mining system',
             'BOOKMARK:ADD': 'Bookmark this location',
-            'SEARCH:REPEAT': 'Repeat results', 'SEARCH:PLOT:{CMDSEGMENT:1}': 'Plot option [1..5]',
+            'SEARCH:SELL': 'Where can I sell my cargo', 'SEARCH:REPEAT': 'Repeat results', 'SEARCH:PLOT:{CMDSEGMENT:1}': 'Plot option [1..5]',
             'SEARCH:ROUTE:{CMDSEGMENT:1}': 'Plan route to option [1..5]',
         }
         for action, phrase in phrases.items():

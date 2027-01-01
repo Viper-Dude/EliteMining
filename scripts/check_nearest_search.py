@@ -24,6 +24,7 @@ import nearest_view  # noqa: E402
 from nearest_search import NearestResults, find_nearest  # noqa: E402
 from ring_finder_search import RingFinderSearchMixin, translate_reserve_level, translate_ring_type  # noqa: E402
 from user_database import UserDatabase  # noqa: E402
+import voice_replies  # noqa: E402
 
 HOTSPOT_COLUMNS = ('system_name', 'body_name', 'material_name', 'hotspot_count', 'x_coord', 'y_coord',
                    'z_coord', 'coord_source', 'ring_type', 'ls_distance', 'reserve_level',
@@ -243,6 +244,7 @@ class ViewFinder(nearest_view.NearestMixin, BestMiningMixin, ColumnVisibilityMix
         self.main_app = Mock(current_system_coords=(1, 2, 3))
         self.main_app.get_current_system.return_value = 'Here'
         self.main_app.toggle_vars = {'Voice Feedback': tk.IntVar(root, 1)}
+        self.main_app.route_tab.plot_to_system.return_value = None
         self.prospector_panel = Mock(main_app=self.main_app)
         self._results_header = ttk.Frame(root)
         self._lookup_system_coords = Mock(return_value={'x': 0, 'y': 0, 'z': 0})
@@ -270,7 +272,7 @@ class NearestViewTests(unittest.TestCase):
         self.searches = []  # workers started, run by finish()
         for patcher in (patch.multiple(config, CONFIG_FILE=str(config_file), _cached_config={}, _cache_dirty=False,
                                        _last_load_time=0),
-                        patch.object(nearest_view.announcer, 'say', self.say),
+                        patch.object(voice_replies.announcer, 'say', self.say),
                         patch.object(nearest_view.threading, 'Thread', self.thread),
                         patch.object(nearest_view, 'find_nearest', side_effect=self.search)):
             patcher.start()
@@ -366,7 +368,7 @@ class NearestViewTests(unittest.TestCase):
         self.finish()
         self.assertEqual(self.overlay.call_count, 2)
         self.say.assert_not_called()
-        nearest_view.announcer.say('Prospector Reports: Platinum')
+        voice_replies.announcer.say('Prospector Reports: Platinum')
         self.say.assert_called_once()
 
     def test_an_old_search_finishing_late_is_dropped(self):
@@ -385,9 +387,37 @@ class NearestViewTests(unittest.TestCase):
         self.voice_search()
         self.finder._nearest_voice_plot(2, in_game=True)
         route = self.finder.main_app.route_tab
-        route.plot_in_game.assert_called_once_with('B', notify=self.finder._nearest_reply)
+        self.assertEqual(route.plot_in_game.call_args.args, ('B',))
+        self.say.assert_not_called()
+        # The reply waits until VoiceAttack has the command; otherwise only the reason is given
+        route.plot_in_game.call_args.kwargs['on_sent']()
+        text = t('route.voice_plotting').format(option=2)
+        self.say.assert_called_once_with(text)
+        self.assertEqual(self.overlay.call_args.args, (f'{text}: B',))
+        route.plot_in_game.call_args.kwargs['notify']('reason')
+        self.assertEqual(self.say.call_args.args, ('reason',))
+
+        self.say.reset_mock()
         self.finder._nearest_voice_plot(3, in_game=False)
         route.plot_to_system.assert_called_once_with('C', source_view='nearest')
+        text = t('route.voice_planning').format(option=3)
+        self.say.assert_called_once_with(text)
+        self.assertEqual(self.overlay.call_args.args, (f'{text}: C',))
+
+        self.say.reset_mock()
+        route.plot_to_system.return_value = 'busy'
+        self.finder._nearest_voice_plot(3, in_game=False)
+        self.say.assert_called_once_with('busy')
+
+    def test_option_numbers_follow_the_last_search_started(self):
+        self.finder.main_app.sell_options_latest = True
+        self.finder._nearest_voice_search('PLATINUM')
+        self.assertFalse(self.finder.main_app.sell_options_latest)
+        # A cargo search started meanwhile takes over, so this one fills the table without a word
+        self.finder.main_app.sell_options_latest = True
+        self.say.reset_mock()
+        self.finish()
+        self.assertEqual(len(self.table()), 3)
         self.say.assert_not_called()
 
     def test_options_that_cannot_be_plotted_get_a_reply(self):

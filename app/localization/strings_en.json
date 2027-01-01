@@ -67,6 +67,8 @@
     "about": "About"
   },
   "route": {
+    "voice_plotting": "Plotting route to option {option}",
+    "voice_planning": "Planning route to option {option}",
     "ship_tab": "Ship",
     "carrier_tab": "Fleet Carrier",
     "carrier_capacity": "Used Capacity",
@@ -1365,7 +1367,7 @@
     "profile_update_title": "VoiceAttack Profile Update",
     "profile_update_message": "New VoiceAttack Profile Available!\n\nCurrent Version: {current}\nNew Version: {new}\n\nThe new profile includes updates and improvements.\n\nWould you like to update and keep your shortcuts?\n(EliteMining will read your current shortcuts from VoiceAttack)",
     "export_step_title": "Step 1: Export Current Profile",
-    "export_instructions": "To preserve your keybinds, first export your CURRENT profile:\n\n1. Open VoiceAttack\n2. Right-click your current EliteMining profile\n3. Select 'Export Profile'\n4. Navigate to:\n   {folder}\n5. In \"Save as type:\" select:\n   \"VoiceAttack Profile Expanded as XML (*.vap)\"\n6. Save with any filename you prefer\n   (Suggested: {filename})\n\nThen click OK and select that file.",
+    "export_instructions": "To preserve your keybinds, first export your CURRENT profile:\n\n1. Open VoiceAttack\n2. Select your current EliteMining profile at the top\n3. Click the small arrow next to the profile buttons and choose 'Export Profile'\n4. Navigate to:\n   {folder}\n5. In \"Save as type:\" select:\n   \"VoiceAttack Profile Expanded as XML (*.vap)\"\n6. Save with any filename you prefer\n   (Suggested: {filename})\n\nThen click OK and select that file.",
     "select_exported_profile": "Select your exported XML (*.vap) profile",
     "select_new_profile": "Select the new VoiceAttack profile (.vap) to apply keybinds to",
     "no_keybinds_title": "No Keybinds Found",
@@ -2603,6 +2605,21 @@
     "cat_weapons": "Weapons"
   },
   "sell_hold": {
+    "voice_help": "With VoiceAttack, say \"Where can I sell my cargo\" to search from your current system and hear the options. \"Repeat results\", \"Plot option two\" and \"Plan route to option two\" also work here.",
+    "no_cargo": "There is no cargo to sell in your hold.",
+    "no_buyers": "No buyers found within {radius} light years with your filters.",
+    "overlay_title": "Options for selling your cargo from {system}",
+    "say_title": "Options for selling your cargo.",
+    "say_option": "Option {option}, {details}.",
+    "say_two_stops": "two stops",
+    "say_thousands": "about {count} thousand credits",
+    "say_million": "about 1 million credits",
+    "say_millions": "about {count} million credits",
+    "say_distance": "{distance} light years",
+    "say_distance_unknown": "distance unknown",
+    "say_unsold_one": "1 tonne left over",
+    "say_unsold_many": "{count} tonnes left over",
+    "say_old_price": "price over a day old",
     "sale_options": "Sale Options",
     "details": "Details",
     "header_tips": {

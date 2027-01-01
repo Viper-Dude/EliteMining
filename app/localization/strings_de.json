@@ -67,6 +67,8 @@
     "about": "Über"
   },
   "route": {
+    "voice_plotting": "Option {option} wird angesteuert",
+    "voice_planning": "Route zu Option {option} wird geplant",
     "ship_tab": "Schiff",
     "carrier_tab": "Flottenträger",
     "carrier_capacity": "Belegter Platz",
@@ -1361,7 +1363,7 @@
     "profile_update_title": "VoiceAttack-Profil-Update",
     "profile_update_message": "Neues VoiceAttack-Profil verfügbar!\n\nAktuelle Version: {current}\nNeue Version: {new}\n\nDas neue Profil enthält Updates und Verbesserungen.\n\nMöchten Sie aktualisieren und Ihre Kürzel behalten?\n(EliteMining liest Ihre aktuellen Kürzel aus VoiceAttack)",
     "export_step_title": "Schritt 1: Aktuelles Profil exportieren",
-    "export_instructions": "Um Ihre Tastenbelegungen zu erhalten, exportieren Sie zuerst Ihr AKTUELLES Profil:\n\n1. Öffnen Sie VoiceAttack\n2. Rechtsklick auf Ihr aktuelles EliteMining-Profil\n3. Wählen Sie 'Profil exportieren'\n4. Navigieren Sie zu:\n   {folder}\n5. Unter \"Dateityp:\" wählen Sie:\n   \"VoiceAttack Profile Expanded as XML (*.vap)\"\n6. Speichern als: {filename}\n\nDann OK klicken und diese Datei auswählen.",
+    "export_instructions": "Um Ihre Tastenbelegungen zu erhalten, exportieren Sie zuerst Ihr AKTUELLES Profil:\n\n1. Öffnen Sie VoiceAttack\n2. Wählen Sie oben Ihr aktuelles EliteMining-Profil aus\n3. Klicken Sie auf den kleinen Pfeil neben den Profil-Schaltflächen und wählen Sie 'Export Profile' (Profil exportieren)\n4. Navigieren Sie zu:\n   {folder}\n5. Unter \"Dateityp:\" wählen Sie:\n   \"VoiceAttack Profile Expanded as XML (*.vap)\"\n6. Speichern als: {filename}\n\nDann OK klicken und diese Datei auswählen.",
     "select_exported_profile": "Wählen Sie Ihr exportiertes XML-Profil (die gerade erstellte Sicherung)",
     "no_keybinds_title": "Keine Tastenbelegungen gefunden",
     "no_keybinds_message": "Keine benutzerdefinierten Tastenbelegungen in Ihrem exportierten Profil gefunden.\n\nDas ist normal, wenn Sie keine Sprachbefehle angepasst haben.\n\nImportieren Sie das neue Profil normal - keine Tastenbelegungen zu erhalten.",
@@ -1373,7 +1375,7 @@
     "profile_update_title": "VoiceAttack-Profil-Update",
     "profile_update_message": "Neues VoiceAttack-Profil verfügbar!\n\nAktuelle Version: {current}\nNeue Version: {new}\n\nDas neue Profil enthält Updates und Verbesserungen.\n\nMöchten Sie aktualisieren und Ihre Kürzel behalten?\n(EliteMining liest Ihre aktuellen Kürzel aus VoiceAttack)",
     "export_step_title": "Schritt 1: Aktuelles Profil exportieren",
-    "export_instructions": "Um Ihre Tastenbelegungen zu erhalten, exportieren Sie zuerst Ihr AKTUELLES Profil:\n\n1. Öffnen Sie VoiceAttack\n2. Rechtsklick auf Ihr aktuelles EliteMining-Profil\n3. Wählen Sie 'Profil exportieren'\n4. Navigieren Sie zu:\n   {folder}\n5. Unter \"Dateityp:\" wählen Sie:\n   \"VoiceAttack Profile Expanded as XML (*.vap)\"\n6. Speichern als: {filename}\n\nDann OK klicken und diese Datei auswählen.",
+    "export_instructions": "Um Ihre Tastenbelegungen zu erhalten, exportieren Sie zuerst Ihr AKTUELLES Profil:\n\n1. Öffnen Sie VoiceAttack\n2. Wählen Sie oben Ihr aktuelles EliteMining-Profil aus\n3. Klicken Sie auf den kleinen Pfeil neben den Profil-Schaltflächen und wählen Sie 'Export Profile' (Profil exportieren)\n4. Navigieren Sie zu:\n   {folder}\n5. Unter \"Dateityp:\" wählen Sie:\n   \"VoiceAttack Profile Expanded as XML (*.vap)\"\n6. Speichern als: {filename}\n\nDann OK klicken und diese Datei auswählen.",
     "select_exported_profile": "Wählen Sie Ihr exportiertes XML-Profil (die gerade erstellte Sicherung)",
     "no_keybinds_title": "Keine Tastenbelegungen gefunden",
     "no_keybinds_message": "Keine benutzerdefinierten Tastenbelegungen in Ihrem exportierten Profil gefunden.\n\nDas ist normal, wenn Sie keine Sprachbefehle angepasst haben.\n\nImportieren Sie das neue Profil normal - keine Tastenbelegungen zu erhalten.",
@@ -2611,6 +2613,21 @@
     "cat_weapons": "Waffen"
   },
   "sell_hold": {
+    "voice_help": "Mit VoiceAttack sagst du (auf Englisch) \"Where can I sell my cargo\", um von deinem aktuellen System aus zu suchen und die Optionen zu hören. \"Repeat results\", \"Plot option two\" und \"Plan route to option two\" funktionieren hier auch.",
+    "no_cargo": "Dein Frachtraum enthält keine verkäufliche Ladung.",
+    "no_buyers": "Keine Käufer innerhalb von {radius} Lichtjahren mit deinen Filtern gefunden.",
+    "overlay_title": "Verkaufsoptionen für deine Ladung ab {system}",
+    "say_title": "Verkaufsoptionen für deine Ladung.",
+    "say_option": "Option {option}, {details}.",
+    "say_two_stops": "zwei Stopps",
+    "say_thousands": "etwa {count} Tausend Credits",
+    "say_million": "etwa eine Million Credits",
+    "say_millions": "etwa {count} Millionen Credits",
+    "say_distance": "{distance} Lichtjahre",
+    "say_distance_unknown": "Entfernung unbekannt",
+    "say_unsold_one": "1 Tonne bleibt übrig",
+    "say_unsold_many": "{count} Tonnen bleiben übrig",
+    "say_old_price": "Preis über einen Tag alt",
     "sale_options": "Verkaufsoptionen",
     "details": "Details",
     "header_tips": {

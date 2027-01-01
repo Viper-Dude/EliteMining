@@ -10,7 +10,6 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
-import announcer
 from app_utils import add_plot_in_game_item
 from column_visibility_helper import displayed_column
 from core.constants import MENU_COLORS
@@ -18,6 +17,7 @@ from nearest_search import NEAREST_MAX_DISTANCE, UNKNOWN_VALUES, NearestResults,
 from ring_finder_search import APP_SIGNAL_NAMES, SPANSH_HOTSPOT_SIGNALS
 from ui.striped_treeview import StripedTreeview
 from ui.table_sort import TableSorter
+from voice_replies import plot_option_in_game, reply_not_listed, reply_planning, voice_reply
 
 try:
     from localization import t, get_material
@@ -156,13 +156,15 @@ class NearestMixin:
         """Start a search; any search still running is dropped when it finishes."""
         number = self._nearest.start()
         self._nearest_mineral, self._nearest_system, self._nearest_problem = mineral, system, ''
+        main_app = self._nearest_main_app()
+        if main_app is not None:
+            main_app.sell_options_latest = False
         if not system:
             self._nearest_finish(number, [], False, no_system_text, voice)
             return
         self._nearest_fill()
         if voice:
             self._nearest_reply(self._nearest_searching_text())
-        main_app = self._nearest_main_app()
         coords = None
         # The journal knows where the player is even when no database has the system
         if main_app is not None and system == main_app.get_current_system() and main_app.current_system_coords:
@@ -194,7 +196,8 @@ class NearestMixin:
             return
         self._nearest_problem = problem
         self._nearest_fill()
-        if voice:
+        # A cargo search started since then has taken over the option numbers
+        if voice and not self._nearest_main_app().sell_options_latest:
             self._nearest_reply_results()
 
     # --- table ---------------------------------------------------------------------
@@ -315,13 +318,7 @@ class NearestMixin:
         return getattr(getattr(self, 'prospector_panel', None), 'main_app', None)
 
     def _nearest_reply(self, speech: str, overlay: str = None):
-        """Answer a voice request. The overlay follows its own settings; Voice Feedback
-        silences only the spoken part."""
-        main_app = self._nearest_main_app()
-        # Wide enough to keep each option on one line at the larger text sizes
-        main_app.text_overlay.show_message(overlay or speech, wrap_width=1300)
-        if main_app.toggle_vars["Voice Feedback"].get():
-            announcer.say(speech)
+        voice_reply(self._nearest_main_app(), speech, overlay)
 
     def _nearest_reply_results(self):
         if self._nearest.rows:
@@ -351,13 +348,14 @@ class NearestMixin:
     def _nearest_voice_plot(self, option: int, in_game: bool):
         """Plot to a listed option, in the game or in the Route tab."""
         row, problem = self._nearest.option(option)
+        main_app = self._nearest_main_app()
         if problem == 'not_listed':
-            last = len(self._nearest.rows)
-            key = 'ring_finder.nearest_only_one' if last == 1 else 'ring_finder.nearest_not_listed'
-            self._nearest_reply(t(key).format(option=option, last=last))
+            reply_not_listed(main_app, option, len(self._nearest.rows))
         elif problem:
             self._nearest_voice_repeat()  # says it is still searching, or why there is no list
         elif in_game:
-            self._nearest_main_app().route_tab.plot_in_game(row['systemName'], notify=self._nearest_reply)
+            plot_option_in_game(main_app, option, row['systemName'])
         else:
-            self._nearest_main_app().route_tab.plot_to_system(row['systemName'], source_view="nearest")
+            system = row['systemName']
+            reply_planning(main_app, option, [system],
+                           main_app.route_tab.plot_to_system(system, source_view="nearest"))

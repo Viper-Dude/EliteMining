@@ -154,7 +154,7 @@ VoiceAttack profile includes a dedicated **"Custom Keybinds for Mining Control"*
 The installer bundles the **EliteVA plugin**. No separate download required.  
 
 ### VoiceAttack  Installation  
-1. Open VoiceAttack → Profile → Import Profile  
+1. In VoiceAttack, click the small arrow next to the profile buttons and choose **Import Profile**  
 2. Select the bundled **EliteMining profile** (`EliteMining v<version>-Profile.vap`)
 3. Configure your mining hotkeys in the **"Custom Keybinds for Mining Control"** category
 
@@ -183,7 +183,7 @@ The confirmation lists any shortcut that could not be carried over (for example,
 
 **Run it again any time:** Settings → **Preserve / Re-apply Keybinds** copies your current shortcuts into the newest EliteMining profile file.
 
-**Fallback:** If EliteMining cannot read your shortcuts automatically, or finds more than one profile that could be yours, it asks you to export your current profile instead (Profile → Export Profile, save as *VoiceAttack Profile Expanded as XML*) and merges from that file.
+**Fallback:** If EliteMining cannot read your shortcuts automatically, or finds more than one profile that could be yours, it asks you to export your current profile instead (small arrow next to the profile buttons → **Export Profile**, save as *VoiceAttack Profile Expanded as XML*) and merges from that file.
 
 **Tips:**
 - Keep your profile name starting with "EliteMining" so it can be found automatically
@@ -320,7 +320,7 @@ All FSD Jump Sequence settings above are saved as part of ship presets.
 
 ### Voice Feedback
 
-Plays a sound or spoken voice for mining events, such as starting or resetting the mining sequence. Pick a sound set and a female or male voice per event, or use a computer voice instead. Turning Voice Feedback off also silences the spoken answers to "Find nearest"; the text overlay still shows them.
+Plays a sound or spoken voice for mining events, such as starting or resetting the mining sequence. Pick a sound set and a female or male voice per event, or use a computer voice instead. Turning Voice Feedback off also silences the spoken answers to "Find nearest" and "Where can I sell my cargo"; the text overlay still shows them.
 
 <img src="https://github.com/Viper-Dude/EliteMining/blob/main/Screenshot/voice_feedback.png" width="900"><br>
 
@@ -462,6 +462,8 @@ Use **Current System** or enter another reference system, choose your search rad
 Select an option to see what to sell at each stop, including quantities, prices, demand and price age. Unsold cargo is shown separately. Payouts are estimates; actual prices and demand may change. Distances are straight-line distances, not jump routes or travel times.
 
 Drag the divider to resize the tables, and use **Columns** to reorder or hide columns. Hover over headers for explanations. Right-click either table to copy a system name or open Inara, EDSM or Spansh; double-click opens Inara for that row's system, or the first stop in a two-stop option. Search choices and table layout are remembered between restarts.
+
+With VoiceAttack, say "Where can I sell my cargo" to search from your current system with the filters set here and hear the options. This replaces the reference system you entered. The numbers in the **Option** column are the ones to use in "Plot option two" and "Plan route to option two". See [App Control](#app-control).
 
 <img src="Screenshot/sell_my_hold.png" alt="Sell My Hold comparing cargo sale options and showing the commodities to sell at each stop" width="900"><br>
 *Sell My Hold showing cargo sale options and the selected plan's station and commodity details.*
@@ -1015,9 +1017,10 @@ Configure how many times the laser mining extra sequence runs:
 | Swap sidebar panels | Swap Ship Presets and Cargo Monitor while the sidebar is visible |
 | Find best mining system | Show the Where to Mine view on the Hotspots tab |
 | Find nearest [mineral] | Open the Nearest view, find the nearest known hotspots in Pristine rings from your current system and hear up to three numbered options with distance, ring type and hotspots; the [text overlay](#text-overlay) also shows their names. Works with all 13 hotspot minerals; "LTD" also works |
-| Repeat results | Hear and see the options again |
-| Plot option [1–5] | Plot to that option in the Galaxy Map |
-| Plan route to option [1–5] | Plot to that option in the Route tab |
+| Where can I sell my cargo | Open [Sell My Hold](#sell-my-hold), search from your current system and hear up to three numbered options with the estimated payout and distance; the [text overlay](#text-overlay) also shows stations and price age. "Sell my cargo" also works |
+| Repeat results | Hear and see the options from the last search again, hotspots or buyers |
+| Plot option [1–5] | Plot to that option from the last search in the Galaxy Map; with two stops, to the first one |
+| Plan route to option [1–5] | Plot to that option from the last search in the Route tab, through both stops if it has two |
 | Bookmark this location | Open the bookmark dialog with the current system and body filled in |
 | Plot next waypoint | Plot the next system of your planned route in the Galaxy Map |
 

@@ -17,9 +17,11 @@ from marketplace_api import MarketplaceAPI
 from config import _load_cfg, update_config_value, load_theme
 from ui.tooltip import ToolTip, add_header_tooltips
 from carrier_names import station_display_name
+from nearest_search import NearestResults
 from column_visibility_helper import ColumnVisibilityMixin
 from core.constants import get_menu_colors
 from app_utils import add_plot_in_game_item, create_action_button, format_market_pad, format_market_source, format_market_station_type, format_relative_age, open_system_website
+from voice_replies import plot_option_in_game, reply_not_listed, reply_planning, voice_reply
 
 
 def sale_cargo(cargo, missions):
@@ -138,6 +140,9 @@ class CargoSellPlanner(ColumnVisibilityMixin):
         self.destinations = {}
         self.sources = {}
         self.snapshot = None
+        self._options = NearestResults()  # the plans the spoken option numbers refer to
+        self._problem = ''  # why the newest search has no options
+        self._voice = False  # answer the running search with speech and on the overlay
         self.preferences = _load_cfg().get('sell_hold', {})
         controls = ttk.Frame(frame, padding=10)
         controls.pack(fill='x')
@@ -189,6 +194,8 @@ class CargoSellPlanner(ColumnVisibilityMixin):
         if load_theme() not in ("modern", "modern_slate", "modern_orange"):
             self.status = ttk.Label(controls, wraplength=1000)
         self.summary = ttk.Label(controls, wraplength=1000)
+        ttk.Label(frame, text=t('sell_hold.voice_help'), wraplength=1000).pack(
+            side='bottom', anchor='w', padx=10, pady=(0, 6))
         ttk.Label(frame, text=t('sell_hold.notice'), wraplength=1000).pack(side='bottom', anchor='w', padx=10, pady=6)
         self.tables_paned = ttk.PanedWindow(frame, orient=tk.VERTICAL)
         self.tables_paned.pack(fill='both', expand=True, padx=10, pady=5)
@@ -304,12 +311,15 @@ class CargoSellPlanner(ColumnVisibilityMixin):
             self.status.config(text=t('sell_hold.changed'))
         self.frame.after(1000, self._poll)
 
-    def search(self):
+    def search(self, voice=False):
         if not hasattr(self, '_search_control'):
-            self._search_control = SearchControl(self.app, self.button, self.status)
+            self._search_control = SearchControl(self.app, self.button, self.status, on_finish=self._search_finished)
         if self._search_control.running:
             self._search_control.stop()
             return
+        self._voice = voice
+        self._options.start()
+        self.app.sell_options_latest = True
         if load_theme() not in ("modern", "modern_slate", "modern_orange"):
             self.status.pack(anchor='w')
         self.summary.pack(anchor='w', pady=4)
@@ -324,9 +334,17 @@ class CargoSellPlanner(ColumnVisibilityMixin):
             self.destinations.clear()
             self.plot_button.configure(state='disabled')
             self.status.config(text=t('sell_hold.empty'))
+            self._problem = t('sell_hold.no_cargo' if not cargo else 'ring_finder.nearest_no_current_system' if voice
+                              else 'ring_finder.enter_reference_system')
+            self._options.finish(self._options.number, [], False)
+            if voice:
+                self.voice_repeat()
             return
+        self._problem = t('sell_hold.no_buyers').format(radius=self.radius.get())
         self._search_control.start()
         self.status.config(text=t('sell_hold.searching'))
+        if voice:
+            voice_reply(self.app, t('sell_hold.searching'))
         options = (int(self.radius.get()), self.app._age_rev_map.get(self.age.get(), self.age.get()),
                    self.carriers.get(), self.large.get())
         threading.Thread(target=self._worker, args=(snapshot, options), daemon=True).start()
@@ -349,13 +367,28 @@ class CargoSellPlanner(ColumnVisibilityMixin):
             control.complete(plans, lambda rows: self._complete(snapshot, rows))
         except Exception as exc:
             message = str(exc)
+            self._problem = t('ring_finder.nearest_failed')
             control.failed(message)
 
+    def _search_finished(self):
+        if self._options.searching:  # failed or stopped, so _complete() never ran
+            self._options.finish(self._options.number, [], False)
+        if self._search_control.is_cancelled():  # the table may show a partial list, with totals that are too low
+            self._options.rows = []
+            self._problem = t('ring_finder.search_stopped')
+        # A hotspot search started since then has taken over the option numbers
+        if self._voice and self.app.sell_options_latest:
+            self.voice_repeat()
 
     def _complete(self, snapshot, plans):
         self.button.config(state='normal')
         changed = snapshot != self._cargo()
         self.snapshot = snapshot
+        options = []  # One stop and Quick sale are often the same plan, which then shares one number
+        for _, plan in plans:
+            if plan not in options:
+                options.append(plan)
+        self._options.finish(self._options.number, options, False)
         self.status.config(text=t('sell_hold.changed') if changed and plans else
                            t('sell_hold.results') if plans else t('marketplace.no_results'))
         self.tree.delete(*self.tree.get_children())
@@ -370,7 +403,7 @@ class CargoSellPlanner(ColumnVisibilityMixin):
             station_types = ' → '.join(format_market_station_type(s['info'].get('stationType')) for s in plan['stops'])
             arrival = ' → '.join(self._format_arrival(s['info'].get('distanceToArrival')) for s in plan['stops'])
             pads = ' → '.join(format_market_pad(s['info'].get('maxLandingPadSize')) for s in plan['stops'])
-            item = self.tree.insert('', 'end', values=(t('sell_hold.' + name), route, station_types, pads,
+            item = self.tree.insert('', 'end', values=(f"{options.index(plan) + 1}. {t('sell_hold.' + name)}", route, station_types, pads,
                 f"{plan['total']:,.0f}", plan['sold'], plan['unsold'], distance, arrival,
                 f"{plan['total'] - baseline['total']:+,.0f}"))
             self.plans[item] = plan
@@ -413,15 +446,91 @@ class CargoSellPlanner(ColumnVisibilityMixin):
 
     def _plot_selected_route(self):
         plan = self._selected_plan()
-        if not plan:
-            return
+        if plan:
+            self._plot_route(plan)
+
+    def _plot_route(self, plan):
         systems = [stop['info']['systemName'] for stop in plan['stops']]
         sold_first = 0
         if len(systems) == 2:
             _, available, _ = self._cargo()
             sold_first = sum(min(sale['quantity'], available.get(sale['name'], 0))
                              for sale in plan['sales'] if sale['stop'] == 0)
-        self.app.route_tab.plot_sale_route(systems, sold_first)
+        return self.app.route_tab.plot_sale_route(systems, sold_first)
+
+    def voice_search(self):
+        """Open this page and search from the current system."""
+        self.app.switch_to_tab('commodity_market')
+        self.app.market_sub_notebook.select(self.app.market_sell_hold_frame)
+        if self._options.searching:
+            self._voice = self.app.sell_options_latest = True
+            self.voice_repeat()
+            return
+        self._use_current_system()
+        self.search(voice=True)
+
+    def voice_repeat(self):
+        if self._options.searching:
+            voice_reply(self.app, t('ring_finder.nearest_still_searching'))
+        elif self._options.rows:
+            voice_reply(self.app, self._speech(), self._overlay_text())
+        else:
+            voice_reply(self.app, self._problem)
+
+    def voice_plot(self, option, in_game):
+        """Plot to the first stop in the game, or through every stop in the Route tab."""
+        plan, problem = self._options.option(option)
+        if problem == 'not_listed':
+            reply_not_listed(self.app, option, len(self._options.rows))
+        elif problem:
+            self.voice_repeat()  # says it is still searching, or why there is no list
+        elif in_game:
+            plot_option_in_game(self.app, option, plan['stops'][0]['info']['systemName'])
+        else:
+            systems = dict.fromkeys(stop['info']['systemName'] for stop in plan['stops'])
+            reply_planning(self.app, option, systems, self._plot_route(plan))
+
+    def _speech(self):
+        """The options without system and station names, which speech gets wrong."""
+        return ' '.join([t('sell_hold.say_title')] + [
+            t('sell_hold.say_option').format(option=option, details=', '.join(self._say_plan(plan)))
+            for option, plan in enumerate(self._options.rows, 1)])
+
+    @staticmethod
+    def _price_age(plan):
+        # Spansh writes a space where the other sources write T, which would sort as older
+        updated = [sale['row'].get('updatedAt') for sale in plan['sales']]
+        return format_relative_age(min((text.replace(' ', 'T') for text in updated if text), default=''))
+
+    def _say_plan(self, plan):
+        parts = [t('sell_hold.say_two_stops')] if len(plan['stops']) == 2 else []
+        millions = round(plan['total'] / 1_000_000)
+        if plan['total'] < 999_500:
+            parts.append(t('sell_hold.say_thousands').format(count=max(1, round(plan['total'] / 1000))))
+        else:
+            parts.append(t('sell_hold.say_million' if millions == 1 else 'sell_hold.say_millions').format(count=millions))
+        parts.append(t('sell_hold.say_distance_unknown') if plan['distance'] is None else
+                     t('sell_hold.say_distance').format(distance=round(plan['distance'])))
+        if plan['unsold']:
+            parts.append(t('sell_hold.say_unsold_one' if plan['unsold'] == 1 else 'sell_hold.say_unsold_many').format(
+                count=plan['unsold']))
+        if self._price_age(plan).endswith('d'):
+            parts.append(t('sell_hold.say_old_price'))
+        return parts
+
+    def _overlay_text(self):
+        cells = []
+        for option, plan in enumerate(self._options.rows, 1):
+            distance = f"{plan['distance']:.1f}" if plan['distance'] is not None else '?'
+            first, *second = [f"{stop['info']['systemName']} / {station_display_name(stop['info'])}"
+                              for stop in plan['stops']]
+            unsold = f"{t('sell_hold.unsold')}: {plan['unsold']}" if plan['unsold'] else ''
+            cells.append((f"{option}.", f"{plan['total']:,.0f} CR", f"{distance} LY",
+                          f"{t('sell_hold.updated')}: {self._price_age(plan) or '?'}", unsold, first))
+            cells += [('', '', '', '', '', f'→ {station}') for station in second]
+        columns = [[cell.ljust(max(map(len, column))) for cell in column] for column in zip(*cells) if any(column)]
+        return '\n'.join([t('sell_hold.overlay_title').format(system=self.snapshot[0])] +
+                         ['  '.join(row).rstrip() for row in zip(*columns)])
 
     def _row_systems(self, tree, item):
         if tree is self.tree:

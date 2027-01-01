@@ -107,7 +107,9 @@ class VAProcessManager:
         return False
     
     @staticmethod
-    def send_command(phrase: str, *, passed_text: str) -> bool:
+    def send_command(phrase: str) -> bool:
+        """Run a VoiceAttack command. Values go through the Variables folder: text sent with
+        -PassedText arrives empty in VoiceAttack 2."""
         for proc in psutil.process_iter(["name"]):
             if (proc.info["name"] or "").lower() != "voiceattack.exe":
                 continue
@@ -115,7 +117,7 @@ class VAProcessManager:
                 exe = proc.exe()
                 if exe:
                     subprocess.Popen(
-                        [exe, "-command", phrase, "-PassedText", f'"{passed_text}"'],
+                        [exe, "-command", phrase],
                         cwd=str(Path(exe).parent),
                         creationflags=subprocess.CREATE_NO_WINDOW,
                     )

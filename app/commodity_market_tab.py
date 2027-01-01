@@ -52,6 +52,7 @@ class CommodityMarketTabMixin:
         from cargo_sell_planner import CargoSellPlanner
         sell_hold_tab = ttk.Frame(sub_notebook, padding=8)
         self.cargo_sell_planner = CargoSellPlanner(sell_hold_tab, self)
+        self.market_sell_hold_frame = sell_hold_tab
         sub_notebook.add(sell_hold_tab, text=t('sell_hold.title'))
         
         # Trade Commodities sub-tab

@@ -59,6 +59,9 @@ def _atomic_write_text(path: str, text: str) -> None:
 
 
 class VoiceAttackBridgeMixin:
+    # "Repeat results" and the option numbers belong to the last search started: Sell My Hold's, or Nearest's
+    sell_options_latest = False
+
     # =========================================================================
     # VoiceAttack Variables Folder Watcher
     # =========================================================================
@@ -257,11 +260,18 @@ class VoiceAttackBridgeMixin:
                 elif action == "NEAREST":
                     # SEARCH:NEAREST:PLATINUM
                     self.ring_finder._nearest_voice_search(parts[2])
+                elif action == "SELL":
+                    self.cargo_sell_planner.voice_search()
                 elif action == "REPEAT":
-                    self.ring_finder._nearest_voice_repeat()
+                    if self.sell_options_latest:
+                        self.cargo_sell_planner.voice_repeat()
+                    else:
+                        self.ring_finder._nearest_voice_repeat()
                 elif action in ("PLOT", "ROUTE"):
                     # SEARCH:PLOT:2 plots in game, SEARCH:ROUTE:2 in the Route tab
-                    self.ring_finder._nearest_voice_plot(int(parts[2]), in_game=action == "PLOT")
+                    plot = (self.cargo_sell_planner.voice_plot if self.sell_options_latest
+                            else self.ring_finder._nearest_voice_plot)
+                    plot(int(parts[2]), in_game=action == "PLOT")
 
             elif cmd_type == "BOOKMARK":
                 action = parts[1] if len(parts) > 1 else ""

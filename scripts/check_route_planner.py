@@ -386,9 +386,8 @@ class RouteTabChecks(unittest.TestCase):
             self.assertGreater(delay, 0)
             dispatch()
             tab.app._write_var_text.assert_any_call("routeNextSystem", STOPS[1]["name"])
-            expected_file = Path(tab.app.vars_dir) / "routeNextSystem.txt"
-            worker.assert_called_once_with(target=tab._send_plot_waypoint,
-                                           args=(expected_file, tab._show_plot_warning), daemon=True)
+            worker.assert_called_once_with(target=tab._send_plot_command,
+                                           args=("Plot next waypoint", tab._show_plot_warning, None), daemon=True)
             worker.return_value.start.assert_called_once_with()
 
             worker.reset_mock()
@@ -415,8 +414,8 @@ class RouteTabChecks(unittest.TestCase):
                 focus.assert_not_called()
                 tab.plot_in_game("Paesia")
             expected_file = Path(folder) / "routePlotSystem.txt"
-            worker.assert_called_once_with(target=tab._send_plot_waypoint, args=(expected_file, tab._show_plot_popup),
-                                           daemon=True)
+            worker.assert_called_once_with(target=tab._send_plot_command, daemon=True,
+                                           args=("((Plot selected system))", tab._show_plot_popup, None))
             self.assertEqual(expected_file.read_text(), "Paesia")
             self.assertEqual((Path(folder) / "routeNextSystem.txt").read_text(), STOPS[1]["name"])
             self.assertEqual(tab.planner.active_route["current_index"], 0)
@@ -444,9 +443,10 @@ class RouteTabChecks(unittest.TestCase):
                 self.assertEqual(focus.called, va_running)
                 worker.assert_not_called()
                 # A voice request gets the text instead of a popup over the game
-                notify = Mock()
-                tab.plot_in_game("Paesia", notify=notify)
+                notify, on_sent = Mock(), Mock()
+                tab.plot_in_game("Paesia", notify=notify, on_sent=on_sent)
             notify.assert_called_once_with(t(message))
+            on_sent.assert_not_called()
             popup.assert_called_once()
 
     def test_plot_next_in_game_waits_for_game_focus(self):
@@ -457,7 +457,7 @@ class RouteTabChecks(unittest.TestCase):
         tab.planner = Mock(active_route={"stops": STOPS, "current_index": 0})
         with patch("route_tab.is_game_focused", return_value=False), \
              patch("route_tab.threading.Thread") as worker:
-            tab._dispatch_plot_waypoint(Path("Variables/routeNextSystem.txt"), tab._show_plot_warning)
+            tab._dispatch_plot_command("Plot next waypoint", tab._show_plot_warning)
             worker.assert_not_called()
             tab.app._show_notice.assert_called_once_with(
                 tab.notice, t("route.game_focus_required"), fg="yellow")
@@ -469,29 +469,34 @@ class RouteTabChecks(unittest.TestCase):
         tab.colors = {"warning": "yellow"}
         tab.after = lambda delay, callback: callback()
         with patch.object(VAProcessManager, "send_command", return_value=False) as send:
-            waypoint_file = Path("Variables/routeNextSystem.txt")
-            tab._send_plot_waypoint(waypoint_file, tab._show_plot_warning)
-            send.assert_called_once_with("Plot next waypoint", passed_text=str(waypoint_file))
+            tab._send_plot_command("Plot next waypoint", tab._show_plot_warning)
+            send.assert_called_once_with("Plot next waypoint")
             tab.app._show_notice.assert_called_once_with(
                 tab.notice, t("route.voiceattack_required"), fg="yellow")
 
+    def test_a_voice_request_gets_one_answer_once_voiceattack_has_the_command(self):
+        tab = ShipRouteTab.__new__(ShipRouteTab)
+        tab.after = lambda delay, callback: callback()
+        for sent in (True, False):
+            notify, on_sent = Mock(), Mock()
+            with patch.object(VAProcessManager, "send_command", return_value=sent):
+                tab._send_plot_command("((Plot selected system))", notify, on_sent)
+            self.assertEqual((on_sent.called, notify.called), (sent, not sent))
+
     def test_voiceattack_command_targets_the_running_executable(self):
-        waypoint_file = str(Path("App With Spaces") / "Variables" / "routeNextSystem.txt")
         executable = Path("VoiceAttack 2") / "VoiceAttack.exe"
         other = Mock(info={"name": "Other.exe"})
         running = Mock(info={"name": "VoiceAttack.exe"}, **{"exe.return_value": str(executable)})
         with patch("va_process_manager.psutil.process_iter", return_value=[other, running]) as scan, \
              patch("va_process_manager.subprocess.Popen") as popen:
-            self.assertTrue(VAProcessManager.send_command("Plot next waypoint", passed_text=waypoint_file))
+            self.assertTrue(VAProcessManager.send_command("Plot next waypoint"))
             popen.assert_called_once()
-            self.assertEqual(popen.call_args.args[0], [
-                str(executable), "-command", "Plot next waypoint", "-PassedText", f'"{waypoint_file}"',
-            ])
+            self.assertEqual(popen.call_args.args[0], [str(executable), "-command", "Plot next waypoint"])
             other.exe.assert_not_called()
 
             popen.reset_mock()
             scan.return_value = [other]
-            self.assertFalse(VAProcessManager.send_command("Plot next waypoint", passed_text=waypoint_file))
+            self.assertFalse(VAProcessManager.send_command("Plot next waypoint"))
             popen.assert_not_called()
 
     def test_route_button_uses_override_and_other_views_use_live_cargo(self):
@@ -523,8 +528,23 @@ class RouteTabChecks(unittest.TestCase):
 
         tab._plot_or_stop()
         self.assertEqual(tab.planner.plot.call_args.args[0]["cargo"], 344)
-        tab.plot_to_system("Paesia", source_view="market")
+        self.assertIsNone(tab.plot_to_system("Paesia", source_view="market"))
         self.assertEqual(tab.planner.plot.call_args.args[0]["cargo"], 144)
+
+        # A voice request needs the reason when plotting can't start
+        tab.colors["warning"] = "yellow"
+        tab.planner.plot.reset_mock()
+        tab.search.running = True
+        self.assertEqual(tab.plot_to_system("Paesia", source_view="market"), t("route.plot_busy"))
+        tab.search.running = False
+        tab.planner.plot_running = True
+        self.assertEqual(tab.plot_to_system("Paesia", source_view="market"), t("route.plot_busy"))
+        tab.planner.plot_running = False
+        tab.cargo.latest_loadout = None
+        self.assertEqual(tab.plot_to_system("Paesia", source_view="market"), t("route.ship_unavailable"))
+        tab._current_system = lambda: ""
+        self.assertEqual(tab.plot_to_system("Paesia", source_view="market"), t("route.enter_systems"))
+        tab.planner.plot.assert_not_called()
 
     def test_route_rows_show_required_injections_and_spansh_time(self):
         tab = Mock()

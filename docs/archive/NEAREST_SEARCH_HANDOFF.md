@@ -1,6 +1,6 @@
 # Nearest mining location search — handoff
 
-Status: finished on 1 January 2027 for v5.9.5, not committed yet. The user tested the installed build in game: all tests passed, including "Plot option two". Plotting first failed because W and D were shared between the UI Panel and Galaxy Map camera keys; separate camera keys fixed it (see FAQ.md). Follow-up: [SELL_CARGO_VOICE_HANDOFF.md](../plans/SELL_CARGO_VOICE_HANDOFF.md), also for v5.9.5.
+Status: finished on 1 January 2027 for v5.9.5. The user tested the installed build in game: all tests passed, including "Plot option two". Plotting first failed because W and D were shared between the UI Panel and Galaxy Map camera keys; separate camera keys fixed it (see FAQ.md). Follow-up: [SELL_CARGO_VOICE_HANDOFF.md](SELL_CARGO_VOICE_HANDOFF.md), also for v5.9.5.
 
 Target release: v5.9.5 (confirmed by the user).
 
