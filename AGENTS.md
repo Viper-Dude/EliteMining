@@ -9,6 +9,8 @@
 
 - Be concise: no preamble, no trailing summaries. Use general judgment: proceed with straightforward work, ask one targeted question only when scope or risk depends on it, and don't re-explain settled decisions.
 - Fix only what was asked: no unsolicited refactoring, extra error handling, abstractions, tooltips, docs or help text. Name a worthwhile follow-up briefly and ask first.
+- Apply KISS and YAGNI. Recommend the cheapest model and effort that still keeps the needed quality, and a different one per stage when that helps. Never save tokens at the expense of correctness or required checks.
+- Fix small outdated, duplicate or conflicting wording in AGENTS.md, docs and handoffs when you come across it, and mention it. Discuss changes to what a rule means first.
 - Flag rule conflicts first (master switches, shared settings, other tabs' behavior) in 1–2 sentences with a recommendation. When asked for an opinion, give one recommendation; say plainly when there is no real fix.
 - Comments only when the WHY is non-obvious; no task/PR references. No emojis unless asked.
 - Reuse first: search the likely modules (including other tabs, e.g. distance/coordinate lookups in `ring_finder.py`) for an existing function and extend it minimally. Text-only edits need no search.

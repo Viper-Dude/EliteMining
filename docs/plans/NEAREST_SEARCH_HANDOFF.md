@@ -4,7 +4,7 @@ Status: scope and all decisions approved 1 January 2027. Nothing implemented. St
 
 Target release: confirm with the user (v5.9.5 is dated 1 January 2027).
 
-Recommended model: Opus, high effort, Plan mode for stage 2. Start a fresh chat between stages.
+Recommended model: stage 1 Sonnet, high effort (well specified, no UI or threading). Stage 2 Opus, high effort (threading, VoiceAttack contract, several components). No Plan mode: this file is the plan. Start a fresh chat between stages.
 
 ## Goal
 
