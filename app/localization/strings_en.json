@@ -405,7 +405,7 @@
     "view_nearest": "Nearest",
     "view_nearest_tooltip": "The nearest known hotspots for one mineral in Pristine rings, with the best ring in each system.\nResults of voice searches show here too.",
     "nearest_empty": "Finds the nearest known hotspots for one mineral in Pristine rings around the Reference System. Pick a mineral, then click Find.",
-    "nearest_voice_help": "With VoiceAttack, say:\n\"Find nearest Platinum\" (or another hotspot mineral) to search from your current system\n\"Repeat results\" to hear the options again\n\"Plot option two\" to plot in the Galaxy Map, or \"Plan route to option two\" to use the Route tab",
+    "nearest_voice_help": "With VoiceAttack, say:\n\"Find nearest Platinum\" (or another hotspot mineral) to search from your current system\n\"Repeat results\" to hear the options again\n\"Plot option two\" to plot in the Galaxy Map, or \"Plan route to option two\" to use the Route tab\nTo hear the answers, turn on Voice Feedback in the VoiceAttack tab.",
     "nearest_find": "Find",
     "nearest_col_option": "Option",
     "nearest_searching": "Searching for the nearest known {mineral}.",
@@ -2605,7 +2605,7 @@
     "cat_weapons": "Weapons"
   },
   "sell_hold": {
-    "voice_help": "With VoiceAttack, say \"Where can I sell my cargo\" to search from your current system and hear the options. \"Repeat results\", \"Plot option two\" and \"Plan route to option two\" also work here.",
+    "voice_help": "With VoiceAttack, say \"Where can I sell my cargo\" to search from your current system and hear the options. \"Repeat results\", \"Plot option two\" and \"Plan route to option two\" also work here. To hear the answers, turn on Voice Feedback in the VoiceAttack tab.",
     "no_cargo": "There is no cargo to sell in your hold.",
     "no_buyers": "No buyers found within {radius} light years with your filters.",
     "overlay_title": "Options for selling your cargo from {system}",

@@ -405,7 +405,7 @@
     "view_nearest": "Nächste",
     "view_nearest_tooltip": "Die nächsten bekannten Hotspots für ein Mineral in Ringen mit Reserve „Makellos“, mit dem besten Ring in jedem System.\nErgebnisse von Sprachsuchen erscheinen ebenfalls hier.",
     "nearest_empty": "Findet die nächsten bekannten Hotspots für ein Mineral in Ringen mit Reserve „Makellos“ um das Referenzsystem. Wählen Sie ein Mineral und klicken Sie auf Finden.",
-    "nearest_voice_help": "Mit VoiceAttack sagen Sie (auf Englisch):\n\"Find nearest Platinum\" (oder ein anderes Hotspot-Mineral), um von Ihrem aktuellen System aus zu suchen\n\"Repeat results\", um die Optionen noch einmal zu hören\n\"Plot option two\" für die Galaxiekarte oder \"Plan route to option two\" für den Tab „Route“",
+    "nearest_voice_help": "Mit VoiceAttack sagen Sie (auf Englisch):\n\"Find nearest Platinum\" (oder ein anderes Hotspot-Mineral), um von Ihrem aktuellen System aus zu suchen\n\"Repeat results\", um die Optionen noch einmal zu hören\n\"Plot option two\" für die Galaxiekarte oder \"Plan route to option two\" für den Tab „Route“\nUm die Antworten zu hören, schalten Sie Voice Feedback im Tab „VoiceAttack“ ein.",
     "nearest_find": "Finden",
     "nearest_col_option": "Option",
     "nearest_searching": "Suche die nächsten bekannten Hotspots für {mineral}.",
@@ -2613,7 +2613,7 @@
     "cat_weapons": "Waffen"
   },
   "sell_hold": {
-    "voice_help": "Mit VoiceAttack sagst du (auf Englisch) \"Where can I sell my cargo\", um von deinem aktuellen System aus zu suchen und die Optionen zu hören. \"Repeat results\", \"Plot option two\" und \"Plan route to option two\" funktionieren hier auch.",
+    "voice_help": "Mit VoiceAttack sagst du (auf Englisch) \"Where can I sell my cargo\", um von deinem aktuellen System aus zu suchen und die Optionen zu hören. \"Repeat results\", \"Plot option two\" und \"Plan route to option two\" funktionieren hier auch. Um die Antworten zu hören, schalte Voice Feedback im Tab „VoiceAttack“ ein.",
     "no_cargo": "Dein Frachtraum enthält keine verkäufliche Ladung.",
     "no_buyers": "Keine Käufer innerhalb von {radius} Lichtjahren mit deinen Filtern gefunden.",
     "overlay_title": "Verkaufsoptionen für deine Ladung ab {system}",

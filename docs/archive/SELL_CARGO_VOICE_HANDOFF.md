@@ -12,6 +12,12 @@ Recommended model: Opus, high effort (threading, VoiceAttack contract, several c
 
 "Plot option one" after a cargo search plotted to the first jump of the route planned earlier. The app picked the right buyer, but the path sent with `-PassedText` arrived empty in VoiceAttack (2.2.0.9), so "Plot next waypoint" read `routeNextSystem.txt`. **Plot in game** had the same fault since v5.9.3. Fixed with the internal command `((Plot selected system))`, which reads `routePlotSystem.txt`. Tested this way: plan a route first, then plot a buyer, a hotspot and a right-click **Plot in game**; each must go to its own system.
 
+## Decided after the test (1 January 2027)
+
+- The voice help in Nearest and Sell My Hold now says: "To hear the answers, turn on Voice Feedback in the VoiceAttack tab." Added after the tested build, so it needs one more build.
+- No Voice Feedback switch in those two views: the same switch would also silence the mining callouts, and a separate one would be a second setting for one thing. It stays off by default.
+- Three options stay the maximum, with no setting and no "more options" command. If players ask, Nearest can show five and still read out three; the profile already accepts options 4 and 5.
+
 ## Goal
 
 With cargo in the hold, the player asks where to sell it, hears up to three numbered options, and plots to one. Voice starts the existing **Sell My Hold** search and reads out its answer. It is not a second finder.
