@@ -9,6 +9,7 @@ from tkinter import ttk
 from config import load_window_geometry
 from localization import t
 from ui.content_width import needed_width
+from ui.resize_grip import add_resize_grip
 from ui.striped_treeview import StripedTreeview
 from ui.theme import modern_color
 from ui.tooltip import ToolTip
@@ -402,7 +403,8 @@ class MainSidebarMixin:
 
         # Theme toggle button below cargo monitor (styled to match current theme)
         theme_btn_frame = ttk.Frame(self._actions_frame)
-        theme_btn_frame.grid(row=0, column=2, sticky="e")
+        theme_btn_frame.grid(row=0, column=2, sticky="e", padx=(0, self._scaled_px(
+            12 if self.current_theme in ("modern", "modern_slate", "modern_orange") else 20)))  # Room for the resize grip
 
         # Get theme-appropriate colors (subtle styling)
         if self.current_theme == "elite_orange":
@@ -456,6 +458,10 @@ class MainSidebarMixin:
 
         # Version button (opens About dialog)
         self._create_version_button(theme_btn_frame)
+
+        self._resize_grip = add_resize_grip(
+            self, self._actions_frame, self._scaled_px(18), self.theme_colors["fg_muted"],
+            ttk.Style().lookup("TFrame", "background") or self.theme_colors["bg"])
 
         if self.current_theme in ("modern", "modern_slate", "modern_orange"):
             for button in (self.sidebar_toggle_btn, self.theme_toggle_btn):

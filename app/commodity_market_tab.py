@@ -442,7 +442,7 @@ class CommodityMarketTabMixin:
             filter_grid.grid_columnconfigure(_col, weight=0)
         row1_frame = filter_grid
 
-        ttk.Label(row1_frame, text=t('marketplace.ref_system'), width=12).grid(row=0, column=0, sticky="w", padx=(0, 5), pady=(0, 8))
+        ttk.Label(row1_frame, text=t('marketplace.ref_system')).grid(row=0, column=0, sticky="w", padx=(0, 5), pady=(0, 8))
         self.trade_reference_system = tk.StringVar(value=cfg.get('trade_reference_system', ''))
         # Ref System entry + "Current System" button share a sub-frame packed into
         # column 1, so "Current System"'s width doesn't force column 2 wide and
@@ -450,7 +450,7 @@ class CommodityMarketTabMixin:
         ref_entry_frame = tk.Frame(row1_frame, bg=_trade_cb_bg)
         ref_entry_frame.grid(row=0, column=1, columnspan=2, sticky="w", pady=(0, 8))
 
-        self.trade_ref_entry = ttk.Entry(ref_entry_frame, textvariable=self.trade_reference_system, width=24)
+        self.trade_ref_entry = ttk.Entry(ref_entry_frame, textvariable=self.trade_reference_system, width=21)
         self.trade_ref_entry.pack(side="left", padx=(0, 5))
         self.trade_ref_entry.bind("<Return>", lambda e: self._search_trade_market())
         self.trade_ref_entry.bind("<FocusOut>", lambda e: e.widget.selection_clear())
@@ -473,13 +473,13 @@ class CommodityMarketTabMixin:
         saved_category = cfg.get('trade_category', self._trade_categories[0] if self._trade_categories else 'Chemicals')
         self.trade_category = tk.StringVar(value=saved_category)
         category_combo = ttk.Combobox(row1_frame, textvariable=self.trade_category,
-                                     values=self._trade_categories, state="readonly", width=18)
-        category_combo.grid(row=0, column=4, sticky="w", padx=(0, 15), pady=(0, 8))
+                                     values=self._trade_categories, state="readonly", width=17)
+        category_combo.grid(row=0, column=4, sticky="w", padx=(0, 8), pady=(0, 8))
         category_combo.bind("<<ComboboxSelected>>", self._on_trade_category_changed)
         category_combo.bind("<<ComboboxSelected>>", lambda e: e.widget.selection_clear(), add='+')
 
         # Commodity dropdown (populated based on category)
-        ttk.Label(row1_frame, text=t('marketplace.commodity_type')).grid(row=0, column=5, sticky="w", padx=(0, 8), pady=(0, 8))
+        ttk.Label(row1_frame, text=t('marketplace.commodity_type')).grid(row=0, column=5, sticky="w", padx=(0, 5), pady=(0, 8))
         self.trade_commodity = tk.StringVar()
         self.trade_commodity_combo = ttk.Combobox(row1_frame, textvariable=self.trade_commodity,
                                                  values=[], state="readonly", width=20)
@@ -509,7 +509,7 @@ class CommodityMarketTabMixin:
         self._trade_age_map = {k: age_options_map.get(k, k) for k in self._trade_age_order}
         self._trade_age_rev_map = {v: k for k, v in self._trade_age_map.items()}
         
-        station_label = ttk.Label(row2_frame, text=t('marketplace.station'), width=12)
+        station_label = ttk.Label(row2_frame, text=t('marketplace.station'), width=10)
         station_label.grid(row=1, column=0, sticky="w", padx=(0, 5), pady=(0, 8))
 
         def on_trade_station_type_change():
@@ -528,7 +528,7 @@ class CommodityMarketTabMixin:
 
         # Checkboxes share grid column 2 in their own packed sub-frame
         row2_checks_frame = tk.Frame(row2_frame, bg=_trade_cb_bg)
-        row2_checks_frame.grid(row=1, column=2, sticky="w", padx=(15, 25), pady=(0, 8))
+        row2_checks_frame.grid(row=1, column=2, sticky="w", padx=(10, 12), pady=(0, 8))
 
         self.trade_exclude_carriers = tk.BooleanVar(value=cfg.get('trade_exclude_carriers', True))
         self.trade_exclude_cb = ThemedCheckbutton(row2_checks_frame, text=t('marketplace.exclude_carriers'), variable=self.trade_exclude_carriers,
@@ -557,7 +557,7 @@ class CommodityMarketTabMixin:
         self.trade_order_combo = ttk.Combobox(row2_frame, textvariable=self.trade_order_by,
                                      values=[self._trade_sort_options_map.get(k, k) for k in initial_sort_order],
                                      state="readonly", width=18)
-        self.trade_order_combo.grid(row=1, column=4, sticky="w", pady=(0, 8))
+        self.trade_order_combo.grid(row=1, column=4, columnspan=2, sticky="w", pady=(0, 8))
         self.trade_order_combo.bind("<<ComboboxSelected>>", lambda e: self._save_trade_preferences())
         self.trade_order_combo.bind("<<ComboboxSelected>>", lambda e: e.widget.selection_clear(), add='+')
         ToolTip(self.trade_order_combo, t('tooltips.sort_by'))

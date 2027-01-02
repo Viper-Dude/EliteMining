@@ -1178,9 +1178,9 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
 
         _modern_bar = _info_theme in ("modern", "modern_slate", "modern_orange")
         _info_fg = self.theme_colors["fg_muted"] if _modern_bar else "white"
+        # The unstyled root window is light and would frame the bar in white
+        self.configure(bg=self.theme_colors["bg"] if _modern_bar else _info_bg)
         if _modern_bar:
-            # The unstyled root window is light and would frame the bar in white
-            self.configure(bg=self.theme_colors["bg"])
             actions.grid_configure(padx=0, pady=0)
             actions.configure(padding=(10, self._scaled_px(7), 10, 6))
             tk.Frame(self, height=1, bg=self.theme_colors["border"]).grid(row=1, column=0, columnspan=2, sticky="new")

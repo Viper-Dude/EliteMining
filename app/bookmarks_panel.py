@@ -244,7 +244,7 @@ class BookmarksPanelMixin:
         self.bookmark_filter_var = tk.StringVar(value=t('bookmarks.all_locations'))
         filter_combo = ttk.Combobox(filter_frame, textvariable=self.bookmark_filter_var, 
                                    values=bookmark_filter_display_values, 
-                                   state="readonly", width=28)
+                                   state="readonly", width=24)
         filter_combo.pack(side="left", padx=(0, 10))
         filter_combo.bind("<<ComboboxSelected>>", self._on_bookmark_filter_changed)
         filter_combo.bind("<<ComboboxSelected>>", lambda e: e.widget.selection_clear(), add='+')

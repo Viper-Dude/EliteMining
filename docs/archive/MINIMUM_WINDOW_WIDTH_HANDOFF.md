@@ -1,8 +1,8 @@
 # Calculated minimum window width: handoff
 
-Status (2 Jan 2027): implemented in `app/ui/content_width.py` and `app/main_sidebar.py`; user test pending.
+Status (2 Jan 2027): implemented in `app/ui/content_width.py` and `app/main_sidebar.py`; user test passed.
 
-Measured: the tabs area needs about 1094 px in English and 1101 px in German at 100% (Modern), so the window minimum is about 1375-1380 px with the sidebar. The Reports filter row decides it in English, the Commodity Market trade filters in German. Exception: the extra Reports dropdown for By System / By Ship / By Commodity is not counted (`OPTIONAL_ATTR`), because it would add about 280 px; the search box next to it can be cut off at the minimum width.
+Measured: the tabs area needs about 1048 px in English and 1077 px in German at 100% (Modern), so the window minimum is about 1330-1360 px with the sidebar. Hotspots decides it in both languages, after the Reports search box and the Commodity Market trade filters were shortened (they needed 1094 and 1101 px before). The classic themes need about 1051 px in English and 1095 px in German, where the tab names decide it. Exception: the extra Reports dropdown for By System / By Ship / By Commodity is not counted (`OPTIONAL_ATTR`), because it would add about 280 px; the search box next to it can be cut off at the minimum width. The Reports totals and notice texts are not counted either: the totals depend on the player's data, and with more than 100 sessions they widened the minimum to 1469 px. They now sit at the right end of the button row below the table. Mark any new data-dependent text in a button row the same way.
 
 Recommended: Opus with medium effort. No Plan mode needed.
 

@@ -274,7 +274,7 @@ class ReportsTabMixin:
         self._search_var = tk.StringVar()
         self._search_label = ttk.Label(filter_frame, text=t('reports.search_label'))
         self._search_label.pack(side="left", padx=(10, 3))
-        search_entry = ttk.Entry(filter_frame, textvariable=self._search_var, width=22)
+        search_entry = ttk.Entry(filter_frame, textvariable=self._search_var, width=14)
         search_entry.pack(side="left")
         search_entry.bind("<KeyRelease>", self._on_search_changed)
         self.ToolTip(search_entry, t('reports.tooltip_search'))
@@ -323,8 +323,6 @@ class ReportsTabMixin:
         self.ToolTip(prices_btn, t('reports.tooltip_mineral_prices'))
 
         self._cv_add_columns_button(hint_frame, 'reports_tab')
-        self._reports_summary_label = ttk.Label(hint_frame, text="", foreground="#888888")
-        self._reports_summary_label.pack(side="right", padx=(10, 0))
         self._reports_showing_label = ttk.Label(hint_frame, text="", foreground="#888888")
         self._reports_load_more_btn = ttk.Button(hint_frame, text=t('reports.load_more'), width=0, command=self._load_more_reports)
 
@@ -720,9 +718,13 @@ class ReportsTabMixin:
         details_btn.pack(side="left", padx=(0, 5))
         for _b in (rebuild_btn, folder_btn, export_btn, discord_btn, card_btn, details_btn):
             _b.configure(font=scaled_font(8), padx=scaled_px(6))
-        self._reports_summary_label.configure(font=scaled_font(8))
         self._reports_notice_label = ttk.Label(button_frame, text="", foreground="#888888", font=scaled_font(8))
         self._reports_notice_label.pack(side="left", padx=(8, 0))
+        self._reports_summary_label = ttk.Label(button_frame, text="", foreground="#888888", font=scaled_font(8))
+        self._reports_summary_label.pack(side="right", padx=(10, 0))
+        # Their length changes while the app runs, so they must not widen the whole window's minimum
+        for label in (self._reports_notice_label, self._reports_summary_label):
+            setattr(label, OPTIONAL_ATTR, True)
         self.reports_tree_tab.bind("<<TreeviewSelect>>", lambda e: self._update_card_button(), add='+')
         
         # Add double-click functionality for opening report files
