@@ -20,6 +20,7 @@ from report_details_view import (
     CSV_FIELDS, _remove_section, _replace_section, delete_session_reports, read_csv_rows, remove_report_backup,
     write_csv_rows,
 )
+from ui.content_width import OPTIONAL_ATTR
 from ui.dialogs import centered_info_dialog
 from ui.striped_treeview import StripedTreeview
 from ui.tooltip import build_tooltip_label
@@ -252,6 +253,8 @@ class ReportsTabMixin:
         self._sub_filter_var = tk.StringVar()
         self._sub_filter_combo = ttk.Combobox(filter_frame, textvariable=self._sub_filter_var,
                                                state="normal", width=32)
+        # Rarely shown, and counting it would widen the whole window's minimum by its full width
+        setattr(self._sub_filter_combo, OPTIONAL_ATTR, True)
         self._sub_filter_all = []
         self._sub_filter_last = ''
         self._sub_suggest_popup = None

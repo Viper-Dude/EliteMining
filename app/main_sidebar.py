@@ -2,16 +2,20 @@
 
 import logging
 import os
+import sys
 import tkinter as tk
 from tkinter import ttk
 
 from config import load_window_geometry
 from localization import t
+from ui.content_width import needed_width
 from ui.striped_treeview import StripedTreeview
 from ui.theme import modern_color
 from ui.tooltip import ToolTip
 
 log = logging.getLogger("EliteMining")
+
+MIN_WINDOW_HEIGHT = 680
 
 
 class MainSidebarMixin:
@@ -53,7 +57,7 @@ class MainSidebarMixin:
                 # Minimum widths
                 from config import load_ui_scale
                 _scale = load_ui_scale()
-                min_content_width = 600
+                min_content_width = self._content_min_width()
                 min_sidebar_width = self._scaled_px(280)
                 default_sidebar_width = round(300 * _scale)
                 max_sidebar_width = round(500 * _scale)
@@ -206,6 +210,7 @@ class MainSidebarMixin:
         def _restore_sash_after_resize():
             self._resize_sash_job = None
             try:
+                self._apply_min_width()
                 if not self._sidebar_visible:
                     return
                 total_width = self.main_paned.winfo_width()
@@ -218,6 +223,8 @@ class MainSidebarMixin:
                 log.exception("Failed to restore sash position after resize")
 
         self.bind("<Configure>", _on_root_configure)
+        # Restoring a minimized window doesn't always send <Configure>
+        self.bind("<Map>", _on_root_configure, add="+")
 
         # Create vertical paned window for split layout
         paned_window = ttk.PanedWindow(sidebar, orient="vertical")
@@ -564,7 +571,7 @@ class MainSidebarMixin:
                 if saved_pos is not None and self._ui_scale_resize_ratio != 1.0:
                     saved_pos = round(saved_pos * self._ui_scale_resize_ratio)
                 from config import load_ui_scale
-                min_content_width = 600
+                min_content_width = self._content_min_width()
                 min_sidebar_width = self._scaled_px(280)
                 max_sidebar_width = round(500 * load_ui_scale())
                 if (saved_pos is not None and
@@ -607,8 +614,8 @@ class MainSidebarMixin:
         zoomed = wcfg.get("zoomed", False)
         
         # Default window size - larger for better first-run experience
-        DEFAULT_WIDTH = 1350
         DEFAULT_HEIGHT = 780
+        DEFAULT_WIDTH = self._fit_min_width(0, 0, 1350, DEFAULT_HEIGHT)[1]
         
         # Old default size (upgrade users from old default)
         OLD_DEFAULT_WIDTH = 1220
@@ -653,11 +660,9 @@ class MainSidebarMixin:
                         screen_height = self.winfo_screenheight()
                         x = (screen_width - width) // 2
                         y = (screen_height - height) // 2
-                        geom = f"{width}x{height}+{x}+{y}"
-                    else:
-                        geom = f"{width}x{height}+{x}+{y}"
-                    
-                    self.geometry(geom)
+
+                    x, width = self._fit_min_width(x, y, width, height)
+                    self.geometry(f"{width}x{height}+{x}+{y}")
                 else:
                     # Geometry string doesn't have position, use default centered
                     self.geometry(f"{DEFAULT_WIDTH}x{DEFAULT_HEIGHT}")
@@ -734,6 +739,70 @@ class MainSidebarMixin:
         # After the main window has settled, including its "Stay on top"
         self.after(700, self.vr_window.apply)
 
+    # ---------- Minimum window width ----------
+    def _content_min_width(self):
+        """Width the tabs area needs to show every tab name, button and filter row.
+        Measured once: language, theme and UI scale only change with a restart."""
+        width = getattr(self, '_measured_content_width', None)
+        if width is None:
+            try:
+                self.update_idletasks()
+                width = needed_width(self.notebook.master)
+                log.info(f"Minimum content width: {width}")
+            except Exception:
+                log.exception("Could not measure the minimum content width")
+                width = self._scaled_px(1100)
+            self._measured_content_width = width
+        return width
+
+    def _screen_edges(self, x, y, width, height):
+        """Left and right edge of the usable area of the screen this rectangle is on."""
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                from ctypes import wintypes
+
+                class MonitorInfo(ctypes.Structure):
+                    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
+                                ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+                user32 = ctypes.WinDLL("user32")
+                user32.MonitorFromRect.restype = wintypes.HMONITOR
+                user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.c_void_p]
+                info = MonitorInfo(cbSize=ctypes.sizeof(MonitorInfo))
+                rect = wintypes.RECT(x, y, x + width, y + height)
+                monitor = user32.MonitorFromRect(ctypes.byref(rect), 2)  # MONITOR_DEFAULTTONEAREST
+                if user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+                    return info.rcWork.left, info.rcWork.right
+            except Exception:
+                log.exception("Could not read the screen size")
+        return 0, self.winfo_screenwidth()
+
+    def _fit_min_width(self, x, y, width, height):
+        """Set the minimum window width for the screen this rectangle is on, and return the
+        x and width that respect it."""
+        left, right = self._screen_edges(x, y, width, height)
+        minimum = self._content_min_width() + (self._scaled_px(280) if self._sidebar_visible else 0)
+        minimum = min(minimum, right - left)
+        if minimum != getattr(self, '_min_window_width', None):
+            self._min_window_width = minimum
+            self.minsize(minimum, MIN_WINDOW_HEIGHT)
+        if width < minimum:
+            x = max(left, min(x, right - minimum))
+            width = minimum
+        return x, width
+
+    def _apply_min_width(self):
+        """Update the minimum width and widen the window when it is too narrow for it."""
+        state = self.state()
+        if state not in ("normal", "zoomed"):
+            return  # Applied when the window is shown again
+        x, y, width, height = self.winfo_x(), self.winfo_y(), self.winfo_width(), self.winfo_height()
+        new_x, new_width = self._fit_min_width(x, y, width, height)
+        if state == "normal" and new_width != width:
+            self.geometry(f"{new_width}x{height}+{new_x}+{y}")
+            self.update_idletasks()
+
     def _constrain_sidebar_width(self, position=None):
         if len(self.main_paned.panes()) < 2:
             return
@@ -741,7 +810,7 @@ class MainSidebarMixin:
         if total_width < 400:
             return
         min_width = self._scaled_px(280)
-        max_width = min(self._scaled_px(500), max(min_width, total_width - 600))
+        max_width = min(self._scaled_px(500), max(min_width, total_width - self._content_min_width()))
         if position is None:
             position = self.main_paned.sashpos(0)
         position = min(max(position, total_width - max_width), total_width - min_width)
@@ -797,14 +866,17 @@ class MainSidebarMixin:
                 self._sidebar_last_sash_pos = None
             self.main_paned.forget(self._sidebar_frame)
             self._sidebar_visible = False
+            self._apply_min_width()
         else:
             sidebar_width = getattr(self, '_last_sidebar_width', self._scaled_px(300))
+            # Widen the window first, so the sidebar is never squeezed into a too narrow one
+            self._sidebar_visible = True
+            self._apply_min_width()
 
             # Use the last actual width instead of the children's wider size request on reinsert.
             self._sidebar_frame.grid_propagate(False)
             self._sidebar_frame.configure(width=self._sidebar_frame.winfo_width())
             self.main_paned.add(self._sidebar_frame, weight=0)
-            self._sidebar_visible = True
             self.main_paned.update_idletasks()
             self._constrain_sidebar_width(self.main_paned.winfo_width() - sidebar_width)
             self.main_paned.pane(self._sidebar_frame, weight=1)

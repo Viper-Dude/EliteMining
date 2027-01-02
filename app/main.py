@@ -130,7 +130,7 @@ from overlays import (
 
 
 APP_TITLE = "EliteMining"
-APP_VERSION = "v5.9.5"
+APP_VERSION = "v5.9.6"
 PRESET_INDENT = "   "  # spaces used to indent preset names
 
 LOG_FILE = os.path.join(os.path.expanduser("~"), "EliteMining.log")
@@ -548,7 +548,7 @@ class App(tk.Tk, ColumnVisibilityMixin, VoiceAttackControlsTabMixin, CommodityMa
 
         self.title(APP_TITLE)
         self.resizable(True, True)
-        self.minsize(1050, 680)  # Minimum width to fit all status bar info
+        self.minsize(1050, 680)  # The width is replaced by _fit_min_width() once the tabs are built
         
         # Withdraw window initially to prevent flash on wrong monitor
         self.withdraw()
