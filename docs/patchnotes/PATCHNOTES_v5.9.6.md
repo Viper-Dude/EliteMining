@@ -7,6 +7,11 @@
 - Drag the new grip in the bottom right corner to resize the main window.
 - Mining > Reports now shows the session totals below the table.
 
+## Bug Fixes
+
+- Ctrl+click now removes the row highlight in Sell My Hold and other tables where only one row can be selected.
+- The text next to Sale Options in Sell My Hold is no longer cut off.
+
 
 ### VoiceAttack Profile - no update (v5.9.5)
 

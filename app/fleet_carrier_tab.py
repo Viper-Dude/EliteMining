@@ -476,7 +476,7 @@ class FleetCarrierTab(tk.Frame, ColumnVisibilityMixin):
         self._row(sect, "fleet_carrier.label_used_total",     "cargo_used_total")
 
     def _build_market_section(self, parent):
-        header = self._section_header(parent, "fleet_carrier.section_market")
+        header = self._section_header(parent, "fleet_carrier.section_market", help_anchor="carrier-commodities")
         self._market_info = tk.Label(parent, text=t("fleet_carrier.market_none"), bg=self.bg, fg=self.fg_dim,
                                      font=scaled_font(9, family="Helvetica"), justify="left", anchor="w")
         self._market_info.pack(fill="x", padx=8, pady=(2, 2))

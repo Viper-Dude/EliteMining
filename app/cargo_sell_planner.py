@@ -255,6 +255,7 @@ class CargoSellPlanner(ColumnVisibilityMixin):
             self.status = ttk.Label(header, anchor='w', font=self.app._scaled_font(9, 'bold'),
                                     foreground=modern_color("#E6EAF0"))
             self.status.pack(side='left', fill='x', expand=True, padx=(10, 0))
+            self.status.bind('<Configure>', lambda event: event.widget.configure(wraplength=event.width - 4))
         box = ttk.Frame(parent)
         box.pack(fill='both', expand=True, padx=10, pady=5)
         tree = StripedTreeview(box, columns=columns, show='headings', height=height,

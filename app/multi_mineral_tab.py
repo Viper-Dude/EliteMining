@@ -12,6 +12,7 @@ from typing import List
 
 from localization import t
 from ui.search_control import SearchControl
+from ui.help_link import create_help_link
 from carrier_names import station_display_name
 from marketplace_api import MarketplaceAPI
 from core.constants import MARKET_COMMODITY_ORDER, get_menu_colors
@@ -40,6 +41,8 @@ class MultiMineralTab:
         search_header = ttk.Frame(container)
         search_header.pack(fill="x")
         ttk.Label(search_header, text=t('marketplace.multi_title'), style="TLabelframe.Label").pack(side="left")
+        create_help_link(search_header, "commodity-market", t('marketplace.help_tooltip'), ToolTip).pack(
+            side="left", padx=(6, 0))
         if theme not in ("modern", "modern_slate", "modern_orange"):
             self.status_label = tk.Label(search_header, text='', bg=bg, fg="gray",
                                          font=app._scaled_font(8))

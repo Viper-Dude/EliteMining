@@ -389,13 +389,16 @@ Click the **Surface Mining** view to find landable bodies with surface mining lo
 *Hotspots tab showing search results with mineral filters, the second mineral box and distance calculations.*
 
 <details>
-<summary>View Where to Mine, Merit Miner, acquisition searches and Best Prices examples</summary>
+<summary>View Where to Mine, Merit Miner, Nearest, acquisition searches and Best Prices examples</summary>
 
 <img src="https://github.com/Viper-Dude/EliteMining/blob/main/Screenshot/where_to_mine.png" alt="Where to Mine view with the nearest mining systems, best sell prices and demand" width="900"><br>
 *Where to Mine view: the nearest mining systems with the best price and demand for their minerals within Sell Within.*
 
 <img src="https://github.com/Viper-Dude/EliteMining/blob/main/Screenshot/merit_miner.png" width="900"><br>
 *Merit Miner view: the nearest mining systems of your power and where to sell for merits.*
+
+<img src="Screenshot/ring_finder_nearest.png" alt="Nearest view with the three nearest systems with hotspots for the chosen mineral" width="900"><br>
+*Nearest view: the three nearest known systems for a mineral, with the best Pristine ring in each.*
 
 <img src="https://github.com/Viper-Dude/EliteMining/blob/main/Screenshot/find_acquisition_targets.png" width="900"><br>
 *Acquisition view: nearby Unoccupied systems and their buyers.*
@@ -457,9 +460,9 @@ Prices combine Ardent, EDData, Spansh, and reports from other commanders. Covera
 
 ### Sell My Hold
 
-Use **Current System** or enter another reference system, choose your search radius, pad size, carrier and price-age filters, then click **Search**. EliteMining reads your cargo and compares the best one-stop payout, a nearby sale, and a two-stop option when it earns more. Limpets are excluded, and cargo still needed for tracked mining missions is reserved automatically.
+Use **Current System** or enter another reference system, choose your search radius, pad size, carrier and price-age filters, then click **Search**. EliteMining reads your cargo and compares the best **One stop** payout, a **Quick sale** nearby, and **Two stops** when that earns more. Limpets are excluded, and cargo still needed for tracked mining missions is reserved automatically.
 
-Select an option to see what to sell at each stop, including quantities, prices, demand and price age. Unsold cargo is shown separately. Payouts are estimates; actual prices and demand may change. Distances are straight-line distances, not jump routes or travel times.
+Select an option to see what to sell at each stop, including quantities, prices, demand and price age. Unsold cargo is shown separately. Click **Plot in Route tab** to plan a route through the stops of the selected option. Payouts are estimates; actual prices and demand may change. Distances are straight-line distances, not jump routes or travel times. Check a Fleet Carrier's docking access on Inara before travelling to it.
 
 Drag the divider to resize the tables, and use **Columns** to reorder or hide columns. Hover over headers for explanations. Right-click either table to copy a system name or open Inara, EDSM or Spansh; double-click opens Inara for that row's system, or the first stop in a two-stop option. Search choices and table layout are remembered between restarts.
 

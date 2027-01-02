@@ -11,6 +11,15 @@ class StripedTreeview(ttk.Treeview):
         self.bind('<Map>', self._queue_stripes, add='+')
         self.bind('<<TreeviewOpen>>', self._queue_stripes, add='+')
         self.bind('<<TreeviewClose>>', self._queue_stripes, add='+')
+        # Tk's single-selection mode can't Ctrl+click a selected row off
+        if kwargs.get('selectmode') == 'browse':
+            self.bind('<Control-Button-1>', self._toggle_off, add='+')
+
+    def _toggle_off(self, event):
+        item = self.identify_row(event.y)
+        if item and item in self.selection():
+            self.selection_remove(item)
+            return 'break'
 
     def _queue_stripes(self, event=None):
         if self._stripe_pending is None:
