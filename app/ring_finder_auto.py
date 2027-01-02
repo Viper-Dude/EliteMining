@@ -263,15 +263,17 @@ class RingFinderAutoMixin:
         sub.add_checkbutton(label=t('ring_finder.prices_return_to_hotspots'), variable=self.prices_return_var,
                             command=self._save_prices_return_state)
 
-        menu.add_checkbutton(label=t('ring_finder.auto_search'), variable=self.auto_search_var,
+        # The leading spaces keep the Windows check mark off the first letter at higher display scaling
+        pad = "  "
+        menu.add_checkbutton(label=pad + t('ring_finder.auto_search'), variable=self.auto_search_var,
                              command=self._on_auto_search_toggle)
-        menu.add_checkbutton(label=t('ring_finder.auto_switch_tabs'), variable=self.auto_switch_tabs_var,
+        menu.add_checkbutton(label=pad + t('ring_finder.auto_switch_tabs'), variable=self.auto_switch_tabs_var,
                              command=self._on_auto_switch_tabs_toggle)
-        menu.add_checkbutton(label=t('ring_finder.prefetch_prices'), variable=self.prefetch_prices_var,
+        menu.add_checkbutton(label=pad + t('ring_finder.prefetch_prices'), variable=self.prefetch_prices_var,
                              command=self._save_prefetch_prices_state,
                              state="normal" if self.auto_search_var.get() else "disabled")
         menu.add_separator()
-        menu.add_cascade(label=t('ring_finder.auto_prices_options'), menu=sub)
+        menu.add_cascade(label=pad + t('ring_finder.auto_prices_options'), menu=sub)
 
         tips = [t('ring_finder.auto_search_tooltip'), t('ring_finder.auto_switch_tooltip'),
                 t('ring_finder.prefetch_prices_tooltip'), "", t('ring_finder.auto_prices_options_tooltip')]
@@ -305,8 +307,17 @@ class RingFinderAutoMixin:
             if text:
                 btn = self.auto_options_btn
                 top = btn.winfo_toplevel()
-                tip_label.place(x=btn.winfo_rootx() - top.winfo_rootx() + max(btn.winfo_width(), menu.winfo_width(), menu.winfo_reqwidth(), menu_text_w) + scaled_px(24),
-                                y=btn.winfo_rooty() - top.winfo_rooty() + btn.winfo_height())
+                btn_x = btn.winfo_rootx() - top.winfo_rootx()
+                x = btn_x + max(btn.winfo_width(), menu.winfo_width(), menu.winfo_reqwidth(), menu_text_w) + scaled_px(24)
+                y = btn.winfo_rooty() - top.winfo_rooty() + btn.winfo_height()
+                tip_label.update_idletasks()
+                if x + tip_label.winfo_reqwidth() > top.winfo_width():
+                    # No room beside the menu: show it underneath, below the submenu too when that is open
+                    x = max(0, min(btn_x, top.winfo_width() - tip_label.winfo_reqwidth()))
+                    y += menu.winfo_reqheight() + scaled_px(8)
+                    if menu.index("active") == menu.index("end"):
+                        y += sub.winfo_reqheight()
+                tip_label.place(x=x, y=y)
                 tip_label.lift()
             else:
                 tip_label.place_forget()

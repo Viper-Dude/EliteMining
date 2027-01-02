@@ -2,7 +2,7 @@
 Version management for Elite Mining application
 """
 
-__version__ = "5.9.6"
+__version__ = "5.9.7"
 __build_date__ = "2027-January-02"
 __config_version__ = "4.3.7"  # Config schema version - increment when config structure changes
 

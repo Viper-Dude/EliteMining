@@ -224,6 +224,7 @@
     "all_minerals": "All Minerals",
     "same_system": "Same system",
     "same_ring": "Same ring",
+    "mineral_scope_tooltip": "Tick two or more minerals under Mineral to use these.\nSame system: the minerals can be in different rings of one system.\nSame ring: all the minerals are in one ring.",
     "mineral_not_in_ring_type": "{mineral} is never found in {ring_type} rings.",
     "minerals_never_same_ring": "The selected minerals never occur together in one ring. Try Same system.",
     "all_reserves": "All",

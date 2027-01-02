@@ -559,6 +559,8 @@ class RingFinderUiMixin:
                                               variable=self.mineral_scope_var, value="ring",
                                               command=self._save_filter_settings, **rb_style)
         self.same_ring_rb.pack(side="left")
+        for _rb in (self.same_system_rb, self.same_ring_rb):
+            ToolTip(_rb, t('ring_finder.mineral_scope_tooltip'), preserve_bindings=True)
         for _var in (self.overlaps_only_var, self.res_only_var, self.ring_type_only_var):
             _var.trace_add('write', self._update_mineral_scope)
         self._update_mineral_scope()

@@ -224,6 +224,7 @@
     "all_minerals": "Alle Mineralien",
     "same_system": "Gleiches System",
     "same_ring": "Gleicher Ring",
+    "mineral_scope_tooltip": "Wähle unter Mineral mindestens zwei Mineralien aus, um diese Optionen zu nutzen.\nGleiches System: Die Mineralien können in verschiedenen Ringen eines Systems liegen.\nGleicher Ring: Alle Mineralien liegen in einem Ring.",
     "mineral_not_in_ring_type": "{mineral} kommt in Ringen vom Typ {ring_type} nie vor.",
     "minerals_never_same_ring": "Die ausgewählten Mineralien kommen nie zusammen in einem Ring vor. Versuche „Gleiches System“.",
     "all_reserves": "Alle",
