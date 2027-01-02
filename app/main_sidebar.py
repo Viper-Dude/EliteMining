@@ -324,7 +324,7 @@ class MainSidebarMixin:
         self._configure_preset_list_row_colors()
         
         # Get theme-aware menu colors
-        from core.constants import get_menu_colors
+        from core.constants import MENU_CHECK_PAD as pad, get_menu_colors
         menu_colors = get_menu_colors(self.current_theme)
         
         # Context menu with theme-aware colors (for presets)
@@ -333,26 +333,26 @@ class MainSidebarMixin:
                                   activebackground=menu_colors["activebackground"], 
                                   activeforeground=menu_colors["activeforeground"],
                                   selectcolor=menu_colors["selectcolor"])
-        self._preset_menu.add_command(label=t('context_menu.save_as_new'), command=self._save_as_new)
-        self._preset_menu.add_command(label=t('context_menu.overwrite'), command=self._overwrite_selected)
+        self._preset_menu.add_command(label=pad + t('context_menu.save_as_new'), command=self._save_as_new)
+        self._preset_menu.add_command(label=pad + t('context_menu.overwrite'), command=self._overwrite_selected)
         self._preset_menu.add_separator()
-        self._preset_menu.add_command(label=t('context_menu.edit'), command=self._edit_selected_preset)
-        self._preset_menu.add_command(label=t('context_menu.duplicate'), command=self._duplicate_selected_preset)
+        self._preset_menu.add_command(label=pad + t('context_menu.edit'), command=self._edit_selected_preset)
+        self._preset_menu.add_command(label=pad + t('context_menu.duplicate'), command=self._duplicate_selected_preset)
         self._preset_menu.add_separator()
-        self._preset_menu.add_command(label=t('context_menu.export'), command=self._export_selected_preset)
-        self._preset_menu.add_command(label=t('context_menu.import'), command=self._import_preset_file)
-        self._preset_menu.add_command(label=t('reports.open_folder'), command=self._open_ship_presets_folder)
+        self._preset_menu.add_command(label=pad + t('context_menu.export'), command=self._export_selected_preset)
+        self._preset_menu.add_command(label=pad + t('context_menu.import'), command=self._import_preset_file)
+        self._preset_menu.add_command(label=pad + t('reports.open_folder'), command=self._open_ship_presets_folder)
         self._preset_menu.add_separator()
         self._ann_preset_submenu = tk.Menu(self._preset_menu, tearoff=0,
                                   bg=menu_colors["bg"], fg=menu_colors["fg"],
                                   activebackground=menu_colors["activebackground"],
                                   activeforeground=menu_colors["activeforeground"],
                                   selectcolor=menu_colors["selectcolor"])
-        self._preset_menu.add_cascade(label=t('context_menu.announcement_preset') + "  ▸", menu=self._ann_preset_submenu)
+        self._preset_menu.add_cascade(label=pad + t('context_menu.announcement_preset') + "  ▸", menu=self._ann_preset_submenu)
         self._ann_preset_menu_var = tk.IntVar(value=0)
         self._ship_auto_load_var = tk.BooleanVar(value=False)
         self._preset_menu.add_checkbutton(
-            label=t('context_menu.auto_load_ship_preset'),
+            label=pad + t('context_menu.auto_load_ship_preset'),
             variable=self._ship_auto_load_var,
             command=self._toggle_ship_preset_auto_load)
         # "Move to <ship>" is inserted above this entry only while it can be used
@@ -360,12 +360,12 @@ class MainSidebarMixin:
         self._preset_menu.add_command(label="", command=self._move_preset_to_ship_type)
         self._preset_move_index = self._preset_menu.index('end')
         self._preset_menu.add_separator()
-        self._add_ship_build_cascade(self._preset_menu, menu_colors)
+        self._add_ship_build_cascade(self._preset_menu, menu_colors, pad)
         self._preset_menu.add_separator()
-        self._preset_menu.add_command(label=t('context_menu.expand_all'), command=self._expand_all_preset_groups)
-        self._preset_menu.add_command(label=t('context_menu.collapse_all'), command=self._collapse_all_preset_groups)
+        self._preset_menu.add_command(label=pad + t('context_menu.expand_all'), command=self._expand_all_preset_groups)
+        self._preset_menu.add_command(label=pad + t('context_menu.collapse_all'), command=self._collapse_all_preset_groups)
         self._preset_menu.add_separator()
-        self._preset_menu.add_command(label=t('context_menu.delete'), command=self._delete_selected)
+        self._preset_menu.add_command(label=pad + t('context_menu.delete'), command=self._delete_selected)
         
         # Context menu for empty space (limited options)
         self._preset_empty_menu = tk.Menu(self, tearoff=0, 

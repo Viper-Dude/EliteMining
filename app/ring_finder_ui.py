@@ -234,7 +234,6 @@ class RingFinderUiMixin:
                                    relief="ridge", bd=1, padx=scaled_px(10), pady=scaled_px(4),
                                    font=scaled_font(8, "normal"), cursor="hand2")
         self.auto_options_btn.pack(side="left", padx=(10, 0))
-        ToolTip(self.auto_options_btn, t('ring_finder.auto_options_tooltip'))
 
         # Auto Prices depends on hotspot data that Auto-Search writes to the local DB
         # on jump - it's non-functional without Auto-Search, so keep it locked to it.

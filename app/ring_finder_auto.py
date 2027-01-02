@@ -237,6 +237,7 @@ class RingFinderAutoMixin:
         """Auto Options dropdown: Auto-Search, Auto Switch, Auto Prices, plus an Auto Prices Options submenu
         (show on overlay, in-system prices only). Hovering an entry shows its tooltip text in the status line."""
         from config import load_pp_mode, save_pp_mode, scaled_font, scaled_px
+        from core.constants import MENU_CHECK_PAD as pad
         in_system_var = tk.BooleanVar(value=load_pp_mode())
 
         def on_in_system_toggle():
@@ -256,15 +257,13 @@ class RingFinderAutoMixin:
         main_app = getattr(getattr(self, 'prospector_panel', None), 'main_app', None)
         master_var = getattr(main_app, 'text_overlay_enabled', None)
         overlay_state = "normal" if master_var is None or master_var.get() else "disabled"
-        sub.add_checkbutton(label=t('ring_finder.prices_overlay'), variable=self.prices_overlay_var,
+        sub.add_checkbutton(label=pad + t('ring_finder.prices_overlay'), variable=self.prices_overlay_var,
                             command=self._save_prices_overlay_state, state=overlay_state)
-        sub.add_checkbutton(label=t('settings.overlay_auto_prices_in_system'), variable=in_system_var,
+        sub.add_checkbutton(label=pad + t('settings.overlay_auto_prices_in_system'), variable=in_system_var,
                             command=on_in_system_toggle)
-        sub.add_checkbutton(label=t('ring_finder.prices_return_to_hotspots'), variable=self.prices_return_var,
+        sub.add_checkbutton(label=pad + t('ring_finder.prices_return_to_hotspots'), variable=self.prices_return_var,
                             command=self._save_prices_return_state)
 
-        # The leading spaces keep the Windows check mark off the first letter at higher display scaling
-        pad = "  "
         menu.add_checkbutton(label=pad + t('ring_finder.auto_search'), variable=self.auto_search_var,
                              command=self._on_auto_search_toggle)
         menu.add_checkbutton(label=pad + t('ring_finder.auto_switch_tabs'), variable=self.auto_switch_tabs_var,

@@ -282,7 +282,6 @@
     "spansh_error": "Spansh API error - try again later",
     "no_hotspot_data": "No hotspot data",
     "auto_options": "Auto Options",
-    "auto_options_tooltip": "Choose Auto-Search, Auto Switch and Auto Prices",
     "auto_prices_options": "Auto Prices Options",
     "auto_prices_options_tooltip": "Show on overlay: also show the prices on the in-game overlay (needs Enable Text Overlay).\nIn-system prices only: only stations in the system you jumped to.\nReturn to Hotspots: after the Auto Prices display time (set in Settings > Overlay), switch the results back to Hotspots unless you used the app.",
     "auto_search": "Auto-Search",

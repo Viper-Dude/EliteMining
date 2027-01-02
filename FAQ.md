@@ -129,6 +129,17 @@ For example, if **Plot next waypoint**, **Plot option** or **Plot in game** open
 </details>
 
 <details>
+<summary><b>I can't snap the EliteMining window into a FancyZones zone. Why?</b></summary>
+
+EliteMining is probably running as administrator. This happens when it is started by a program or script that runs as administrator, such as VoiceAttack set to run as administrator. FancyZones (part of Microsoft PowerToys) can't move administrator windows unless PowerToys also runs as administrator. Either:
+
+- In PowerToys, open **Settings → General**, choose **Restart PowerToys as administrator** and turn on **Always run as administrator**, or
+- Start EliteMining without administrator rights, for example from its own shortcut.
+
+With the sidebar showing, the window also can't be made very narrow, so it may stick out of a small zone. Hide the sidebar to make it narrower.
+</details>
+
+<details>
 <summary><b>A mining sequence got interrupted / out of sync — how do I reset it?</b></summary>
 
 If a mining sequence is interrupted and a toggle ends up in the wrong state (e.g. lasers won't fire when they should), use the **"Stop and Reset"** command (also recognised: *"Stop and reset all profile commands"*, *"Stop all"*, *"Reset all"*) to clear every sequence flag and return the profile to a clean baseline.

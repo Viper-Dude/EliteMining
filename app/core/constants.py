@@ -129,6 +129,10 @@ except Exception:
     pass
 
 
+# Put before every label in a menu with check marks: at higher display scaling Windows draws
+# the mark over the first letter
+MENU_CHECK_PAD = "  "
+
 def get_menu_colors(theme: str = None) -> dict:
     """Get menu colors based on theme. If theme is None, try to load from config."""
     if theme is None:

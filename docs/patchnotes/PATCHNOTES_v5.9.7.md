@@ -7,7 +7,7 @@
 
 ## Bug Fixes
 
-- The names and help texts in the Auto Options menu are no longer cut off.
+- The names and help texts in the Auto Options menu, and the names in the Ship Presets right-click menu, are no longer cut off.
 
 ### Voiceattack Profile
 

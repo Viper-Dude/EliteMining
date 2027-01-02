@@ -282,7 +282,6 @@
     "spansh_error": "Spansh API-Fehler - versuchen Sie es später erneut",
     "no_hotspot_data": "Keine Hotspot-Daten",
     "auto_options": "Auto-Optionen",
-    "auto_options_tooltip": "Auto-Suche, Auto-Wechsel und Auto-Preise auswählen",
     "auto_prices_options": "Auto-Preise-Optionen",
     "auto_prices_options_tooltip": "Im Overlay anzeigen: Preise zusätzlich im Text-Overlay im Spiel zeigen (erfordert aktiviertes Text-Overlay).\nNur Preise im System: nur Stationen im Zielsystem des Sprungs.\nZurück zu Hotspots: nach der Anzeigedauer für Auto-Preise (einstellbar unter Einstellungen > Overlay) zurück zu den Hotspots wechseln, außer Sie haben die App benutzt.",
     "auto_search": "Auto-Suche",

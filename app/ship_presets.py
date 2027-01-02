@@ -10,6 +10,7 @@ from typing import Dict, Optional, Any, List
 
 from app_utils import get_app_icon_path
 from core.constants import (
+    MENU_CHECK_PAD,
     FIREGROUPS, NATO, NATO_REVERSE, VA_VARS, TOOL_ORDER,
     ANNOUNCEMENT_TOGGLES, TOGGLES, PRESET_EXCLUDED_TOGGLES, TIMERS,
 )
@@ -765,11 +766,11 @@ class ShipPresetsMixin:
         for i in range(1, 7):
             name = preset_names.get(str(i), t('settings.preset_button').format(num=i))
             self._ann_preset_submenu.add_radiobutton(
-                label=name, variable=self._ann_preset_menu_var, value=i,
+                label=MENU_CHECK_PAD + name, variable=self._ann_preset_menu_var, value=i,
                 command=lambda i=i: self._set_preset_announcement_link(preset_full_name, i))
         self._ann_preset_submenu.add_separator()
         self._ann_preset_submenu.add_radiobutton(
-            label=t('context_menu.no_announcement_preset'), variable=self._ann_preset_menu_var, value=0,
+            label=MENU_CHECK_PAD + t('context_menu.no_announcement_preset'), variable=self._ann_preset_menu_var, value=0,
             command=lambda: self._set_preset_announcement_link(preset_full_name, None))
 
     def _set_preset_announcement_link(self, preset_full_name: str, slot: Optional[int]) -> None:
@@ -937,7 +938,7 @@ class ShipPresetsMixin:
     def _ask_import_preset_name(self, detected_ship: str, detected_variant: str, original_name: str) -> Optional[str]:
         return self._ask_edit_preset_name(detected_ship, detected_variant, original_name, importing=True)
     # ---------- Current ship build (EDSY / Coriolis) ----------
-    def _add_ship_build_cascade(self, parent_menu, menu_colors) -> None:
+    def _add_ship_build_cascade(self, parent_menu, menu_colors, pad="") -> None:
         submenu = tk.Menu(parent_menu, tearoff=0,
                           bg=menu_colors["bg"], fg=menu_colors["fg"],
                           activebackground=menu_colors["activebackground"],
@@ -948,7 +949,7 @@ class ShipPresetsMixin:
         submenu.add_command(label=t('context_menu.open_in_coriolis'),
                             command=lambda: self._open_ship_build_in('coriolis'))
         submenu.add_command(label=t('context_menu.copy_ship_build'), command=self._copy_ship_build)
-        label = t('context_menu.current_ship_build') + "  ▸"
+        label = pad + t('context_menu.current_ship_build') + "  ▸"
         parent_menu.add_cascade(label=label, menu=submenu)
         if not hasattr(self, '_ship_build_cascades'):
             self._ship_build_cascades = []
@@ -1021,11 +1022,11 @@ class ShipPresetsMixin:
                 if can_move:
                     self._preset_menu.insert_command(
                         self._preset_move_index,
-                        label=t('context_menu.move_preset_to_ship').format(ship=self._current_ship_label()),
+                        label=MENU_CHECK_PAD + t('context_menu.move_preset_to_ship').format(ship=self._current_ship_label()),
                         command=self._move_preset_to_current_ship)
                 self._preset_move_ship_shown = can_move
                 self._preset_menu.entryconfig(self._preset_move_index + int(can_move),
-                                              label=t('context_menu.move_preset_to_all').format(ship_type=ship_type),
+                                              label=MENU_CHECK_PAD + t('context_menu.move_preset_to_all').format(ship_type=ship_type),
                                               state="normal" if assigned else "disabled")
             self._preset_menu.tk_popup(event.x_root, event.y_root)
         finally:
